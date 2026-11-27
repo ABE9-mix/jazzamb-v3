@@ -190,6 +190,19 @@ def main():
         return _json(ok=True, rack=rack.status(), arrangement=plan.summary(),
                      current=build_payload(rack, cond, plan, player.running))
 
+    @webapp.app.post("/api/rack/start")
+    def _api_rack_start():
+        if not player.running:
+            player.start()
+        state.running = True
+        return _json(ok=True, running=True)
+
+    @webapp.app.post("/api/rack/stop")
+    def _api_rack_stop():
+        player.stop()
+        state.running = False
+        return _json(ok=True, running=False)
+
     if not args.no_audio:
         player.start()
         state.running = True
