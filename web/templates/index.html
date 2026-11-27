@@ -194,6 +194,22 @@
   .deck-card.active .deck-state{background:var(--md-primary);color:var(--md-on-primary)}
   .deck-style{font-size:12px;color:var(--md-on-surface-variant);min-height:17px}
   .deck-params{font-size:11.5px;color:var(--md-on-surface-variant);line-height:1.45;margin-top:3px;min-height:15px}
+  .rack-wrap{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}
+  .panel-deck.rack-mode .deck-pair,.panel-deck.rack-mode .mix-col{display:none}
+  .rack-channels{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+  .rack-ch{background:var(--md-surface-container-high);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+  .rack-ch.muted{opacity:.45}
+  .rack-ch .role{font-size:12px;font-weight:700;letter-spacing:.06em;display:flex;justify-content:space-between}
+  .rack-ch .timbre{font-size:12px;color:var(--md-on-surface-variant);min-height:16px}
+  .rack-ch input[type=range]{height:30px}
+  .rack-mute{font-size:12px;color:var(--md-on-surface-variant);display:flex;align-items:center;gap:6px;min-height:24px}
+  .rack-mute input{width:24px;height:24px;margin:0;flex:none}
+  .arc-label{font-size:12px;color:var(--md-on-surface-variant);margin-bottom:4px}
+  .arc-strip{display:flex;gap:4px;height:34px}
+  .arc-seg{flex:1;border-radius:6px;background:var(--md-surface-variant);position:relative;display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--md-on-surface-variant);overflow:hidden}
+  .arc-seg.active{outline:2px solid var(--md-primary);outline-offset:1px;font-weight:700}
+  .arc-seg .dens{position:absolute;bottom:0;left:0;height:3px;background:var(--md-primary);border-radius:3px}
+  @media(max-width:960px){.rack-channels{grid-template-columns:repeat(2,1fr)}}
   .vu{display:flex;align-items:flex-end;gap:3px;height:26px;margin-top:2px}
   .vu i{display:block;flex:1;height:20%;border-radius:2px;background:color-mix(in srgb,var(--md-primary) 24%,transparent);transform-origin:bottom;transition:.2s}
   .deck-card.running .vu i{animation:eq 1.15s ease-in-out infinite}
@@ -460,6 +476,13 @@
       <span class="live-tag" id="deck-live-tag"><i></i>STANDBY</span>
     </div>
 
+    <div class="rack-wrap">
+      <div class="arc-label">整曲结构（72 小节 · 6 阶段 · 密度条）</div>
+      <div class="arc-strip" id="arc-strip"></div>
+      <div class="arc-label" style="margin-top:6px">多通道机架（独立电平 / 静音）</div>
+      <div class="rack-channels" id="rack-channels"></div>
+    </div>
+
     <div class="deck-layout">
       <div class="deck-pair">
         <article class="deck-card" id="deck-a">
@@ -660,8 +683,50 @@ function deriveCrossfader(d) {
   return Number.isFinite(Number(d.crossfader)) ? Number(d.crossfader) : 0;
 }
 
+function renderRack(d) {
+  const rack = d.rack || {};
+  const roles = ["lead", "comp", "bass", "drums", "pad"];
+  const box = $("#rack-channels");
+  if (!box) return;
+  const sig = JSON.stringify(rack);
+  if (box.dataset.sig !== sig) {
+    box.dataset.sig = sig;
+    box.innerHTML = roles.map(r => {
+      const c = rack[r] || {};
+      return `<div class="rack-ch ${c.mute ? "muted" : ""}" data-role="${r}">
+        <div class="role"><span>${r.toUpperCase()}</span><span>${c.loaded ? "●" : "○"}</span></div>
+        <div class="timbre">${c.loaded ? (c.timbre || "") : "未加载"}</div>
+        <input type="range" min="0" max="1" step="0.01" value="${c.gain ?? 1}" data-role="${r}" class="rack-gain">
+        <label class="rack-mute"><input type="checkbox" ${c.mute ? "checked" : ""} data-role="${r}"> mute</label>
+      </div>`;
+    }).join("");
+    box.querySelectorAll(".rack-gain").forEach(el => {
+      el.addEventListener("change", () => fetch("/api/rack/channel", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({role: el.dataset.role, gain: Number(el.value)})}));
+    });
+    box.querySelectorAll(".rack-mute input").forEach(el => {
+      el.addEventListener("change", () => fetch("/api/rack/channel", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({role: el.dataset.role, mute: el.checked})}));
+    });
+  }
+  const arr = d.arrangement || {};
+  const secs = arr.sections || [];
+  const cur = d.current_bar || 0;
+  const strip = $("#arc-strip");
+  if (strip) {
+    strip.innerHTML = secs.map(s => {
+      const parts = String(s.bars).split("-").map(Number);
+      const active = cur >= parts[0] && cur <= parts[1];
+      return `<div class="arc-seg ${active ? "active" : ""}" title="${s.stage} ${s.bars} density ${s.density}">
+        ${s.stage}<div class="dens" style="width:${Math.round((s.density || 0) * 100)}%"></div></div>`;
+    }).join("");
+  }
+}
+
 function renderDeck(s) {
   const d = s.deck || {};
+  renderRack(d);
+  const isRack = !!(d.engine && d.engine.mode === "stem_rack");
+  const panel = document.querySelector(".panel-deck");
+  if (panel) panel.classList.toggle("rack-mode", isRack);
   const deckRunning = !!d.running;
   deckUI("a", d.A || {}, deckRunning);
   deckUI("b", d.B || {}, deckRunning);

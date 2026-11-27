@@ -90,6 +90,11 @@ class StemRack:
         for ch in self.channels.values():
             ch.reset()
 
+    def rewind(self):
+        """回到开头（保留已加载 audio，只归零播放位置）。"""
+        for ch in self.channels.values():
+            ch.pos = 0
+
     # ---------------- 混音 ----------------
     def mix(self, frames: int) -> np.ndarray:
         out = np.zeros((frames, 2), dtype=np.float32)
@@ -163,4 +168,5 @@ def render_stem(role: str, events: List[NoteEvent], bars: int, bpm: float,
     write_wav(out_path, audio, sr)
     return dict(role=role, path=out_path, events=len(events),
                 seconds=round(len(audio) / sr, 2), nominal=round(nominal, 2),
-                tail=round(tail_sec, 2), program=program, gain=gain)
+                tail=round(tail_sec, 2), program=program, gain=gain,
+                timbre_name=timbre.name if timbre else "")

@@ -71,12 +71,12 @@ class ArrangementPlan:
 
 # 各阶段的角色配置
 _STAGE_ROLES = {
-    "intro":  (["pad", "comp"], 2),
-    "build":  (["pad", "comp", "bass", "drums"], 2),
+    "intro":  (["pad", "comp"], 0),
+    "build":  (["lead", "pad", "comp", "bass", "drums"], 2),
     "peak":   (["lead", "comp", "bass", "drums", "pad"], 0),
-    "breath": (["pad", "comp"], 2),
+    "breath": (["pad", "comp"], 0),
     "build2": (["lead", "comp", "bass", "drums", "pad"], 0),
-    "outro":  (["pad", "comp", "bass"], 2),
+    "outro":  (["lead", "pad", "comp", "bass"], 2),
 }
 
 
@@ -136,6 +136,10 @@ class ArrangementGenerator:
         return [e for e in rh if e.voice == role]
 
     def batch_generate(self) -> List[dict]:
+        from jazzamb.output.timbre_orchestrator import TimbreOrchestrator
+        orch = TimbreOrchestrator(seed=self.seed)
+        timbres = orch.assign_all(self.plan.style, self.plan.params.warmth,
+                                  self.plan.params.airiness, 0.5)
         results = []
         for sec in self.plan.sections:
             for role in sec.active_roles:
@@ -143,7 +147,8 @@ class ArrangementGenerator:
                 events = self._events_for(sec, role)
                 name = f"sec{sec.index:02d}_{sec.stage}_{role}"
                 out = os.path.join(OUT_DIR, name + ".wav")
-                info = render_stem(role, events, sec.bars, self.plan.params.bpm, out)
+                info = render_stem(role, events, sec.bars, self.plan.params.bpm, out,
+                                   timbre=timbres.get(role))
                 info.update(section=sec.index, stage=sec.stage, bars=sec.bars,
                             gen_ms=int((time.time() - t0) * 1000))
                 results.append(info)
