@@ -1,0 +1,14 @@
+# 模型权重（446MB，不随仓库分发）
+models/
+# 生成产物（WAV/MIDI 片段，运行时可重建）
+data/
+# 本地工具链（FluidSynth 二进制、midi-model 源码）
+tools/
+# Python
+__pycache__/
+*.py[cod]
+# Web 运行时状态
+web/.runtime/
+# 环境
+.venv/
+.env

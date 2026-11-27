@@ -1,0 +1,984 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>JazzAmbient v3 · Material 3 调试台</title>
+<style>
+  /* ------------------------------------------------------------------
+     Material 3 Design Tokens（参考 jazz-prototype/webui 的配色体系）
+     ------------------------------------------------------------------ */
+  :root{
+    --md-primary:#6750A4;            --md-on-primary:#FFFFFF;
+    --md-primary-container:#EADDFF;  --md-on-primary-container:#21005D;
+    --md-secondary:#625B71;          --md-secondary-container:#E8DEF8;
+    --md-on-secondary-container:#1D192B;
+    --md-tertiary:#7D5260;           --md-tertiary-container:#FFD8E4;
+    --md-on-tertiary-container:#31111D;
+    --md-error:#B3261E;              --md-success:#386A20;  --md-warning:#8A5100;
+    --md-surface:#FEF7FF;            --md-surface-dim:#DED8E1;
+    --md-surface-container-lowest:#FFFFFF;
+    --md-surface-container-low:#F7F2FA;
+    --md-surface-container:#F3EDF7;
+    --md-surface-container-high:#ECE6F0;
+    --md-surface-container-highest:#E6E0E9;
+    --md-on-surface:#1D1B20;         --md-on-surface-variant:#49454F;
+    --md-outline:#79747E;            --md-outline-variant:#CAC4D0;
+    --md-inverse-surface:#322F35;    --md-inverse-on-surface:#F5EFF7;
+    --md-surface-tint:#6750A4;
+    --elev-1:0 1px 2px rgba(0,0,0,.18), 0 1px 3px 1px rgba(0,0,0,.08);
+    --elev-2:0 1px 2px rgba(0,0,0,.20), 0 2px 6px 2px rgba(0,0,0,.10);
+    --elev-3:0 4px 8px 3px rgba(0,0,0,.10), 0 1px 3px rgba(0,0,0,.20);
+    --radius-xl:28px; --radius-lg:20px; --radius-md:14px; --radius-sm:10px;
+    --font:'MiSans','OPPOSans','HarmonyOS Sans SC',system-ui,-apple-system,'Segoe UI','Microsoft YaHei',sans-serif;
+    --mono:'JetBrains Mono','Cascadia Code',Consolas,'Courier New',monospace;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --md-primary:#D0BCFF;            --md-on-primary:#381E72;
+      --md-primary-container:#4F378B;  --md-on-primary-container:#EADDFF;
+      --md-secondary:#CCC2DC;          --md-secondary-container:#4A4458;
+      --md-on-secondary-container:#E8DEF8;
+      --md-tertiary:#EFB8C8;           --md-tertiary-container:#633B48;
+      --md-on-tertiary-container:#FFD8E4;
+      --md-error:#F2B8B5;              --md-success:#9ADB7F;  --md-warning:#FFB95C;
+      --md-surface:#141218;            --md-surface-dim:#141218;
+      --md-surface-container-lowest:#0F0D13;
+      --md-surface-container-low:#1D1B20;
+      --md-surface-container:#211F26;
+      --md-surface-container-high:#2B2930;
+      --md-surface-container-highest:#36343B;
+      --md-on-surface:#E6E0E9;         --md-on-surface-variant:#CAC4D0;
+      --md-outline:#938F99;            --md-outline-variant:#49454F;
+      --md-inverse-surface:#E6E0E9;    --md-inverse-on-surface:#322F35;
+    }
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{
+    min-height:100vh;background:var(--md-surface);color:var(--md-on-surface);
+    font-family:var(--font);font-size:14px;line-height:1.45;-webkit-font-smoothing:antialiased;
+    background-image:
+      radial-gradient(900px 480px at 6% -10%, color-mix(in srgb, var(--md-primary) 12%, transparent), transparent 62%),
+      radial-gradient(760px 420px at 96% 0%, color-mix(in srgb, var(--md-tertiary) 9%, transparent), transparent 60%);
+    background-attachment:fixed;
+  }
+  button{font:inherit;color:inherit}
+  .topbar{
+    position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:20px;
+    padding:14px 30px;border-bottom:1px solid var(--md-outline-variant);
+    background:color-mix(in srgb, var(--md-surface) 84%, transparent);
+    backdrop-filter:blur(18px) saturate(1.15);
+  }
+  .brand{display:flex;align-items:center;gap:14px;min-width:0}
+  .logo{
+    width:44px;height:44px;border-radius:14px;display:grid;place-items:center;flex:none;
+    background:linear-gradient(135deg,var(--md-primary),var(--md-tertiary));
+    color:#fff;font-weight:800;font-size:14px;letter-spacing:.04em;
+    box-shadow:var(--elev-2);
+  }
+  .brand h1{font-size:20px;font-weight:750;letter-spacing:-.01em;white-space:nowrap}
+  .brand h1 .ver{color:var(--md-primary);font-weight:800}
+  .brand p{font-size:12px;color:var(--md-on-surface-variant);letter-spacing:.02em;white-space:nowrap}
+  .top-meta{display:flex;align-items:center;gap:8px;margin-left:auto;flex-wrap:wrap;justify-content:flex-end}
+  .status-pill{
+    display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 13px;border-radius:999px;
+    font-size:13px;font-weight:600;background:var(--md-surface-container);border:1px solid var(--md-outline-variant);
+    color:var(--md-on-surface-variant);white-space:nowrap;
+  }
+  .status-pill b{color:var(--md-primary);font-weight:700}
+  .status-pill.subtle{background:transparent}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--md-outline);flex:none;transition:.2s}
+  .dot.on{background:var(--md-success);box-shadow:0 0 0 4px color-mix(in srgb,var(--md-success) 20%,transparent)}
+  .grid{
+    max-width:1440px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1.18fr) minmax(0,.82fr);
+    gap:20px;padding:22px 30px 64px;
+  }
+  .card{
+    position:relative;background:var(--md-surface-container-low);border:1px solid var(--md-outline-variant);
+    border-radius:var(--radius-xl);padding:22px 24px;box-shadow:var(--elev-1);
+    display:flex;flex-direction:column;gap:18px;overflow:hidden;
+  }
+  .card::before{
+    content:'';position:absolute;inset:0 0 auto 0;height:1px;
+    background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--md-primary) 35%,transparent),transparent);
+  }
+  .card.wide{grid-column:1/-1}
+  .card-head{display:flex;align-items:flex-start;gap:12px}
+  .num{
+    width:34px;height:34px;border-radius:11px;display:grid;place-items:center;flex:none;
+    font-family:var(--mono);font-size:12px;font-weight:700;color:var(--md-on-primary-container);
+    background:var(--md-primary-container);letter-spacing:.04em;
+  }
+  .card-head h2{font-size:16px;font-weight:700;letter-spacing:-.01em}
+  .card-head .sub{font-size:12px;color:var(--md-on-surface-variant);margin-top:1px;letter-spacing:.01em}
+  .live-tag{
+    margin-left:auto;display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;
+    border-radius:999px;background:color-mix(in srgb,var(--md-success) 12%,transparent);
+    color:var(--md-success);font-size:12px;font-weight:700;white-space:nowrap;
+  }
+  .live-tag i{width:6px;height:6px;border-radius:50%;background:currentColor;animation:pulse 1.8s infinite}
+  @keyframes pulse{0%,100%{opacity:.35}50%{opacity:1}}
+  .field{display:flex;flex-direction:column;gap:9px}
+  .field-label{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+  .field-label > span:first-child{font-size:13px;font-weight:700}
+  .field-label .hint{font-size:12px;color:var(--md-on-surface-variant)}
+  .chip-row{display:flex;gap:8px;flex-wrap:wrap}
+  .chip{
+    height:34px;padding:0 13px;border-radius:10px;border:1px solid var(--md-outline);
+    background:transparent;color:var(--md-on-surface-variant);cursor:pointer;
+    font-size:13px;font-weight:600;transition:.16s;display:inline-flex;align-items:center;gap:6px;
+  }
+  .chip:hover{background:color-mix(in srgb,var(--md-primary) 8%,transparent)}
+  .chip.selected{background:var(--md-secondary-container);color:var(--md-on-secondary-container);border-color:transparent;box-shadow:var(--elev-1)}
+  .choice{
+    flex:1 1 180px;min-height:58px;padding:10px 14px;border-radius:var(--radius-md);
+    border:1px solid var(--md-outline-variant);background:var(--md-surface-container-lowest);
+    cursor:pointer;text-align:left;transition:.16s;display:flex;flex-direction:column;gap:2px;
+  }
+  .choice b{font-size:14px;font-weight:700}
+  .choice small{font-size:12px;color:var(--md-on-surface-variant)}
+  .choice:hover{border-color:var(--md-primary)}
+  .choice.selected{
+    background:var(--md-primary-container);border-color:transparent;
+    box-shadow:0 0 0 1.5px color-mix(in srgb,var(--md-primary) 35%,transparent);
+  }
+  .choice.selected b{color:var(--md-on-primary-container)}
+  .choice.selected small{color:color-mix(in srgb,var(--md-on-primary-container) 72%,transparent)}
+  .sliders{display:flex;flex-direction:column;gap:15px}
+  .slider{display:flex;flex-direction:column;gap:3px}
+  .slider-head{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px}
+  .slider-head label{font-weight:600}
+  .slider-head label span{color:var(--md-on-surface-variant);font-weight:400;font-size:12px;margin-left:4px}
+  .slider-head output{font-family:var(--mono);font-size:13px;font-weight:700;color:var(--md-primary);
+    background:color-mix(in srgb,var(--md-primary) 9%,transparent);padding:1px 8px;border-radius:6px}
+  .slider-ends{display:flex;justify-content:space-between;font-size:12px;color:var(--md-on-surface-variant);margin-top:-2px}
+  input[type=range]{
+    -webkit-appearance:none;appearance:none;width:100%;height:28px;background:transparent;cursor:pointer;--fill:50%;
+  }
+  input[type=range]::-webkit-slider-runnable-track{
+    height:5px;border-radius:3px;
+    background:linear-gradient(to right,var(--md-primary) 0,var(--md-primary) var(--fill),var(--md-surface-container-highest) var(--fill),var(--md-surface-container-highest) 100%);
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:var(--md-primary);
+    margin-top:-7.5px;box-shadow:var(--elev-1);border:2px solid var(--md-surface-container-lowest);transition:transform .12s;
+  }
+  input[type=range]:active::-webkit-slider-thumb{transform:scale(1.12)}
+  input[type=range]::-moz-range-track{height:5px;border-radius:3px;background:var(--md-surface-container-highest)}
+  input[type=range]::-moz-range-progress{height:5px;border-radius:3px;background:var(--md-primary)}
+  input[type=range]::-moz-range-thumb{width:17px;height:17px;border-radius:50%;background:var(--md-primary);border:2px solid var(--md-surface-container-lowest)}
+  .mapped-strip{margin-top:auto;background:var(--md-surface-container);border-radius:var(--radius-md);padding:13px 15px;display:flex;flex-direction:column;gap:10px}
+  .mapped-head{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--md-on-surface-variant);font-weight:600}
+  .pending-flag{color:var(--md-warning);font-weight:700;display:inline-flex;align-items:center;gap:5px}
+  .pending-flag::before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor;animation:pulse 1.2s infinite}
+  .hidden{display:none!important}
+  .mapped-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .metric{background:var(--md-surface-container-lowest);border:1px solid var(--md-outline-variant);border-radius:var(--radius-sm);padding:7px 10px;display:flex;flex-direction:column;gap:1px}
+  .metric span{font-size:12px;letter-spacing:.08em;color:var(--md-on-surface-variant);font-weight:600}
+  .metric b{font-family:var(--mono);font-size:16px;font-weight:700;color:var(--md-primary);font-variant-numeric:tabular-nums}
+
+  /* ---------------- 双 Deck ---------------- */
+  .deck-layout{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:22px}
+  .deck-pair{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .deck-card{
+    border-radius:var(--radius-lg);padding:16px;background:var(--md-surface-container);
+    border:2px solid transparent;transition:.2s;display:flex;flex-direction:column;gap:10px;min-height:196px;
+  }
+  .deck-card.active{border-color:var(--md-primary);background:color-mix(in srgb,var(--md-primary) 8%,var(--md-surface-container));box-shadow:var(--elev-2)}
+  .deck-top{display:flex;align-items:center;justify-content:space-between}
+  .deck-name{font-size:12px;font-weight:800;letter-spacing:.14em;color:var(--md-on-surface-variant)}
+  .deck-card.active .deck-name{color:var(--md-primary)}
+  .deck-state{font-family:var(--mono);font-size:12px;font-weight:700;letter-spacing:.06em;padding:2px 7px;border-radius:5px;background:var(--md-surface-container-highest);color:var(--md-on-surface-variant)}
+  .deck-card.active .deck-state{background:var(--md-primary);color:var(--md-on-primary)}
+  .deck-style{font-size:12px;color:var(--md-on-surface-variant);min-height:17px}
+  .deck-params{font-size:11.5px;color:var(--md-on-surface-variant);line-height:1.45;margin-top:3px;min-height:15px}
+  .vu{display:flex;align-items:flex-end;gap:3px;height:26px;margin-top:2px}
+  .vu i{display:block;flex:1;height:20%;border-radius:2px;background:color-mix(in srgb,var(--md-primary) 24%,transparent);transform-origin:bottom;transition:.2s}
+  .deck-card.running .vu i{animation:eq 1.15s ease-in-out infinite}
+  .deck-card.running .vu i:nth-child(2n){animation-delay:.14s}.deck-card.running .vu i:nth-child(3n){animation-delay:.27s}
+  .deck-card.running .vu i:nth-child(4n){animation-delay:.41s}.deck-card.running .vu i:nth-child(5n){animation-delay:.55s}
+  @keyframes eq{0%,100%{height:18%;opacity:.5}50%{height:88%;opacity:1}}
+  .meter{height:7px;background:var(--md-surface-container-highest);border-radius:999px;overflow:hidden}
+  .meter span{display:block;height:100%;width:0%;border-radius:999px;background:linear-gradient(90deg,var(--md-primary),var(--md-tertiary));transition:width .18s linear}
+  .deck-foot{display:flex;justify-content:space-between;font-family:var(--mono);font-size:12px;color:var(--md-on-surface-variant);margin-top:auto}
+  .mix-col{display:flex;flex-direction:column;gap:13px}
+  .xf-head{display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:700}
+  .xf-head output{font-family:var(--mono);color:var(--md-primary);font-weight:700;background:color-mix(in srgb,var(--md-primary) 9%,transparent);padding:1px 8px;border-radius:6px}
+  .xf-scale{display:flex;align-items:center;gap:10px}
+  .xf-scale > span{font-size:12px;font-weight:800;color:var(--md-primary);letter-spacing:.06em}
+  .xf-scale input{flex:1}
+  .stem-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .stem{background:var(--md-surface-container);border-radius:var(--radius-md);padding:12px 13px;display:flex;flex-direction:column;gap:8px}
+  .stem-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+  .stem-tag{font-size:12px;color:var(--md-on-surface-variant);text-align:right;line-height:1.2}
+  .stem-pending{font-size:12px;font-weight:700;color:var(--md-warning);background:color-mix(in srgb,var(--md-warning) 14%,transparent);padding:2px 6px;border-radius:5px;white-space:nowrap}
+  .stem-pending.hidden{display:none}
+  .switch{display:inline-flex;align-items:center;gap:8px;cursor:pointer;user-select:none}
+  .switch input{position:absolute;opacity:0;pointer-events:none}
+  .switch-track{width:42px;height:24px;border-radius:999px;background:var(--md-surface-container-highest);border:2px solid var(--md-outline);position:relative;transition:.18s;flex:none}
+  .switch-track::after{content:'';position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:var(--md-outline);transition:.18s}
+  .switch input:checked + .switch-track{background:var(--md-primary);border-color:var(--md-primary)}
+  .switch input:checked + .switch-track::after{left:21px;background:var(--md-on-primary)}
+  .switch-label{font-size:13px;font-weight:700}
+  .slider.compact .slider-head{font-size:12px}
+  .slider.compact .slider-head output{font-size:12px}
+  .deck-actions{display:flex;gap:10px;flex-wrap:wrap}
+  .stems-note{font-size:12px;color:var(--md-on-surface-variant);padding:8px 11px;border-radius:8px;background:var(--md-surface-container);border-left:3px solid var(--md-outline-variant)}
+  .stems-note.pending{color:var(--md-warning);background:color-mix(in srgb,var(--md-warning) 10%,var(--md-surface-container));border-left-color:var(--md-warning);font-weight:600}
+  .mode-tag{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:5px;font-family:var(--mono);font-size:12px;font-weight:700;letter-spacing:.04em;background:var(--md-surface-container-high);color:var(--md-on-surface-variant);margin-left:6px}
+  .mode-tag.auto{background:color-mix(in srgb,var(--md-primary) 14%,transparent);color:var(--md-primary)}
+  .mode-tag.manual{background:color-mix(in srgb,var(--md-tertiary) 14%,transparent);color:var(--md-tertiary)}
+  .btn{
+    height:40px;padding:0 20px;border-radius:999px;border:none;cursor:pointer;
+    font-size:13px;font-weight:700;transition:.16s;display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  }
+  .btn:hover{filter:brightness(.97);box-shadow:var(--elev-1)}
+  .btn:active{transform:translateY(1px)}
+  .btn.filled{background:var(--md-primary);color:var(--md-on-primary)}
+  .btn.tonal{background:var(--md-secondary-container);color:var(--md-on-secondary-container)}
+  .btn.outlined{background:transparent;color:var(--md-on-surface);border:1px solid var(--md-outline)}
+  .btn.small{height:34px;padding:0 14px;font-size:12px}
+  .note{font-size:12px;color:var(--md-on-surface-variant);line-height:1.45}
+
+  /* ---------------- 传感器 ---------------- */
+  .preset-row .chip{flex:1 1 56px;justify-content:center}
+  .sensor-summary{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;background:var(--md-surface-container);border-radius:var(--radius-md);padding:10px 12px}
+  .sensor-summary div{display:flex;flex-direction:column;gap:1px}
+  .sensor-summary span{font-size:12px;color:var(--md-on-surface-variant);letter-spacing:.04em}
+  .sensor-summary b{font-family:var(--mono);font-size:13px;font-weight:700}
+  .ha-box{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px dashed var(--md-outline);border-radius:var(--radius-md);background:color-mix(in srgb,var(--md-tertiary) 5%,transparent)}
+  .ha-box code{font-family:var(--mono);font-size:12px;color:var(--md-on-surface-variant);line-height:1.5;overflow-wrap:anywhere}
+  .ha-box .btn{margin-left:auto;flex:none}
+  .link-strip{background:var(--md-surface-container);border-radius:var(--radius-md);padding:11px 13px;display:flex;flex-direction:column;gap:8px}
+  .link-title{display:flex;align-items:baseline;justify-content:space-between;gap:10px;font-size:12px;font-weight:700}
+  .link-title span{font-size:12px;font-weight:400;color:var(--md-on-surface-variant)}
+  .link-flow{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .link-node{font-size:12px;font-weight:600;color:var(--md-primary);background:color-mix(in srgb,var(--md-primary) 9%,transparent);border-radius:6px;padding:3px 8px;white-space:nowrap}
+  .link-arrow{font-size:12px;color:var(--md-on-surface-variant)}
+
+  /* ---------------- 日志 ---------------- */
+  .log-tools{display:flex;align-items:center;gap:8px;margin-left:auto}
+  .log-count{font-family:var(--mono);font-size:12px;color:var(--md-on-surface-variant);background:var(--md-surface-container);padding:3px 9px;border-radius:999px;white-space:nowrap;flex:none}
+  .icon-btn{width:32px;height:32px;border-radius:50%;border:1px solid var(--md-outline-variant);background:transparent;cursor:pointer;font-size:16px;color:var(--md-primary);display:grid;place-items:center;transition:.15s}
+  .icon-btn:hover{background:color-mix(in srgb,var(--md-primary) 9%,transparent)}
+  .log-json{
+    background:var(--md-inverse-surface);color:var(--md-inverse-on-surface);
+    border-radius:var(--radius-md);padding:15px 17px;font-family:var(--mono);font-size:12px;line-height:1.55;
+    max-height:260px;overflow:auto;white-space:pre-wrap;word-break:break-word;tab-size:2;
+  }
+  .log-json .log-empty{opacity:.55}
+
+  /* ---------------- 其他 ---------------- */
+  .toast{
+    position:fixed;left:50%;bottom:30px;transform:translate(-50%,16px);z-index:90;
+    background:var(--md-inverse-surface);color:var(--md-inverse-on-surface);
+    border-radius:12px;padding:12px 20px;font-size:13px;font-weight:600;box-shadow:var(--elev-3);
+    opacity:0;pointer-events:none;transition:.25s;max-width:min(90vw,560px);text-align:center;
+  }
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+  .toast.err{background:var(--md-error);color:#fff}
+  ::selection{background:color-mix(in srgb,var(--md-primary) 30%,transparent)}
+  @media (max-width:1080px){
+    .grid{grid-template-columns:1fr;padding:16px 16px 52px;gap:14px}
+    .card{padding:18px;border-radius:var(--radius-lg)}
+    .deck-layout{grid-template-columns:1fr}
+    .topbar{padding:12px 16px;flex-wrap:wrap;gap:10px}
+    .top-meta{margin-left:0;width:100%;justify-content:flex-start}
+  }
+  @media (max-width:620px){
+    .deck-pair{grid-template-columns:1fr}
+    .mapped-grid{grid-template-columns:repeat(2,1fr)}
+    .stem-grid{grid-template-columns:1fr}
+    .sensor-summary{grid-template-columns:repeat(2,1fr)}
+    .choice{flex-basis:100%}
+    .brand p{display:none}
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="logo">JA</div>
+    <div>
+      <h1>JazzAmbient <span class="ver">v3</span></h1>
+      <p>自适应爵士氛围引擎 · Material 3 调试台</p>
+    </div>
+  </div>
+  <div class="top-meta">
+    <div class="status-pill"><span class="dot" id="run-dot"></span><span id="run-text">引擎未启动</span></div>
+    <div class="status-pill subtle">Mapper · <b id="mapper-mode">--</b></div>
+    <div class="status-pill subtle">Deck · <b id="deck-mode">--</b></div>
+  </div>
+</header>
+
+<main class="grid">
+
+  <!-- ============ 面板 1：情绪与风格控制 ============ -->
+  <section class="card panel-mood">
+    <div class="card-head">
+      <span class="num">01</span>
+      <div>
+        <h2>情绪与风格控制</h2>
+        <div class="sub">MoodState · 输入层 · 所有改动实时提交后端</div>
+      </div>
+      <span class="live-tag"><i></i>LIVE</span>
+    </div>
+
+    <div class="field">
+      <div class="field-label"><span>风格 Style</span><span class="hint">决定律动语汇与和声体系</span></div>
+      <div class="chip-row" id="style-chips">
+        <button class="choice" type="button" data-style="jp_club_jazz">
+          <b>jp_club_jazz</b><small>现代日系 · 16 分网格 · 默认主线</small>
+        </button>
+        <button class="choice" type="button" data-style="us_swing">
+          <b>us_swing</b><small>传统摇摆 · 三连音 · Walking Bass</small>
+        </button>
+      </div>
+    </div>
+
+    <div class="field">
+      <div class="field-label"><span>情绪预设 Mood</span><span class="hint">点击即带出对应主观参数</span></div>
+      <div class="chip-row" id="mood-chips">
+        <button class="chip" type="button" data-mood="chill">chill</button>
+        <button class="chip" type="button" data-mood="warm">warm</button>
+        <button class="chip" type="button" data-mood="bright">bright</button>
+        <button class="chip" type="button" data-mood="focused">focused</button>
+        <button class="chip" type="button" data-mood="air">air</button>
+      </div>
+    </div>
+
+    <div class="sliders">
+      <div class="slider">
+        <div class="slider-head"><label for="slider-energy">energy <span>能量</span></label><output id="value-energy">0.35</output></div>
+        <input id="slider-energy" type="range" min="0" max="1" step="0.01" value="0.35">
+        <div class="slider-ends"><span>沉静</span><span>活跃</span></div>
+      </div>
+      <div class="slider">
+        <div class="slider-head"><label for="slider-airiness">airiness <span>留白 / 呼吸感</span></label><output id="value-airiness">0.55</output></div>
+        <input id="slider-airiness" type="range" min="0" max="1" step="0.01" value="0.55">
+        <div class="slider-ends"><span>密实</span><span>空灵</span></div>
+      </div>
+      <div class="slider">
+        <div class="slider-head"><label for="slider-warmth">warmth <span>温暖厚度</span></label><output id="value-warmth">0.60</output></div>
+        <input id="slider-warmth" type="range" min="0" max="1" step="0.01" value="0.60">
+        <div class="slider-ends"><span>清冷</span><span>温暖</span></div>
+      </div>
+    </div>
+
+    <div class="mapped-strip">
+      <div class="mapped-head"><span>当前映射 MusicalParams（下一小节生效）</span>
+        <span class="pending-flag hidden" id="pending-flag">平滑中 · 待切入</span>
+      </div>
+      <div class="mapped-grid">
+        <div class="metric"><span>BPM</span><b id="map-bpm">112</b></div>
+        <div class="metric"><span>SWING</span><b id="map-swing">0.00</b></div>
+        <div class="metric"><span>DENSITY</span><b id="map-density">0.50</b></div>
+        <div class="metric"><span>TENSION</span><b id="map-tension">0.30</b></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 面板 3：传感器模拟器 ============ -->
+  <section class="card panel-sensor">
+    <div class="card-head">
+      <span class="num">03</span>
+      <div>
+        <h2>传感器模拟器</h2>
+        <div class="sub">环境遥测 · HA Webhook / 本地模拟</div>
+      </div>
+      <span class="live-tag" id="sensor-live-tag"><i></i>LOCAL</span>
+    </div>
+
+    <div class="field">
+      <div class="field-label"><span>场景预设 Preset</span><span class="hint">一次写入整套房间状态</span></div>
+      <div class="chip-row preset-row" id="sensor-presets">
+        <button class="chip" type="button" data-preset="morning">晨</button>
+        <button class="chip" type="button" data-preset="day">日</button>
+        <button class="chip" type="button" data-preset="evening">黄昏</button>
+        <button class="chip" type="button" data-preset="night">夜</button>
+        <button class="chip" type="button" data-preset="empty">空房</button>
+      </div>
+    </div>
+
+    <div class="sliders">
+      <div class="slider">
+        <div class="slider-head"><label for="sensor-lux">光照 lux</label><output id="value-lux">320</output></div>
+        <input id="sensor-lux" type="range" min="0" max="2000" step="1" value="320">
+      </div>
+      <div class="slider">
+        <div class="slider-head"><label for="sensor-kelvin">色温 K</label><output id="value-kelvin">4200</output></div>
+        <input id="sensor-kelvin" type="range" min="2200" max="6500" step="100" value="4200">
+      </div>
+      <div class="slider">
+        <div class="slider-head"><label for="sensor-temp">室温 ℃</label><output id="value-temp">22.0</output></div>
+        <input id="sensor-temp" type="range" min="10" max="35" step="0.5" value="22">
+      </div>
+    </div>
+
+    <div class="field">
+      <label class="switch" for="sensor-occupancy">
+        <input type="checkbox" id="sensor-occupancy" checked>
+        <span class="switch-track"></span>
+        <span class="switch-label">房间有人 occupancy</span>
+      </label>
+    </div>
+
+    <div class="sensor-summary">
+      <div><span>LUX</span><b id="sum-lux">320</b></div>
+      <div><span>KELVIN</span><b id="sum-kelvin">4200</b></div>
+      <div><span>TEMP</span><b id="sum-temp">22.0℃</b></div>
+      <div><span>PERIOD</span><b id="sum-period">day</b></div>
+    </div>
+
+    <div class="ha-box">
+      <code>POST /api/ha/webhook<br>{"lux":…, "color_temp_kelvin":…, "temperature":…, "occupancy":…}</code>
+      <button class="btn tonal small" type="button" id="btn-webhook">模拟发送 HA Webhook</button>
+    </div>
+
+    <div class="link-strip">
+      <div class="link-title">联动链路 <span>平滑滤波 α=0.55 · 下一小节生效</span></div>
+      <div class="link-flow">
+        <span class="link-node">HA / 模拟器</span><span class="link-arrow">→</span>
+        <span class="link-node">map_mood</span><span class="link-arrow">→</span>
+        <span class="link-node">MusicalParams</span><span class="link-arrow">→</span>
+        <span class="link-node">下一小节</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 面板 2：DJ 双 Deck ============ -->
+  <section class="card panel-deck wide">
+    <div class="card-head">
+      <span class="num">02</span>
+      <div>
+        <h2>DJ 双 Deck 面板</h2>
+        <div class="sub">小节对齐混音 · Rhythm / Lead 独立通道</div>
+      </div>
+      <span class="live-tag" id="deck-live-tag"><i></i>STANDBY</span>
+    </div>
+
+    <div class="deck-layout">
+      <div class="deck-pair">
+        <article class="deck-card" id="deck-a">
+          <div class="deck-top"><span class="deck-name">DECK A</span><span class="deck-state" id="a-state">STANDBY</span></div>
+          <div class="deck-style" id="a-meta">未加载</div>
+          <div class="deck-params" id="a-params"></div>
+          <div class="vu" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="meter"><span id="a-meter"></span></div>
+          <div class="deck-foot"><span id="a-pos">0.0 / 0.0s</span><span id="a-gain">GAIN 0.00</span></div>
+        </article>
+        <article class="deck-card" id="deck-b">
+          <div class="deck-top"><span class="deck-name">DECK B</span><span class="deck-state" id="b-state">STANDBY</span></div>
+          <div class="deck-style" id="b-meta">未加载</div>
+          <div class="deck-params" id="b-params"></div>
+          <div class="vu" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="meter"><span id="b-meter"></span></div>
+          <div class="deck-foot"><span id="b-pos">0.0 / 0.0s</span><span id="b-gain">GAIN 0.00</span></div>
+        </article>
+      </div>
+
+      <div class="mix-col">
+        <div class="xf-head"><span>Crossfader <b class="mode-tag auto" id="xf-mode">AUTO</b></span><output id="crossfader-value">0.00</output></div>
+        <div class="xf-scale">
+          <span>A</span>
+          <input id="crossfader" type="range" min="0" max="1" step="0.01" value="0">
+          <span>B</span>
+        </div>
+
+        <div class="stem-grid">
+          <div class="stem">
+            <div class="stem-head">
+              <label class="switch" for="stem-rhythm-toggle">
+                <input type="checkbox" id="stem-rhythm-toggle" checked>
+                <span class="switch-track"></span><span class="switch-label">Rhythm</span>
+              </label>
+              <span class="stem-tag">鼓 / 贝斯 / 和声</span>
+              <span class="stem-pending hidden" id="rhythm-pending">下一段生效</span>
+            </div>
+            <div class="slider compact">
+              <div class="slider-head"><label for="stem-rhythm-gain">音量</label><output id="value-rhythm">0.85</output></div>
+              <input id="stem-rhythm-gain" type="range" min="0" max="1" step="0.01" value="0.85">
+            </div>
+          </div>
+          <div class="stem">
+            <div class="stem-head">
+              <label class="switch" for="stem-lead-toggle">
+                <input type="checkbox" id="stem-lead-toggle" checked>
+                <span class="switch-track"></span><span class="switch-label">Lead</span>
+              </label>
+              <span class="stem-tag">高留白旋律</span>
+              <span class="stem-pending hidden" id="lead-pending">下一段生效</span>
+            </div>
+            <div class="slider compact">
+              <div class="slider-head"><label for="stem-lead-gain">音量</label><output id="value-lead">0.75</output></div>
+              <input id="stem-lead-gain" type="range" min="0" max="1" step="0.01" value="0.75">
+            </div>
+          </div>
+        </div>
+        <div class="stems-note" id="stems-note">Rhythm / Lead 改动会在下一段生成时生效</div>
+
+        <div class="deck-actions">
+          <button class="btn filled" type="button" id="btn-deck-toggle">启动双 Deck</button>
+          <button class="btn tonal" type="button" id="btn-next-bar">下一小节切入</button>
+        </div>
+        <p class="note" id="switch-note">Crossfader 可手动混音；「下一小节切入」会在小节线自动切换活动 Deck。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 面板 4：日志检查器 ============ -->
+  <section class="card panel-log wide">
+    <div class="card-head">
+      <span class="num">04</span>
+      <div>
+        <h2>日志检查器</h2>
+        <div class="sub">最近 10 条映射 / 控制 / 环境日志（JSON）</div>
+      </div>
+      <div class="log-tools">
+        <span class="log-count" id="log-count">0 条</span>
+        <button class="icon-btn" type="button" id="btn-log-refresh" title="刷新日志">↻</button>
+      </div>
+    </div>
+    <pre class="log-json" id="log-json"><span class="log-empty">[] — 等待事件…</span></pre>
+  </section>
+
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+const state = { status: null, dragging: new Set(), timers: {}, logTimer: null, offline: false };
+
+function fmt(value, digits = 2) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n.toFixed(digits) : "--";
+}
+
+function setSliderFill(el) {
+  if (!el) return;
+  const min = Number(el.min || 0), max = Number(el.max || 1), val = Number(el.value);
+  const pct = max > min ? ((val - min) / (max - min)) * 100 : 50;
+  el.style.setProperty("--fill", `${pct}%`);
+}
+
+function toast(message, type = "ok") {
+  const el = $("#toast");
+  el.textContent = message;
+  el.classList.toggle("err", type === "err");
+  el.classList.add("show");
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => el.classList.remove("show"), 2400);
+}
+
+async function api(path, body) {
+  const options = body === undefined
+    ? { headers: { "Accept": "application/json" } }
+    : { method: "POST", headers: { "Content-Type": "application/json", "Accept": "application/json" }, body: JSON.stringify(body) };
+  const response = await fetch(path, options);
+  let data = null;
+  try { data = await response.json(); } catch (err) { data = null; }
+  if (!response.ok || !data || data.ok === false) {
+    throw new Error((data && data.error) || `${path} HTTP ${response.status}`);
+  }
+  return data;
+}
+
+/* ---------------- 渲染 ---------------- */
+function renderHeader(s) {
+  $("#run-dot").classList.toggle("on", !!s.running);
+  $("#run-text").textContent = s.running ? "双 Deck 运行中" : "引擎未启动";
+  $("#mapper-mode").textContent = (s.engine && s.engine.mapper) || "fallback";
+  $("#deck-mode").textContent = (s.engine && s.engine.deck) || "fallback";
+}
+
+function renderMood(s) {
+  $$("#style-chips .choice").forEach(btn => btn.classList.toggle("selected", btn.dataset.style === s.style));
+  $$("#mood-chips .chip").forEach(btn => btn.classList.toggle("selected", btn.dataset.mood === s.mood));
+
+  const fields = [
+    ["slider-energy", "value-energy", s.energy, 2],
+    ["slider-airiness", "value-airiness", s.airiness, 2],
+    ["slider-warmth", "value-warmth", s.warmth, 2],
+  ];
+  for (const [inputId, outputId, value, digits] of fields) {
+    const input = $("#" + inputId);
+    if (!state.dragging.has(inputId)) {
+      input.value = value;
+      $("#" + outputId).textContent = fmt(value, digits);
+    }
+    setSliderFill(input);
+  }
+
+  const p = s.params || {};
+  $("#map-bpm").textContent = p.bpm ?? "--";
+  $("#map-swing").textContent = fmt(p.swing ?? 0, 2);
+  $("#map-density").textContent = fmt(p.density ?? 0, 2);
+  $("#map-tension").textContent = fmt(p.tension ?? 0, 2);
+  $("#pending-flag").classList.toggle("hidden", !s.pending_params);
+}
+
+function deckUI(prefix, deck, running) {
+  const card = $("#deck-" + prefix);
+  const loaded = !!deck.loaded;
+  const active = state.status && state.status.deck && state.status.deck.active === prefix.toUpperCase();
+  card.classList.toggle("active", !!active);
+  card.classList.toggle("running", !!running);
+  card.classList.toggle("paused", !running && loaded);
+  $("#" + prefix + "-state").textContent = running ? "PLAYING" : (loaded ? "PAUSED" : "STANDBY");
+  $("#" + prefix + "-meta").textContent = loaded
+    ? `${deck.meta.source} · ${deck.meta.bpm} BPM · ${deck.meta.bars} 小节`
+    : "未加载（启动后生成）";
+  const m = deck.meta || {};
+  const paramsEl = $("#" + prefix + "-params");
+  if (paramsEl) {
+    paramsEl.textContent = loaded
+      ? `style ${m.style || "-"} · air ${m.airiness ?? "-"} · warm ${m.warmth ?? "-"} · tension ${m.tension ?? "-"} · dens ${m.density ?? "-"} · gen ${m.gen_ms || 0}ms`
+      : "";
+  }
+  const pct = deck.duration > 0 ? Math.round((deck.pos_sec / deck.duration) * 100) : 0;
+  $("#" + prefix + "-meter").style.width = `${Math.min(100, Math.max(0, pct))}%`;
+  $("#" + prefix + "-pos").textContent = `${fmt(deck.pos_sec, 1)} / ${fmt(deck.duration, 1)}s`;
+  $("#" + prefix + "-gain").textContent = `GAIN ${fmt(deck.gain, 2)}`;
+}
+
+function deriveCrossfader(d) {
+  // 自动模式：A→0、B→1；fading 用两 Deck 等功率增益插值；手动模式保留用户值。
+  if (d.fading) {
+    const ga = Number((d.A && d.A.gain) || 0);
+    const gb = Number((d.B && d.B.gain) || 0);
+    if (ga + gb > 1e-6) return Math.max(0, Math.min(1, gb / (ga + gb)));
+    return Number.isFinite(Number(d.crossfader)) ? Number(d.crossfader) : 0.5;
+  }
+  if (d.crossfader_mode === "auto" || d.auto === true) return d.active === "B" ? 1 : 0;
+  return Number.isFinite(Number(d.crossfader)) ? Number(d.crossfader) : 0;
+}
+
+function renderDeck(s) {
+  const d = s.deck || {};
+  const deckRunning = !!d.running;
+  deckUI("a", d.A || {}, deckRunning);
+  deckUI("b", d.B || {}, deckRunning);
+  const anyDeckLoaded = !!((d.A && d.A.loaded) || (d.B && d.B.loaded));
+  $("#deck-live-tag").innerHTML = deckRunning ? "<i></i>LIVE" : (anyDeckLoaded ? "<i></i>PAUSED" : "<i></i>STANDBY");
+
+  const xf = deriveCrossfader(d);
+  const mode = d.fading ? "FADING" : (d.crossfader_mode === "auto" ? "AUTO" : "MANUAL");
+  const modeEl = $("#xf-mode");
+  modeEl.textContent = mode;
+  modeEl.className = "mode-tag " + (mode === "MANUAL" ? "manual" : "auto");
+  if (!state.dragging.has("crossfader")) {
+    $("#crossfader").value = xf;
+    $("#crossfader-value").textContent = fmt(xf, 2);
+    setSliderFill($("#crossfader"));
+  }
+  const rhythmToggle = $("#stem-rhythm-toggle");
+  const leadToggle = $("#stem-lead-toggle");
+  if (document.activeElement !== rhythmToggle) rhythmToggle.checked = !!d.rhythm_on;
+  if (document.activeElement !== leadToggle) leadToggle.checked = !!d.lead_on;
+
+  const pairs = [["stem-rhythm-gain", "value-rhythm", d.rhythm_gain], ["stem-lead-gain", "value-lead", d.lead_gain]];
+  for (const [inputId, outputId, value] of pairs) {
+    const input = $("#" + inputId);
+    if (!state.dragging.has(inputId)) {
+      input.value = value ?? 0;
+      $("#" + outputId).textContent = fmt(value ?? 0, 2);
+      setSliderFill(input);
+    }
+  }
+
+  const pendingFields = Array.isArray(d.stems_pending_fields) ? d.stems_pending_fields : [];
+  const rhythmPending = !!(d.stems_pending && (pendingFields.some(k => k.startsWith("rhythm")) || (!pendingFields.length)));
+  const leadPending = !!(d.stems_pending && (pendingFields.some(k => k.startsWith("lead")) || (!pendingFields.length)));
+  $("#rhythm-pending").classList.toggle("hidden", !rhythmPending);
+  $("#lead-pending").classList.toggle("hidden", !leadPending);
+  const stemsNote = $("#stems-note");
+  stemsNote.classList.toggle("pending", !!d.stems_pending);
+  stemsNote.textContent = d.stems_pending
+    ? "已更新 · 下一段生成时生效（空闲 Deck 将重建）"
+    : "Rhythm / Lead 改动会在下一段生成时生效";
+
+  const toggle = $("#btn-deck-toggle");
+  toggle.textContent = deckRunning ? "停止双 Deck" : "启动双 Deck";
+  toggle.className = "btn " + (deckRunning ? "outlined" : "filled");
+
+  if (d.next_switch) {
+    $("#switch-note").textContent = `已排队：${fmt(d.next_switch.in_sec, 1)}s 后（下一小节）切入 Deck ${d.next_switch.target}`;
+  } else {
+    $("#switch-note").textContent = "Crossfader 可手动混音；自动模式跟随活动 Deck，小节切换时 A→0 / B→1。";
+  }
+}
+
+function renderSensors(s) {
+  const t = s.sensors || {};
+  const fields = [
+    ["sensor-lux", "value-lux", t.lux, 0],
+    ["sensor-kelvin", "value-kelvin", t.color_temp_kelvin, 0],
+    ["sensor-temp", "value-temp", t.temperature, 1],
+  ];
+  for (const [inputId, outputId, value, digits] of fields) {
+    const input = $("#" + inputId);
+    if (!state.dragging.has(inputId)) {
+      input.value = value;
+      $("#" + outputId).textContent = fmt(value, digits);
+    }
+    setSliderFill(input);
+  }
+  if (document.activeElement !== $("#sensor-occupancy")) $("#sensor-occupancy").checked = !!t.occupancy;
+
+  $("#sum-lux").textContent = fmt(t.lux ?? 0, 0);
+  $("#sum-kelvin").textContent = fmt(t.color_temp_kelvin ?? 0, 0);
+  $("#sum-temp").textContent = fmt(t.temperature ?? 0, 1) + "℃";
+  $("#sum-period").textContent = t.time_of_day || "--";
+
+  $$("#sensor-presets .chip").forEach(btn => {
+    const preset = btn.dataset.preset;
+    let selected = false;
+    if (preset === "empty") selected = !t.occupancy;
+    else selected = t.occupancy && preset === t.time_of_day;
+    btn.classList.toggle("selected", selected);
+  });
+}
+
+function renderLog(logs) {
+  const box = $("#log-json");
+  $("#log-count").textContent = `${logs.length} 条`;
+  if (!logs.length) {
+    box.innerHTML = '<span class="log-empty">[] — 等待事件…</span>';
+    return;
+  }
+  box.textContent = JSON.stringify(logs, null, 2);
+}
+
+/* ---------------- 数据刷新 ---------------- */
+async function refresh() {
+  try {
+    const s = await api("/api/status");
+    state.status = s;
+    state.offline = false;
+    renderHeader(s);
+    renderMood(s);
+    renderDeck(s);
+    renderSensors(s);
+  } catch (err) {
+    if (!state.offline) {
+      state.offline = true;
+      toast("后端连接失败：" + err.message, "err");
+    }
+  }
+}
+
+async function refreshLog() {
+  try {
+    const data = await api("/api/log?limit=10");
+    renderLog(data.log || []);
+  } catch (err) {
+    /* 日志刷新失败不覆盖主状态 */
+  }
+}
+
+/* ---------------- 控件绑定 ---------------- */
+function bindSlider({ id, key, digits, endpoint, payload, delay = 180 }) {
+  const input = $("#" + id);
+  const output = $("#value-" + key);
+  const applyLabel = () => {
+    output.textContent = fmt(Number(input.value), digits);
+    setSliderFill(input);
+  };
+  input.addEventListener("input", () => {
+    state.dragging.add(id);
+    applyLabel();
+    clearTimeout(state.timers[id]);
+    state.timers[id] = setTimeout(async () => {
+      try {
+        const body = payload ? payload() : { [key]: Number(input.value) };
+        await api(endpoint, body);
+        state.dragging.delete(id);
+        await refresh();
+      } catch (err) {
+        state.dragging.delete(id);
+        toast("操作失败：" + err.message, "err");
+      }
+    }, delay);
+  });
+  input.addEventListener("change", () => { state.dragging.delete(id); applyLabel(); });
+  applyLabel();
+}
+
+/* 面板 1：风格 / 情绪 / 三个主观滑块 */
+$("#style-chips").addEventListener("click", async (event) => {
+  const btn = event.target.closest("[data-style]");
+  if (!btn) return;
+  try {
+    await api("/api/mood", { style: btn.dataset.style });
+    toast(`风格已切换：${btn.dataset.style}`);
+    await refresh();
+  } catch (err) { toast("风格切换失败：" + err.message, "err"); }
+});
+
+$("#mood-chips").addEventListener("click", async (event) => {
+  const btn = event.target.closest("[data-mood]");
+  if (!btn) return;
+  try {
+    await api("/api/mood", { mood: btn.dataset.mood });
+    toast(`情绪预设已应用：${btn.dataset.mood}`);
+    await refresh();
+  } catch (err) { toast("情绪预设失败：" + err.message, "err"); }
+});
+
+bindSlider({ id: "slider-energy", key: "energy", digits: 2, endpoint: "/api/mood" });
+bindSlider({ id: "slider-airiness", key: "airiness", digits: 2, endpoint: "/api/mood" });
+bindSlider({ id: "slider-warmth", key: "warmth", digits: 2, endpoint: "/api/mood" });
+
+/* 面板 3：传感器预设 / 滑块 / 占用 */
+$("#sensor-presets").addEventListener("click", async (event) => {
+  const btn = event.target.closest("[data-preset]");
+  if (!btn) return;
+  try {
+    await api("/api/simulator", { preset: btn.dataset.preset });
+    toast(`场景已切换：${btn.textContent.trim()}（${btn.dataset.preset}）`);
+    await refresh();
+  } catch (err) { toast("场景切换失败：" + err.message, "err"); }
+});
+
+function sensorPayload() {
+  const s = (state.status && state.status.sensors) || {};
+  const occupancy = $("#sensor-occupancy").checked;
+  let period = s.time_of_day || "day";
+  const lux = Number($("#sensor-lux").value);
+  if (!occupancy) period = "night";
+  else if (lux < 30) period = "night";
+  else if (lux < 180) period = period === "morning" ? "morning" : "evening";
+  else period = "day";
+  return {
+    lux: lux,
+    color_temp_kelvin: Number($("#sensor-kelvin").value),
+    temperature: Number($("#sensor-temp").value),
+    occupancy: occupancy,
+    time_of_day: period,
+  };
+}
+
+const sensorIds = ["sensor-lux", "sensor-kelvin", "sensor-temp"];
+sensorIds.forEach((id) => {
+  const input = $("#" + id);
+  const output = $("#value-" + id.replace("sensor-", ""));
+  input.addEventListener("input", () => {
+    state.dragging.add(id);
+    const digits = id === "sensor-temp" ? 1 : 0;
+    output.textContent = fmt(Number(input.value), digits);
+    setSliderFill(input);
+  });
+  input.addEventListener("change", async () => {
+    state.dragging.delete(id);
+    try {
+      await api("/api/simulator", sensorPayload());
+      toast("环境遥测已更新");
+      await refresh();
+    } catch (err) { toast("传感器更新失败：" + err.message, "err"); }
+  });
+});
+
+$("#sensor-occupancy").addEventListener("change", async () => {
+  try {
+    await api("/api/simulator", sensorPayload());
+    toast("occupancy 已更新");
+    await refresh();
+  } catch (err) { toast("occupancy 更新失败：" + err.message, "err"); }
+});
+
+$("#btn-webhook").addEventListener("click", async () => {
+  try {
+    const data = await api("/api/ha/webhook", sensorPayload());
+    toast(`HA Webhook 已发送 → BPM ${data.params && data.params.bpm != null ? data.params.bpm : "--"}`);
+    await refresh();
+  } catch (err) { toast("Webhook 发送失败：" + err.message, "err"); }
+});
+
+/* 面板 2：Deck 启停 / Crossfader / 通道 / 下一小节 */
+$("#btn-deck-toggle").addEventListener("click", async () => {
+  const running = !!(state.status && state.status.deck && state.status.deck.running);
+  try {
+    await api(running ? "/api/deck/stop" : "/api/deck/start", {});
+    toast(running ? "双 Deck 已停止" : "双 Deck 已启动");
+    await refresh();
+  } catch (err) { toast("Deck 操作失败：" + err.message, "err"); }
+});
+
+$("#crossfader").addEventListener("input", (event) => {
+  state.dragging.add("crossfader");
+  const value = Number(event.target.value);
+  $("#crossfader-value").textContent = fmt(value, 2);
+  setSliderFill(event.target);
+});
+$("#crossfader").addEventListener("change", async (event) => {
+  try {
+    await api("/api/deck/crossfader", { value: Number(event.target.value) });
+    toast(`Crossfader → ${fmt(event.target.value, 2)}`);
+    state.dragging.delete("crossfader");
+    await refresh();
+  } catch (err) { state.dragging.delete("crossfader"); toast("Crossfader 失败：" + err.message, "err"); }
+});
+
+function stemPayload() {
+  return {
+    rhythm_on: $("#stem-rhythm-toggle").checked,
+    lead_on: $("#stem-lead-toggle").checked,
+    rhythm_gain: Number($("#stem-rhythm-gain").value),
+    lead_gain: Number($("#stem-lead-gain").value),
+  };
+}
+
+async function pushStems(message) {
+  try {
+    await api("/api/deck/stems", stemPayload());
+    if (message) toast(message);
+    await refresh();
+  } catch (err) { toast("通道设置失败：" + err.message, "err"); }
+}
+
+["stem-rhythm-toggle", "stem-lead-toggle"].forEach((id) => {
+  $("#" + id).addEventListener("change", () => pushStems(`${id.includes("rhythm") ? "Rhythm" : "Lead"} 通道已切换`));
+});
+
+[["stem-rhythm-gain", "rhythm"], ["stem-lead-gain", "lead"]].forEach(([id, key]) => {
+  const input = $("#" + id);
+  input.addEventListener("input", () => {
+    state.dragging.add(id);
+    $("#value-" + key).textContent = fmt(Number(input.value), 2);
+    setSliderFill(input);
+  });
+  input.addEventListener("change", async () => {
+    state.dragging.delete(id);
+    await pushStems(`${key === "rhythm" ? "Rhythm" : "Lead"} 音量已更新`);
+  });
+});
+
+$("#btn-next-bar").addEventListener("click", async () => {
+  try {
+    const data = await api("/api/deck/next", {});
+    const sw = data.switch || {};
+    toast(`已排队：${fmt(sw.in_sec, 1)}s 后的下一小节切入 Deck ${sw.target || "--"}`);
+    await refresh();
+  } catch (err) { toast("切入排队失败：" + err.message, "err"); }
+});
+
+$("#btn-log-refresh").addEventListener("click", async () => {
+  await refreshLog();
+  toast("日志已刷新");
+});
+
+/* ---------------- 启动 ---------------- */
+$$('input[type="range"]').forEach(setSliderFill);
+refresh().then(refreshLog);
+setInterval(refresh, 1500);
+setInterval(refreshLog, 4000);
+</script>
+</body>
+</html>
