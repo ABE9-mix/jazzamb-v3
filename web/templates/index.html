@@ -7,7 +7,7 @@
 <title>JazzAmbient v3 · Material 3 调试台</title>
 <style>
   /* ------------------------------------------------------------------
-     Material 3 Design Tokens（参考 jazz-prototype/webui 的配色体系）
+     Material 3 Design Tokens（沿用原有配色体系）
      ------------------------------------------------------------------ */
   :root{
     --md-primary:#6750A4;            --md-on-primary:#FFFFFF;
@@ -27,12 +27,14 @@
     --md-outline:#79747E;            --md-outline-variant:#CAC4D0;
     --md-inverse-surface:#322F35;    --md-inverse-on-surface:#F5EFF7;
     --md-surface-tint:#6750A4;
-    --elev-1:0 1px 2px rgba(0,0,0,.18), 0 1px 3px 1px rgba(0,0,0,.08);
-    --elev-2:0 1px 2px rgba(0,0,0,.20), 0 2px 6px 2px rgba(0,0,0,.10);
-    --elev-3:0 4px 8px 3px rgba(0,0,0,.10), 0 1px 3px rgba(0,0,0,.20);
+    --elev-1:0 1px 2px rgba(0,0,0,.14), 0 1px 3px 1px rgba(0,0,0,.06);
+    --elev-2:0 2px 6px 2px rgba(0,0,0,.08), 0 1px 3px rgba(0,0,0,.14);
+    --elev-3:0 6px 18px 4px rgba(0,0,0,.10), 0 2px 4px rgba(0,0,0,.14);
     --radius-xl:28px; --radius-lg:20px; --radius-md:14px; --radius-sm:10px;
-    --font:'MiSans','OPPOSans','HarmonyOS Sans SC',system-ui,-apple-system,'Segoe UI','Microsoft YaHei',sans-serif;
+    --font:'MiSans','OPPOSans','HarmonyOS Sans SC','PingFang SC','Microsoft YaHei',system-ui,-apple-system,'Segoe UI',sans-serif;
     --mono:'JetBrains Mono','Cascadia Code',Consolas,'Courier New',monospace;
+    --space-1:4px; --space-2:8px; --space-3:12px; --space-4:16px;
+    --space-5:20px; --space-6:24px; --space-8:32px;
   }
   @media (prefers-color-scheme: dark){
     :root{
@@ -58,190 +60,204 @@
   html{scroll-behavior:smooth}
   body{
     min-height:100vh;background:var(--md-surface);color:var(--md-on-surface);
-    font-family:var(--font);font-size:14px;line-height:1.45;-webkit-font-smoothing:antialiased;
+    font-family:var(--font);font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased;
     background-image:
-      radial-gradient(900px 480px at 6% -10%, color-mix(in srgb, var(--md-primary) 12%, transparent), transparent 62%),
-      radial-gradient(760px 420px at 96% 0%, color-mix(in srgb, var(--md-tertiary) 9%, transparent), transparent 60%);
+      radial-gradient(900px 480px at 4% -12%, color-mix(in srgb, var(--md-primary) 9%, transparent), transparent 62%),
+      radial-gradient(700px 400px at 100% 0%, color-mix(in srgb, var(--md-tertiary) 7%, transparent), transparent 60%);
     background-attachment:fixed;
   }
+  button,input{font-family:inherit}
   button{font:inherit;color:inherit}
-.md{height:40px;padding:0 20px;border-radius:20px;border:1px solid transparent;font-size:14px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:background .15s ease,transform .1s ease}
-.md:active{transform:scale(.98)}
-.md.filled{background:var(--md-primary);color:var(--md-on-primary)}
-.md.tonal{background:#E8DEF8;color:#1D192B}
-.md.outlined{border-color:var(--md-outline);background:transparent;color:var(--md-primary)}
+  .visually-hidden{display:none!important}
+  details:not([open]) > *:not(summary){display:none!important}
+
+  /* ---------------- 顶栏 ---------------- */
   .topbar{
     position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:20px;
-    padding:14px 30px;border-bottom:1px solid var(--md-outline-variant);
-    background:color-mix(in srgb, var(--md-surface) 84%, transparent);
+    padding:12px 28px;border-bottom:1px solid var(--md-outline-variant);
+    background:color-mix(in srgb, var(--md-surface) 86%, transparent);
     backdrop-filter:blur(18px) saturate(1.15);
   }
-  .brand{display:flex;align-items:center;gap:14px;min-width:0}
+  .brand{display:flex;align-items:center;gap:12px;min-width:0}
   .logo{
-    width:44px;height:44px;border-radius:14px;display:grid;place-items:center;flex:none;
+    width:40px;height:40px;border-radius:13px;display:grid;place-items:center;flex:none;
     background:linear-gradient(135deg,var(--md-primary),var(--md-tertiary));
-    color:#fff;font-weight:800;font-size:14px;letter-spacing:.04em;
-    box-shadow:var(--elev-2);
+    color:#fff;font-weight:800;font-size:14px;letter-spacing:.04em;box-shadow:var(--elev-2);
   }
-  .brand h1{font-size:20px;font-weight:750;letter-spacing:-.01em;white-space:nowrap}
+  .brand h1{font-size:20px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;line-height:1.2}
   .brand h1 .ver{color:var(--md-primary);font-weight:800}
-  .brand p{font-size:12px;color:var(--md-on-surface-variant);letter-spacing:.02em;white-space:nowrap}
+  .brand p{font-size:12px;color:var(--md-on-surface-variant);letter-spacing:.01em;white-space:nowrap}
   .top-meta{display:flex;align-items:center;gap:8px;margin-left:auto;flex-wrap:wrap;justify-content:flex-end}
   .status-pill{
     display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 13px;border-radius:999px;
-    font-size:13px;font-weight:600;background:var(--md-surface-container);border:1px solid var(--md-outline-variant);
+    font-size:12px;font-weight:600;background:var(--md-surface-container);border:1px solid var(--md-outline-variant);
     color:var(--md-on-surface-variant);white-space:nowrap;
   }
   .status-pill b{color:var(--md-primary);font-weight:700}
   .status-pill.subtle{background:transparent}
   .dot{width:9px;height:9px;border-radius:50%;background:var(--md-outline);flex:none;transition:.2s}
   .dot.on{background:var(--md-success);box-shadow:0 0 0 4px color-mix(in srgb,var(--md-success) 20%,transparent)}
-  .grid{
-    max-width:1440px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1.18fr) minmax(0,.82fr);
-    gap:20px;padding:22px 30px 64px;
+
+  /* ---------------- 主布局 ---------------- */
+  .workspace{
+    width:100%;max-width:1440px;margin:0 auto;padding:20px 28px 64px;
+    display:flex;flex-direction:column;gap:16px;
   }
   .card{
-    position:relative;background:var(--md-surface-container-low);border:1px solid var(--md-outline-variant);
-    border-radius:var(--radius-xl);padding:22px 24px;box-shadow:var(--elev-1);
-    display:flex;flex-direction:column;gap:18px;overflow:hidden;
+    background:var(--md-surface-container-low);border:1px solid var(--md-outline-variant);
+    border-radius:var(--radius-xl);box-shadow:var(--elev-1);
   }
-  .card::before{
-    content:'';position:absolute;inset:0 0 auto 0;height:1px;
-    background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--md-primary) 35%,transparent),transparent);
-  }
-  .card.wide{grid-column:1/-1}
-  .card-head{display:flex;align-items:flex-start;gap:12px}
-  .num{
-    width:34px;height:34px;border-radius:11px;display:grid;place-items:center;flex:none;
-    font-family:var(--mono);font-size:12px;font-weight:700;color:var(--md-on-primary-container);
-    background:var(--md-primary-container);letter-spacing:.04em;
-  }
-  .card-head h2{font-size:16px;font-weight:700;letter-spacing:-.01em}
-  .card-head .sub{font-size:12px;color:var(--md-on-surface-variant);margin-top:1px;letter-spacing:.01em}
-  .live-tag{
-    margin-left:auto;display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;
-    border-radius:999px;background:color-mix(in srgb,var(--md-success) 12%,transparent);
-    color:var(--md-success);font-size:12px;font-weight:700;white-space:nowrap;
-  }
-  .live-tag i{width:6px;height:6px;border-radius:50%;background:currentColor;animation:pulse 1.8s infinite}
-  @keyframes pulse{0%,100%{opacity:.35}50%{opacity:1}}
-  .field{display:flex;flex-direction:column;gap:9px}
-  .field-label{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
-  .field-label > span:first-child{font-size:13px;font-weight:700}
-  .field-label .hint{font-size:12px;color:var(--md-on-surface-variant)}
-  .chip-row{display:flex;gap:8px;flex-wrap:wrap}
-  .chip{
-    height:34px;padding:0 13px;border-radius:10px;border:1px solid var(--md-outline);
-    background:transparent;color:var(--md-on-surface-variant);cursor:pointer;
-    font-size:13px;font-weight:600;transition:.16s;display:inline-flex;align-items:center;gap:6px;
-  }
-  .chip:hover{background:color-mix(in srgb,var(--md-primary) 8%,transparent)}
-  .chip.selected{background:var(--md-secondary-container);color:var(--md-on-secondary-container);border-color:transparent;box-shadow:var(--elev-1)}
-  .choice{
-    flex:1 1 180px;min-height:58px;padding:10px 14px;border-radius:var(--radius-md);
-    border:1px solid var(--md-outline-variant);background:var(--md-surface-container-lowest);
-    cursor:pointer;text-align:left;transition:.16s;display:flex;flex-direction:column;gap:2px;
-  }
-  .choice b{font-size:14px;font-weight:700}
-  .choice small{font-size:12px;color:var(--md-on-surface-variant)}
-  .choice:hover{border-color:var(--md-primary)}
-  .choice.selected{
-    background:var(--md-primary-container);border-color:transparent;
-    box-shadow:0 0 0 1.5px color-mix(in srgb,var(--md-primary) 35%,transparent);
-  }
-  .choice.selected b{color:var(--md-on-primary-container)}
-  .choice.selected small{color:color-mix(in srgb,var(--md-on-primary-container) 72%,transparent)}
-  .sliders{display:flex;flex-direction:column;gap:15px}
-  .slider{display:flex;flex-direction:column;gap:3px}
-  .slider-head{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px}
-  .slider-head label{font-weight:600}
-  .slider-head label span{color:var(--md-on-surface-variant);font-weight:400;font-size:12px;margin-left:4px}
-  .slider-head output{font-family:var(--mono);font-size:13px;font-weight:700;color:var(--md-primary);
-    background:color-mix(in srgb,var(--md-primary) 9%,transparent);padding:1px 8px;border-radius:6px}
-  .slider-ends{display:flex;justify-content:space-between;font-size:12px;color:var(--md-on-surface-variant);margin-top:-2px}
-  input[type=range]{
-    -webkit-appearance:none;appearance:none;width:100%;height:28px;background:transparent;cursor:pointer;--fill:50%;
-  }
-  input[type=range]::-webkit-slider-runnable-track{
-    height:5px;border-radius:3px;
-    background:linear-gradient(to right,var(--md-primary) 0,var(--md-primary) var(--fill),var(--md-surface-container-highest) var(--fill),var(--md-surface-container-highest) 100%);
-  }
-  input[type=range]::-webkit-slider-thumb{
-    -webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:var(--md-primary);
-    margin-top:-7.5px;box-shadow:var(--elev-1);border:2px solid var(--md-surface-container-lowest);transition:transform .12s;
-  }
-  input[type=range]:active::-webkit-slider-thumb{transform:scale(1.12)}
-  input[type=range]::-moz-range-track{height:5px;border-radius:3px;background:var(--md-surface-container-highest)}
-  input[type=range]::-moz-range-progress{height:5px;border-radius:3px;background:var(--md-primary)}
-  input[type=range]::-moz-range-thumb{width:17px;height:17px;border-radius:50%;background:var(--md-primary);border:2px solid var(--md-surface-container-lowest)}
-  .mapped-strip{margin-top:auto;background:var(--md-surface-container);border-radius:var(--radius-md);padding:13px 15px;display:flex;flex-direction:column;gap:10px}
-  .mapped-head{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--md-on-surface-variant);font-weight:600}
-  .pending-flag{color:var(--md-warning);font-weight:700;display:inline-flex;align-items:center;gap:5px}
-  .pending-flag::before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor;animation:pulse 1.2s infinite}
-  .hidden{display:none!important}
-  .mapped-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
-  .metric{background:var(--md-surface-container-lowest);border:1px solid var(--md-outline-variant);border-radius:var(--radius-sm);padding:7px 10px;display:flex;flex-direction:column;gap:1px}
-  .metric span{font-size:12px;letter-spacing:.08em;color:var(--md-on-surface-variant);font-weight:600}
-  .metric b{font-family:var(--mono);font-size:16px;font-weight:700;color:var(--md-primary);font-variant-numeric:tabular-nums}
 
-  /* ---------------- 双 Deck ---------------- */
+  /* ---------------- 一级：多通道机架 ---------------- */
+  .rack-hero{
+    position:relative;padding:24px 28px 22px;display:flex;flex-direction:column;gap:18px;overflow:hidden;
+    background:linear-gradient(180deg, color-mix(in srgb, var(--md-primary) 6%, var(--md-surface-container-lowest)) 0%, var(--md-surface-container-lowest) 48%);
+  }
+  .rack-hero::before{
+    content:'';position:absolute;inset:0 0 auto 0;height:3px;
+    background:linear-gradient(90deg,var(--md-primary),var(--md-tertiary),var(--md-primary));
+    opacity:.72;
+  }
+  .hero-head{display:flex;align-items:flex-start;justify-content:space-between;gap:20px}
+  .hero-heading{display:flex;flex-direction:column;gap:3px;min-width:0}
+  .eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:700;color:var(--md-primary);letter-spacing:.05em}
+  .eyebrow::before{content:'';width:8px;height:8px;border-radius:50%;background:var(--md-primary);flex:none}
+  .hero-heading h2{font-size:28px;line-height:1.15;font-weight:700;letter-spacing:-.02em}
+  .hero-heading p{font-size:12px;color:var(--md-on-surface-variant)}
+  .hero-status{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end;flex:none}
+  .live-pill{
+    display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 14px;border-radius:999px;
+    background:var(--md-surface-container);border:1px solid var(--md-outline-variant);
+    font-size:12px;font-weight:700;color:var(--md-on-surface-variant);white-space:nowrap;transition:.2s;
+  }
+  .live-pill.on{
+    background:color-mix(in srgb,var(--md-success) 12%,transparent);
+    border-color:color-mix(in srgb,var(--md-success) 30%,transparent);color:var(--md-success);
+  }
+  .live-pill b{color:inherit;font-weight:700}
+
+  .hero-main{display:grid;grid-template-columns:minmax(0,.92fr) minmax(0,1.48fr);gap:28px;align-items:center}
+  .transport{display:flex;align-items:center;gap:18px;min-width:0}
+  .play-pill{
+    height:58px;min-width:138px;padding:0 26px;border:none;border-radius:999px;cursor:pointer;
+    display:inline-flex;align-items:center;justify-content:center;gap:10px;flex:none;
+    background:var(--md-primary);color:var(--md-on-primary);font-size:16px;font-weight:700;
+    box-shadow:0 4px 14px color-mix(in srgb,var(--md-primary) 28%,transparent);
+    transition:transform .12s ease, box-shadow .2s ease, filter .2s ease;
+  }
+  .play-pill:hover{filter:brightness(1.04);box-shadow:0 6px 20px color-mix(in srgb,var(--md-primary) 34%,transparent)}
+  .play-pill:active{transform:scale(.98)}
+  .play-pill svg{width:22px;height:22px;flex:none;fill:currentColor}
+  .nowbar{display:flex;align-items:center;gap:18px;min-width:0}
+  .now-cell{display:flex;flex-direction:column;gap:2px;min-width:0}
+  .now-cell + .now-cell{padding-left:18px;border-left:1px solid var(--md-outline-variant)}
+  .now-label{font-size:12px;color:var(--md-on-surface-variant);font-weight:600;white-space:nowrap}
+  .now-value{display:flex;align-items:baseline;gap:6px;white-space:nowrap;min-width:0}
+  .now-value b{
+    font-family:var(--mono);font-size:44px;line-height:1;letter-spacing:-.03em;font-weight:700;
+    color:var(--md-on-surface);font-variant-numeric:tabular-nums;
+  }
+  .now-total{font-size:14px;color:var(--md-on-surface-variant);font-family:var(--mono)}
+  .now-cell.stage .now-value b{
+    font-family:var(--font);font-size:20px;font-weight:700;color:var(--md-primary);letter-spacing:0;
+  }
+
+  .structure-block{display:flex;flex-direction:column;gap:8px;min-width:0}
+  .block-label{display:flex;align-items:baseline;justify-content:space-between;gap:12px;font-size:12px;font-weight:700;color:var(--md-on-surface)}
+  .block-label .hint{font-size:12px;font-weight:400;color:var(--md-on-surface-variant);white-space:nowrap}
+  .arc-strip{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;height:60px}
+  .arc-seg{
+    position:relative;border:1px solid transparent;border-radius:10px;background:var(--md-surface-container);
+    padding:8px 8px 13px;display:flex;flex-direction:column;gap:1px;min-width:0;overflow:hidden;transition:.18s;
+  }
+  .arc-name{font-size:12px;font-weight:700;color:var(--md-on-surface-variant);white-space:nowrap;line-height:1.3}
+  .arc-range{font-family:var(--mono);font-size:12px;color:var(--md-on-surface-variant);opacity:.9;white-space:nowrap;line-height:1.2}
+  .arc-dens{position:absolute;left:8px;right:8px;bottom:6px;height:3px;border-radius:2px;background:var(--md-surface-container-highest);overflow:hidden}
+  .arc-dens i{display:block;height:100%;border-radius:2px;background:var(--md-primary);transition:width .3s ease}
+  .arc-seg.active{
+    background:var(--md-primary-container);border-color:color-mix(in srgb,var(--md-primary) 30%,transparent);
+    box-shadow:var(--elev-1);
+  }
+  .arc-seg.active .arc-name{color:var(--md-on-primary-container);font-weight:800}
+  .arc-seg.active .arc-range{color:color-mix(in srgb,var(--md-on-primary-container) 76%,transparent);opacity:1}
+  .arc-seg.active .arc-dens{background:color-mix(in srgb,var(--md-primary) 24%,transparent)}
+  .arc-seg.active .arc-dens i{background:var(--md-on-primary-container)}
+
+  .channels-block{display:flex;flex-direction:column;gap:8px}
+  .rack-channels{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+  .rack-ch{
+    background:var(--md-surface-container);border:1px solid transparent;border-radius:var(--radius-md);
+    padding:11px 13px;display:flex;flex-direction:column;gap:5px;min-width:0;transition:.18s;
+  }
+  .rack-ch.playing{
+    background:color-mix(in srgb,var(--md-primary) 7%,var(--md-surface-container));
+    border-color:color-mix(in srgb,var(--md-primary) 24%,transparent);
+  }
+  .rack-ch.muted{opacity:.52}
+  .rack-ch .role{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px;font-weight:700;line-height:1.2}
+  .ch-dot{width:8px;height:8px;border-radius:50%;background:var(--md-outline-variant);flex:none}
+  .rack-ch.playing .ch-dot{
+    background:var(--md-success);
+    box-shadow:0 0 0 4px color-mix(in srgb,var(--md-success) 18%,transparent);
+    animation:pulse 1.6s infinite;
+  }
+  @keyframes pulse{0%,100%{opacity:.45}50%{opacity:1}}
+  .rack-ch .timbre{
+    font-size:12px;color:var(--md-on-surface-variant);line-height:1.3;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:16px;
+  }
+  .rack-ch .timbre .en{margin-left:5px;font-size:12px;color:var(--md-on-surface-variant)}
+  .ch-bar{height:8px;border-radius:999px;background:var(--md-surface-container-highest);overflow:hidden;margin-top:2px}
+  .ch-bar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,var(--md-primary),var(--md-tertiary));transition:width .3s ease}
+  .ch-foot{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--md-on-surface-variant);line-height:1.2}
+  .ch-pct{font-family:var(--mono);font-size:12px;font-weight:700;color:var(--md-on-surface);font-variant-numeric:tabular-nums}
+  #rack-now{padding:2px 0 0}
+
+  /* 折叠控件通用 */
+  .disclosure{border-top:1px solid var(--md-outline-variant);padding-top:10px}
+  .disclosure > summary{
+    list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;min-height:36px;
+    font-size:12px;font-weight:600;color:var(--md-on-surface-variant);user-select:none;
+  }
+  .disclosure > summary::-webkit-details-marker{display:none}
+  .disclosure > summary::before{
+    content:'';width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;
+    transform:rotate(-45deg);transition:.18s;margin-left:2px;flex:none;
+  }
+  .disclosure[open] > summary::before{transform:rotate(45deg)}
+  .disclosure > summary::after{content:'展开';margin-left:auto;font-size:12px;font-weight:700;color:var(--md-primary)}
+  .disclosure[open] > summary::after{content:'收起'}
+
+  /* ---------------- 旧版双 Deck 高级控制 ---------------- */
+  .advanced-details .advanced-body{padding-top:12px}
+  .panel-deck.rack-mode .advanced-details{display:none}
   .deck-layout{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:22px}
   .deck-pair{display:grid;grid-template-columns:1fr 1fr;gap:14px}
   .deck-card{
     border-radius:var(--radius-lg);padding:16px;background:var(--md-surface-container);
-    border:2px solid transparent;transition:.2s;display:flex;flex-direction:column;gap:10px;min-height:196px;
+    border:2px solid transparent;transition:.2s;display:flex;flex-direction:column;gap:10px;min-height:180px;
   }
   .deck-card.active{border-color:var(--md-primary);background:color-mix(in srgb,var(--md-primary) 8%,var(--md-surface-container));box-shadow:var(--elev-2)}
   .deck-top{display:flex;align-items:center;justify-content:space-between}
-  .deck-name{font-size:12px;font-weight:800;letter-spacing:.14em;color:var(--md-on-surface-variant)}
+  .deck-name{font-size:12px;font-weight:800;letter-spacing:.12em;color:var(--md-on-surface-variant)}
   .deck-card.active .deck-name{color:var(--md-primary)}
-  .deck-state{font-family:var(--mono);font-size:12px;font-weight:700;letter-spacing:.06em;padding:2px 7px;border-radius:5px;background:var(--md-surface-container-highest);color:var(--md-on-surface-variant)}
+  .deck-state{font-family:var(--mono);font-size:12px;font-weight:700;letter-spacing:.05em;padding:2px 7px;border-radius:5px;background:var(--md-surface-container-highest);color:var(--md-on-surface-variant)}
   .deck-card.active .deck-state{background:var(--md-primary);color:var(--md-on-primary)}
   .deck-style{font-size:12px;color:var(--md-on-surface-variant);min-height:17px}
-  .deck-params{font-size:11.5px;color:var(--md-on-surface-variant);line-height:1.45;margin-top:3px;min-height:15px}
-  .rack-wrap{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}
-  .panel-deck.rack-mode .deck-pair,.panel-deck.rack-mode .mix-col{display:none}
-  .status-strip{position:sticky;top:75px;z-index:9;background:var(--md-surface-container);
-    border-bottom:1px solid var(--md-outline-variant);padding:9px 28px;display:flex;gap:14px;
-    align-items:center;font-size:12.5px;color:var(--md-on-surface-variant);flex-wrap:wrap}
-  .status-strip b{color:var(--md-on-surface);font-weight:600}
-  .status-strip .pill{background:var(--md-surface-container-high);border-radius:8px;padding:3px 10px;font-size:12px}
-  .status-strip .dot{width:9px;height:9px;border-radius:50%;background:var(--md-outline);flex:none}
-  .status-strip .dot.on{background:var(--md-success);box-shadow:0 0 0 3px rgba(56,106,32,.15)}
-  .status-strip .sep{width:1px;height:16px;background:var(--md-outline-variant);flex:none}
-  .status-strip .pill.secondary{opacity:1;color:var(--md-on-surface)}
-  .btn-row{display:flex;gap:8px;align-items:center}
-  .rack-channels{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
-  .rack-ch{background:var(--md-surface-container-high);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
-  .rack-ch.muted{opacity:.45}
-  .rack-ch.active{outline:1px solid var(--md-primary)}
-  .rack-now{font-size:13px;font-weight:600;color:var(--md-primary);margin-bottom:4px;min-height:18px}
-  .gain-val{font-size:12px;color:var(--md-on-surface-variant);text-align:right;margin-top:-4px}
-  .rack-ch .role{font-size:12px;font-weight:700;letter-spacing:.06em;display:flex;justify-content:space-between}
-  .rack-ch .timbre{font-size:12px;color:var(--md-on-surface-variant);min-height:16px}
-  .ch-bar{height:6px;border-radius:3px;background:var(--md-surface-variant);overflow:hidden;margin-top:2px}
-  .ch-bar i{display:block;height:100%;background:var(--md-primary);border-radius:3px;transition:width .3s ease}
-  .ch-pct{font-size:12px;color:var(--md-on-surface-variant);text-align:right}
-  .rack-ch input[type=range]{height:30px}
-  .rack-mute{font-size:12px;color:var(--md-on-surface-variant);display:flex;align-items:center;gap:6px;min-height:24px}
-  .rack-mute input{width:24px;height:24px;margin:0;flex:none}
-  .arc-label{font-size:12px;color:var(--md-on-surface-variant);margin-bottom:4px}
-  .arc-strip{display:flex;gap:4px;height:34px}
-  .arc-seg{flex:1;border-radius:6px;background:var(--md-surface-variant);position:relative;display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--md-on-surface-variant);overflow:hidden}
-  .arc-seg.active{outline:2px solid var(--md-primary);outline-offset:1px;font-weight:700}
-  .arc-seg .dens{position:absolute;bottom:0;left:0;height:3px;background:var(--md-primary);border-radius:3px}
-  @media(max-width:960px){.rack-channels{grid-template-columns:repeat(2,1fr)}}
+  .deck-params{font-size:12px;color:var(--md-on-surface-variant);line-height:1.45;margin-top:3px;min-height:15px}
   .vu{display:flex;align-items:flex-end;gap:3px;height:26px;margin-top:2px}
   .vu i{display:block;flex:1;height:20%;border-radius:2px;background:color-mix(in srgb,var(--md-primary) 24%,transparent);transform-origin:bottom;transition:.2s}
   .deck-card.running .vu i{animation:eq 1.15s ease-in-out infinite}
-  .deck-card.running .vu i:nth-child(2n){animation-delay:.14s}.deck-card.running .vu i:nth-child(3n){animation-delay:.27s}
-  .deck-card.running .vu i:nth-child(4n){animation-delay:.41s}.deck-card.running .vu i:nth-child(5n){animation-delay:.55s}
+  .deck-card.running .vu i:nth-child(2n){animation-delay:.14s}
+  .deck-card.running .vu i:nth-child(3n){animation-delay:.27s}
+  .deck-card.running .vu i:nth-child(4n){animation-delay:.41s}
+  .deck-card.running .vu i:nth-child(5n){animation-delay:.55s}
   @keyframes eq{0%,100%{height:18%;opacity:.5}50%{height:88%;opacity:1}}
   .meter{height:7px;background:var(--md-surface-container-highest);border-radius:999px;overflow:hidden}
   .meter span{display:block;height:100%;width:0%;border-radius:999px;background:linear-gradient(90deg,var(--md-primary),var(--md-tertiary));transition:width .18s linear}
   .deck-foot{display:flex;justify-content:space-between;font-family:var(--mono);font-size:12px;color:var(--md-on-surface-variant);margin-top:auto}
   .mix-col{display:flex;flex-direction:column;gap:13px}
-  .xf-head{display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:700}
+  .xf-head{display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:700}
   .xf-head output{font-family:var(--mono);color:var(--md-primary);font-weight:700;background:color-mix(in srgb,var(--md-primary) 9%,transparent);padding:1px 8px;border-radius:6px}
   .xf-scale{display:flex;align-items:center;gap:10px}
   .xf-scale > span{font-size:12px;font-weight:800;color:var(--md-primary);letter-spacing:.06em}
@@ -258,7 +274,7 @@
   .switch-track::after{content:'';position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:var(--md-outline);transition:.18s}
   .switch input:checked + .switch-track{background:var(--md-primary);border-color:var(--md-primary)}
   .switch input:checked + .switch-track::after{left:21px;background:var(--md-on-primary)}
-  .switch-label{font-size:13px;font-weight:700}
+  .switch-label{font-size:14px;font-weight:700}
   .slider.compact .slider-head{font-size:12px}
   .slider.compact .slider-head output{font-size:12px}
   .deck-actions{display:flex;gap:10px;flex-wrap:wrap}
@@ -269,68 +285,211 @@
   .mode-tag.manual{background:color-mix(in srgb,var(--md-tertiary) 14%,transparent);color:var(--md-tertiary)}
   .btn{
     height:40px;padding:0 20px;border-radius:999px;border:none;cursor:pointer;
-    font-size:13px;font-weight:700;transition:.16s;display:inline-flex;align-items:center;justify-content:center;gap:7px;
+    font-size:14px;font-weight:700;transition:.16s;display:inline-flex;align-items:center;justify-content:center;gap:7px;
   }
   .btn:hover{filter:brightness(.97);box-shadow:var(--elev-1)}
   .btn:active{transform:translateY(1px)}
   .btn.filled{background:var(--md-primary);color:var(--md-on-primary)}
   .btn.tonal{background:var(--md-secondary-container);color:var(--md-on-secondary-container)}
   .btn.outlined{background:transparent;color:var(--md-on-surface);border:1px solid var(--md-outline)}
-  .btn.small{height:34px;padding:0 14px;font-size:12px}
-  .note{font-size:12px;color:var(--md-on-surface-variant);line-height:1.45}
+  .btn.small{height:36px;padding:0 14px;font-size:12px}
+  .note{font-size:12px;color:var(--md-on-surface-variant);line-height:1.5}
 
-  /* ---------------- 传感器 ---------------- */
-  .preset-row .chip{flex:1 1 56px;justify-content:center}
+  /* ---------------- 二级：情绪与风格 ---------------- */
+  .mood-panel{padding:22px 28px;display:flex;flex-direction:column;gap:16px}
+  .section-head{display:flex;align-items:flex-start;gap:12px}
+  .section-heading{display:flex;flex-direction:column;gap:2px;min-width:0}
+  .section-heading h2{font-size:20px;font-weight:700;letter-spacing:-.01em;line-height:1.25}
+  .section-heading p{font-size:12px;color:var(--md-on-surface-variant)}
+  .section-badge{
+    margin-left:auto;display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 11px;
+    border-radius:999px;background:color-mix(in srgb,var(--md-success) 12%,transparent);
+    color:var(--md-success);font-size:12px;font-weight:700;white-space:nowrap;flex:none;
+  }
+  .section-badge i{width:6px;height:6px;border-radius:50%;background:currentColor;animation:pulse 1.8s infinite}
+  .mood-controls{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:24px;align-items:start}
+  .field{display:flex;flex-direction:column;gap:8px;min-width:0}
+  .field-label{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .field-label > span:first-child{font-size:14px;font-weight:700}
+  .field-label .hint{font-size:12px;color:var(--md-on-surface-variant)}
+  .style-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .choice{
+    min-height:74px;padding:10px 14px;border-radius:var(--radius-md);
+    border:1px solid var(--md-outline-variant);background:var(--md-surface-container-lowest);
+    cursor:pointer;text-align:left;transition:.16s;display:flex;flex-direction:column;gap:2px;justify-content:center;
+  }
+  .choice b{font-size:14px;font-weight:700;line-height:1.3}
+  .choice small{font-size:12px;color:var(--md-on-surface-variant);line-height:1.35}
+  .choice:hover{border-color:var(--md-primary);background:color-mix(in srgb,var(--md-primary) 4%,var(--md-surface-container-lowest))}
+  .choice.selected{
+    background:var(--md-primary-container);border-color:transparent;
+    box-shadow:0 0 0 1.5px color-mix(in srgb,var(--md-primary) 36%,transparent);
+  }
+  .choice.selected b{color:var(--md-on-primary-container)}
+  .choice.selected small{color:color-mix(in srgb,var(--md-on-primary-container) 82%,transparent)}
+  .mood-row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+  .mood-row .chip{
+    min-height:58px;height:auto;padding:7px 4px;border-radius:var(--radius-sm);border:1px solid var(--md-outline);
+    background:transparent;color:var(--md-on-surface-variant);cursor:pointer;transition:.16s;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
+  }
+  .mood-row .chip b{font-size:14px;font-weight:700;line-height:1.2}
+  .mood-row .chip span{font-size:12px;opacity:1;line-height:1.1;color:var(--md-on-surface-variant)}
+  .mood-row .chip:hover{background:color-mix(in srgb,var(--md-primary) 8%,transparent)}
+  .mood-row .chip.selected{background:var(--md-secondary-container);color:var(--md-on-secondary-container);border-color:transparent;box-shadow:var(--elev-1)}
+  .mood-row .chip.selected span{opacity:1;color:var(--md-on-secondary-container)}
+  .sliders-row{
+    display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;
+    background:var(--md-surface-container);border-radius:var(--radius-md);padding:14px 16px;
+  }
+  .slider{display:flex;flex-direction:column;gap:2px;min-width:0}
+  .slider-head{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:14px}
+  .slider-head label{font-weight:700;white-space:nowrap}
+  .slider-head label span{color:var(--md-on-surface-variant);font-weight:400;font-size:12px;margin-left:4px}
+  .slider-head output{
+    font-family:var(--mono);font-size:12px;font-weight:700;color:var(--md-primary);
+    background:color-mix(in srgb,var(--md-primary) 9%,transparent);padding:1px 8px;border-radius:6px;min-width:44px;text-align:center;
+  }
+  .slider-ends{display:flex;justify-content:space-between;font-size:12px;color:var(--md-on-surface-variant)}
+  input[type=range]{
+    -webkit-appearance:none;appearance:none;width:100%;height:32px;background:transparent;cursor:pointer;--fill:50%;margin:0;
+  }
+  input[type=range]::-webkit-slider-runnable-track{
+    height:5px;border-radius:3px;
+    background:linear-gradient(to right,var(--md-primary) 0,var(--md-primary) var(--fill),var(--md-surface-container-highest) var(--fill),var(--md-surface-container-highest) 100%);
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:var(--md-primary);
+    margin-top:-7.5px;box-shadow:var(--elev-1);border:2px solid var(--md-surface-container-lowest);transition:transform .12s;
+  }
+  input[type=range]:active::-webkit-slider-thumb{transform:scale(1.12)}
+  input[type=range]::-moz-range-track{height:5px;border-radius:3px;background:var(--md-surface-container-highest)}
+  input[type=range]::-moz-range-progress{height:5px;border-radius:3px;background:var(--md-primary)}
+  input[type=range]::-moz-range-thumb{width:17px;height:17px;border-radius:50%;background:var(--md-primary);border:2px solid var(--md-surface-container-lowest)}
+  .tech-details .mapped-strip{padding-top:10px;display:flex;flex-direction:column;gap:10px}
+  .mapped-head{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:12px;color:var(--md-on-surface-variant);font-weight:600}
+  .pending-flag{color:var(--md-warning);font-weight:700;display:inline-flex;align-items:center;gap:5px}
+  .pending-flag::before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor;animation:pulse 1.2s infinite}
+  .hidden{display:none!important}
+  .mapped-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .metric{background:var(--md-surface-container);border:1px solid var(--md-outline-variant);border-radius:var(--radius-sm);padding:7px 10px;display:flex;flex-direction:column;gap:1px}
+  .metric span{font-size:12px;letter-spacing:.06em;color:var(--md-on-surface-variant);font-weight:600}
+  .metric b{font-family:var(--mono);font-size:16px;font-weight:700;color:var(--md-primary);font-variant-numeric:tabular-nums}
+
+  /* ---------------- 三级：传感器 / 日志 ---------------- */
+  .tertiary-grid{display:grid;grid-template-columns:minmax(0,1.18fr) minmax(0,.82fr);gap:16px;align-items:start}
+  .tertiary-card{overflow:hidden;background:var(--md-surface-container-low)}
+  .tertiary-card > summary{
+    list-style:none;cursor:pointer;display:flex;align-items:center;gap:12px;padding:14px 20px;min-height:64px;user-select:none;
+  }
+  .tertiary-card > summary::-webkit-details-marker{display:none}
+  .tertiary-badge{
+    display:inline-flex;align-items:center;height:24px;padding:0 9px;border-radius:6px;flex:none;
+    background:var(--md-surface-container);color:var(--md-on-surface-variant);
+    font-size:12px;font-weight:700;letter-spacing:.04em;
+  }
+  .tertiary-title{display:flex;flex-direction:column;gap:1px;min-width:0}
+  .tertiary-title b{font-size:16px;font-weight:700;line-height:1.3}
+  .tertiary-title small{font-size:12px;color:var(--md-on-surface-variant);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tertiary-chev{
+    width:28px;height:28px;border-radius:50%;display:grid;place-items:center;flex:none;margin-left:auto;
+    color:var(--md-on-surface-variant);transition:transform .18s;
+  }
+  .tertiary-chev::before{
+    content:'';width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;
+    transform:rotate(45deg) translate(-1px,-1px);
+  }
+  .tertiary-card[open] .tertiary-chev{transform:rotate(180deg)}
+  .tertiary-body{padding:0 20px 20px;display:flex;flex-direction:column;gap:14px}
+  .log-tools{display:flex;align-items:center;gap:8px;margin-left:auto}
+  .log-count{font-family:var(--mono);font-size:12px;color:var(--md-on-surface-variant);background:var(--md-surface-container);padding:3px 9px;border-radius:999px;white-space:nowrap;flex:none}
+  .icon-btn{width:40px;height:40px;border-radius:50%;border:1px solid var(--md-outline-variant);background:transparent;cursor:pointer;font-size:16px;color:var(--md-primary);display:grid;place-items:center;transition:.15s;flex:none}
+  .icon-btn:hover{background:color-mix(in srgb,var(--md-primary) 9%,transparent)}
+  .log-json{
+    background:var(--md-inverse-surface);color:var(--md-inverse-on-surface);
+    border-radius:var(--radius-md);padding:14px 16px;font-family:var(--mono);font-size:12px;line-height:1.55;
+    max-height:280px;overflow:auto;white-space:pre-wrap;word-break:break-word;tab-size:2;
+  }
+  .log-json .log-empty{opacity:.62}
+
+  /* 传感器内部 */
+  .preset-row .chip{flex:0 0 auto;min-width:56px;justify-content:center}
+  .chip{
+    height:36px;padding:0 13px;border-radius:10px;border:1px solid var(--md-outline);
+    background:transparent;color:var(--md-on-surface-variant);cursor:pointer;
+    font-size:14px;font-weight:600;transition:.16s;display:inline-flex;align-items:center;gap:6px;
+  }
+  .chip:hover{background:color-mix(in srgb,var(--md-primary) 8%,transparent)}
+  .chip.selected{background:var(--md-secondary-container);color:var(--md-on-secondary-container);border-color:transparent;box-shadow:var(--elev-1)}
+  .chip-row{display:flex;gap:8px;flex-wrap:wrap}
+  .sensor-sliders{grid-template-columns:repeat(3,minmax(0,1fr))}
   .sensor-summary{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;background:var(--md-surface-container);border-radius:var(--radius-md);padding:10px 12px}
-  .sensor-summary div{display:flex;flex-direction:column;gap:1px}
+  .sensor-summary div{display:flex;flex-direction:column;gap:1px;min-width:0}
   .sensor-summary span{font-size:12px;color:var(--md-on-surface-variant);letter-spacing:.04em}
-  .sensor-summary b{font-family:var(--mono);font-size:13px;font-weight:700}
-  .ha-box{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px dashed var(--md-outline);border-radius:var(--radius-md);background:color-mix(in srgb,var(--md-tertiary) 5%,transparent)}
-  .ha-box code{font-family:var(--mono);font-size:12px;color:var(--md-on-surface-variant);line-height:1.5;overflow-wrap:anywhere}
+  .sensor-summary b{font-family:var(--mono);font-size:14px;font-weight:700;white-space:nowrap}
+  .ha-box{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px dashed var(--md-outline);border-radius:var(--radius-md);background:color-mix(in srgb,var(--md-tertiary) 5%,transparent);flex-wrap:wrap}
+  .ha-box code{font-family:var(--mono);font-size:12px;color:var(--md-on-surface-variant);line-height:1.5;overflow-wrap:anywhere;min-width:0;flex:1 1 260px}
   .ha-box .btn{margin-left:auto;flex:none}
   .link-strip{background:var(--md-surface-container);border-radius:var(--radius-md);padding:11px 13px;display:flex;flex-direction:column;gap:8px}
-  .link-title{display:flex;align-items:baseline;justify-content:space-between;gap:10px;font-size:12px;font-weight:700}
+  .link-title{display:flex;align-items:baseline;justify-content:space-between;gap:10px;font-size:12px;font-weight:700;flex-wrap:wrap}
   .link-title span{font-size:12px;font-weight:400;color:var(--md-on-surface-variant)}
   .link-flow{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
   .link-node{font-size:12px;font-weight:600;color:var(--md-primary);background:color-mix(in srgb,var(--md-primary) 9%,transparent);border-radius:6px;padding:3px 8px;white-space:nowrap}
   .link-arrow{font-size:12px;color:var(--md-on-surface-variant)}
 
-  /* ---------------- 日志 ---------------- */
-  .log-tools{display:flex;align-items:center;gap:8px;margin-left:auto}
-  .log-count{font-family:var(--mono);font-size:12px;color:var(--md-on-surface-variant);background:var(--md-surface-container);padding:3px 9px;border-radius:999px;white-space:nowrap;flex:none}
-  .icon-btn{width:32px;height:32px;border-radius:50%;border:1px solid var(--md-outline-variant);background:transparent;cursor:pointer;font-size:16px;color:var(--md-primary);display:grid;place-items:center;transition:.15s}
-  .icon-btn:hover{background:color-mix(in srgb,var(--md-primary) 9%,transparent)}
-  .log-json{
-    background:var(--md-inverse-surface);color:var(--md-inverse-on-surface);
-    border-radius:var(--radius-md);padding:15px 17px;font-family:var(--mono);font-size:12px;line-height:1.55;
-    max-height:260px;overflow:auto;white-space:pre-wrap;word-break:break-word;tab-size:2;
-  }
-  .log-json .log-empty{opacity:.55}
-
   /* ---------------- 其他 ---------------- */
   .toast{
     position:fixed;left:50%;bottom:30px;transform:translate(-50%,16px);z-index:90;
     background:var(--md-inverse-surface);color:var(--md-inverse-on-surface);
-    border-radius:12px;padding:12px 20px;font-size:13px;font-weight:600;box-shadow:var(--elev-3);
+    border-radius:12px;padding:12px 20px;font-size:14px;font-weight:600;box-shadow:var(--elev-3);
     opacity:0;pointer-events:none;transition:.25s;max-width:min(90vw,560px);text-align:center;
   }
   .toast.show{opacity:1;transform:translate(-50%,0)}
   .toast.err{background:var(--md-error);color:#fff}
   ::selection{background:color-mix(in srgb,var(--md-primary) 30%,transparent)}
-  @media (max-width:1080px){
-    .grid{grid-template-columns:1fr;padding:16px 16px 52px;gap:14px}
-    .card{padding:18px;border-radius:var(--radius-lg)}
-    .deck-layout{grid-template-columns:1fr}
-    .topbar{padding:12px 16px;flex-wrap:wrap;gap:10px}
+  :focus-visible{outline:2px solid var(--md-primary);outline-offset:2px}
+
+  /* ---------------- 响应式 ---------------- */
+  @media (max-width:1120px){
+    .hero-main{grid-template-columns:1fr;gap:18px}
+    .mood-controls{grid-template-columns:1fr;gap:18px}
+    .tertiary-grid{grid-template-columns:1fr}
+  }
+  @media (max-width:1020px){
+    .workspace{padding:16px 16px 52px;gap:14px}
+    .rack-hero{padding:20px;border-radius:var(--radius-lg)}
+    .mood-panel{padding:18px;border-radius:var(--radius-lg)}
+    .topbar{padding:10px 16px;flex-wrap:wrap;gap:10px}
     .top-meta{margin-left:0;width:100%;justify-content:flex-start}
+    .deck-layout{grid-template-columns:1fr}
+  }
+  @media (max-width:780px){
+    .rack-channels{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .rack-channels .rack-ch:last-child{grid-column:1/-1}
+    .sliders-row{grid-template-columns:1fr;gap:12px}
+    .mood-row{grid-template-columns:repeat(5,minmax(0,1fr))}
   }
   @media (max-width:620px){
-    .deck-pair{grid-template-columns:1fr}
-    .mapped-grid{grid-template-columns:repeat(2,1fr)}
-    .stem-grid{grid-template-columns:1fr}
-    .sensor-summary{grid-template-columns:repeat(2,1fr)}
-    .choice{flex-basis:100%}
     .brand p{display:none}
+    .status-pill{height:30px;padding:0 10px;font-size:12px}
+    .status-pill.subtle{display:none}
+    .hero-head{flex-direction:column;gap:10px}
+    .hero-status{justify-content:flex-start}
+    .transport{flex-direction:column;align-items:stretch;gap:12px}
+    .play-pill{width:100%;height:54px}
+    .nowbar{justify-content:space-between;gap:12px}
+    .now-cell + .now-cell{padding-left:12px}
+    .arc-strip{height:auto;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+    .arc-seg{min-height:54px}
+    .style-row{grid-template-columns:1fr}
+    .mood-row{grid-template-columns:repeat(3,minmax(0,1fr))}
+    .rack-ch .timbre .en{display:none}
+    .mapped-grid{grid-template-columns:repeat(2,1fr)}
+    .sensor-summary{grid-template-columns:repeat(2,1fr)}
+    .sensor-sliders{grid-template-columns:1fr}
+    .tertiary-card > summary{padding:12px 16px}
+    .tertiary-body{padding:0 16px 16px}
+    .ha-box .btn{margin-left:0;width:100%}
   }
 </style>
 </head>
@@ -341,7 +500,7 @@
     <div class="logo">JA</div>
     <div>
       <h1>JazzAmbient <span class="ver">v3</span></h1>
-      <p>自适应爵士氛围引擎 · Material 3 调试台</p>
+      <p>自适应爵士氛围引擎 · 调试台</p>
     </div>
   </div>
   <div class="top-meta">
@@ -351,258 +510,283 @@
   </div>
 </header>
 
-<div class="status-strip" id="status-strip">
-  <span class="dot" id="st-dot"></span>
-  <b id="st-run">-</b>
-  <span class="sep"></span>
-  <span class="pill">小节 <b id="st-bar">-</b> / 72</span>
-  <span class="pill">阶段 <b id="st-stage">-</b></span>
-  <span class="pill">Spotlight <b id="st-spot">-</b></span>
-  <span class="pill secondary" title="各通道当前音色">音色 <b id="st-timbres">-</b></span>
-</div>
+<main class="workspace">
 
-<main class="grid">
-
-  <!-- ============ 面板 1：情绪与风格控制 ============ -->
-  <section class="card panel-mood">
-    <div class="card-head">
-      <span class="num">01</span>
-      <div>
-        <h2>情绪与风格控制</h2>
-        <div class="sub">MoodState · 输入层 · 所有改动实时提交后端</div>
+  <!-- ================= 一级：当前演奏（多通道机架） ================= -->
+  <section class="card rack-hero panel-deck" aria-labelledby="rack-title">
+    <div class="hero-head">
+      <div class="hero-heading">
+        <span class="eyebrow" id="hero-eyebrow">当前演奏</span>
+        <h2 id="rack-title">多通道机架</h2>
+        <p>五个声部正在合奏，曲式自动推进，不需要懂乐理</p>
       </div>
-      <span class="live-tag"><i></i>LIVE</span>
+      <div class="hero-status">
+        <span class="live-pill" id="hero-run-pill"><span class="dot" id="st-dot"></span><b id="st-run">已停止</b></span>
+        <span class="live-tag visually-hidden" id="deck-live-tag"><i></i>STANDBY</span>
+      </div>
     </div>
 
-    <div class="field">
-      <div class="field-label"><span>风格 Style</span><span class="hint">决定律动语汇与和声体系</span></div>
-      <div class="chip-row" id="style-chips">
-        <button class="choice" type="button" data-style="jp_club_jazz">
-          <b>jp_club_jazz</b><small>现代日系 · 16 分网格 · 默认主线</small>
+    <div class="hero-main">
+      <div class="transport">
+        <button class="play-pill" id="rackPlay" data-state="stopped" type="button" aria-label="开始演奏">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.4v13.2L19 12z"/></svg><span>开始</span>
         </button>
-        <button class="choice" type="button" data-style="us_swing">
-          <b>us_swing</b><small>传统摇摆 · 三连音 · Walking Bass</small>
-        </button>
+        <div class="nowbar" aria-live="polite">
+          <div class="now-cell">
+            <span class="now-label">当前小节</span>
+            <div class="now-value"><b id="st-bar">-</b><span class="now-total">/ 72</span></div>
+          </div>
+          <div class="now-cell stage">
+            <span class="now-label">当前阶段</span>
+            <div class="now-value"><b id="st-stage">-</b></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="structure-block">
+        <div class="block-label"><span>整曲结构</span><span class="hint">72 小节 · 6 阶段 · 密度条</span></div>
+        <div class="arc-strip" id="arc-strip"></div>
       </div>
     </div>
 
-    <div class="field">
-      <div class="field-label"><span>情绪预设 Mood</span><span class="hint">点击即带出对应主观参数</span></div>
-      <div class="chip-row" id="mood-chips">
-        <button class="chip" type="button" data-mood="chill">chill</button>
-        <button class="chip" type="button" data-mood="warm">warm</button>
-        <button class="chip" type="button" data-mood="bright">bright</button>
-        <button class="chip" type="button" data-mood="focused">focused</button>
-        <button class="chip" type="button" data-mood="air">air</button>
+    <div class="channels-block">
+      <div class="block-label"><span>演奏声部</span><span class="hint">只读音量 · 随曲式自动变化</span></div>
+      <div class="rack-channels" id="rack-channels"></div>
+      <p class="visually-hidden" id="rack-now">—</p>
+    </div>
+
+    <!-- 旧版双 Deck 控制：保留全部接口，收起在高级控制里 -->
+    <details class="disclosure advanced-details">
+      <summary>高级控制 · 双 Deck 混音（旧版）</summary>
+      <div class="advanced-body">
+        <div class="deck-layout">
+          <div class="deck-pair">
+            <article class="deck-card" id="deck-a">
+              <div class="deck-top"><span class="deck-name">DECK A</span><span class="deck-state" id="a-state">STANDBY</span></div>
+              <div class="deck-style" id="a-meta">未加载</div>
+              <div class="deck-params" id="a-params"></div>
+              <div class="vu" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+              <div class="meter"><span id="a-meter"></span></div>
+              <div class="deck-foot"><span id="a-pos">0.0 / 0.0s</span><span id="a-gain">GAIN 0.00</span></div>
+            </article>
+            <article class="deck-card" id="deck-b">
+              <div class="deck-top"><span class="deck-name">DECK B</span><span class="deck-state" id="b-state">STANDBY</span></div>
+              <div class="deck-style" id="b-meta">未加载</div>
+              <div class="deck-params" id="b-params"></div>
+              <div class="vu" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+              <div class="meter"><span id="b-meter"></span></div>
+              <div class="deck-foot"><span id="b-pos">0.0 / 0.0s</span><span id="b-gain">GAIN 0.00</span></div>
+            </article>
+          </div>
+
+          <div class="mix-col">
+            <div class="xf-head"><span>Crossfader <b class="mode-tag auto" id="xf-mode">AUTO</b></span><output id="crossfader-value">0.00</output></div>
+            <div class="xf-scale">
+              <span>A</span>
+              <input id="crossfader" type="range" min="0" max="1" step="0.01" value="0">
+              <span>B</span>
+            </div>
+
+            <div class="stem-grid">
+              <div class="stem">
+                <div class="stem-head">
+                  <label class="switch" for="stem-rhythm-toggle">
+                    <input type="checkbox" id="stem-rhythm-toggle" checked>
+                    <span class="switch-track"></span><span class="switch-label">Rhythm</span>
+                  </label>
+                  <span class="stem-tag">鼓 / 贝斯 / 和声</span>
+                  <span class="stem-pending hidden" id="rhythm-pending">下一段生效</span>
+                </div>
+                <div class="slider compact">
+                  <div class="slider-head"><label for="stem-rhythm-gain">音量</label><output id="value-rhythm">0.85</output></div>
+                  <input id="stem-rhythm-gain" type="range" min="0" max="1" step="0.01" value="0.85">
+                </div>
+              </div>
+              <div class="stem">
+                <div class="stem-head">
+                  <label class="switch" for="stem-lead-toggle">
+                    <input type="checkbox" id="stem-lead-toggle" checked>
+                    <span class="switch-track"></span><span class="switch-label">Lead</span>
+                  </label>
+                  <span class="stem-tag">高留白旋律</span>
+                  <span class="stem-pending hidden" id="lead-pending">下一段生效</span>
+                </div>
+                <div class="slider compact">
+                  <div class="slider-head"><label for="stem-lead-gain">音量</label><output id="value-lead">0.75</output></div>
+                  <input id="stem-lead-gain" type="range" min="0" max="1" step="0.01" value="0.75">
+                </div>
+              </div>
+            </div>
+            <div class="stems-note" id="stems-note">Rhythm / Lead 改动会在下一段生成时生效</div>
+
+            <div class="deck-actions">
+              <button class="btn filled" type="button" id="btn-deck-toggle">启动双 Deck</button>
+              <button class="btn tonal" type="button" id="btn-next-bar">下一小节切入</button>
+            </div>
+            <p class="note" id="switch-note">Crossfader 可手动混音；「下一小节切入」会在小节线自动切换活动 Deck。</p>
+          </div>
+        </div>
+      </div>
+    </details>
+
+    <span id="st-timbres" class="visually-hidden">-</span>
+    <span id="st-spot" class="visually-hidden">-</span>
+  </section>
+
+  <!-- ================= 二级：情绪与风格 ================= -->
+  <section class="card mood-panel" aria-labelledby="mood-title">
+    <div class="section-head">
+      <div class="section-heading">
+        <h2 id="mood-title">情绪与风格</h2>
+        <p>凭听感选择就好，点一下整套感觉就跟着变</p>
+      </div>
+      <span class="section-badge"><i></i>实时生效</span>
+    </div>
+
+    <div class="mood-controls">
+      <div class="field">
+        <div class="field-label"><span>风格</span><span class="hint">决定整体律动</span></div>
+        <div class="style-row" id="style-chips">
+          <button class="choice" type="button" data-style="jp_club_jazz">
+            <b>日系俱乐部爵士</b><small>现代、律动清晰 · 默认</small>
+          </button>
+          <button class="choice" type="button" data-style="us_swing">
+            <b>美式摇摆</b><small>传统、轻松摆动 · 走动低音</small>
+          </button>
+        </div>
+      </div>
+
+      <div class="field">
+        <div class="field-label"><span>今天想听什么</span><span class="hint">情绪预设</span></div>
+        <div class="mood-row" id="mood-chips">
+          <button class="chip" type="button" data-mood="chill"><b>舒缓</b><span>chill</span></button>
+          <button class="chip" type="button" data-mood="warm"><b>温暖</b><span>warm</span></button>
+          <button class="chip" type="button" data-mood="bright"><b>明亮</b><span>bright</span></button>
+          <button class="chip" type="button" data-mood="focused"><b>专注</b><span>focused</span></button>
+          <button class="chip" type="button" data-mood="air"><b>空灵</b><span>air</span></button>
+        </div>
       </div>
     </div>
 
-    <div class="sliders">
+    <div class="sliders-row">
       <div class="slider">
-        <div class="slider-head"><label for="slider-energy">energy <span>能量</span></label><output id="value-energy">0.35</output></div>
+        <div class="slider-head"><label for="slider-energy">能量 <span>energy</span></label><output id="value-energy">0.35</output></div>
         <input id="slider-energy" type="range" min="0" max="1" step="0.01" value="0.35">
         <div class="slider-ends"><span>沉静</span><span>活跃</span></div>
       </div>
       <div class="slider">
-        <div class="slider-head"><label for="slider-airiness">airiness <span>留白 / 呼吸感</span></label><output id="value-airiness">0.55</output></div>
+        <div class="slider-head"><label for="slider-airiness">呼吸感 <span>airiness</span></label><output id="value-airiness">0.55</output></div>
         <input id="slider-airiness" type="range" min="0" max="1" step="0.01" value="0.55">
         <div class="slider-ends"><span>密实</span><span>空灵</span></div>
       </div>
       <div class="slider">
-        <div class="slider-head"><label for="slider-warmth">warmth <span>温暖厚度</span></label><output id="value-warmth">0.60</output></div>
+        <div class="slider-head"><label for="slider-warmth">温暖度 <span>warmth</span></label><output id="value-warmth">0.60</output></div>
         <input id="slider-warmth" type="range" min="0" max="1" step="0.01" value="0.60">
         <div class="slider-ends"><span>清冷</span><span>温暖</span></div>
       </div>
     </div>
 
-    <div class="mapped-strip">
-      <div class="mapped-head"><span>当前映射 MusicalParams（下一小节生效）</span>
-        <span class="pending-flag hidden" id="pending-flag">平滑中 · 待切入</span>
-      </div>
-      <div class="mapped-grid">
-        <div class="metric"><span>BPM</span><b id="map-bpm">112</b></div>
-        <div class="metric"><span>SWING</span><b id="map-swing">0.00</b></div>
-        <div class="metric"><span>DENSITY</span><b id="map-density">0.50</b></div>
-        <div class="metric"><span>TENSION</span><b id="map-tension">0.30</b></div>
-      </div>
-    </div>
-  </section>
-
-  <!-- ============ 面板 3：传感器模拟器 ============ -->
-  <section class="card panel-sensor">
-    <div class="card-head">
-      <span class="num">03</span>
-      <div>
-        <h2>传感器模拟器</h2>
-        <div class="sub">环境遥测 · HA Webhook / 本地模拟</div>
-      </div>
-      <span class="live-tag" id="sensor-live-tag"><i></i>LOCAL</span>
-    </div>
-
-    <div class="field">
-      <div class="field-label"><span>场景预设 Preset</span><span class="hint">一次写入整套房间状态</span></div>
-      <div class="chip-row preset-row" id="sensor-presets">
-        <button class="chip" type="button" data-preset="morning">晨</button>
-        <button class="chip" type="button" data-preset="day">日</button>
-        <button class="chip" type="button" data-preset="evening">黄昏</button>
-        <button class="chip" type="button" data-preset="night">夜</button>
-        <button class="chip" type="button" data-preset="empty">空房</button>
-      </div>
-    </div>
-
-    <div class="sliders">
-      <div class="slider">
-        <div class="slider-head"><label for="sensor-lux">光照 lux</label><output id="value-lux">320</output></div>
-        <input id="sensor-lux" type="range" min="0" max="2000" step="1" value="320">
-      </div>
-      <div class="slider">
-        <div class="slider-head"><label for="sensor-kelvin">色温 K</label><output id="value-kelvin">4200</output></div>
-        <input id="sensor-kelvin" type="range" min="2200" max="6500" step="100" value="4200">
-      </div>
-      <div class="slider">
-        <div class="slider-head"><label for="sensor-temp">室温 ℃</label><output id="value-temp">22.0</output></div>
-        <input id="sensor-temp" type="range" min="10" max="35" step="0.5" value="22">
-      </div>
-    </div>
-
-    <div class="field">
-      <label class="switch" for="sensor-occupancy">
-        <input type="checkbox" id="sensor-occupancy" checked>
-        <span class="switch-track"></span>
-        <span class="switch-label">房间有人 occupancy</span>
-      </label>
-    </div>
-
-    <div class="sensor-summary">
-      <div><span>LUX</span><b id="sum-lux">320</b></div>
-      <div><span>KELVIN</span><b id="sum-kelvin">4200</b></div>
-      <div><span>TEMP</span><b id="sum-temp">22.0℃</b></div>
-      <div><span>PERIOD</span><b id="sum-period">day</b></div>
-    </div>
-
-    <div class="ha-box">
-      <code>POST /api/ha/webhook<br>{"lux":…, "color_temp_kelvin":…, "temperature":…, "occupancy":…}</code>
-      <button class="btn tonal small" type="button" id="btn-webhook">模拟发送 HA Webhook</button>
-    </div>
-
-    <div class="link-strip">
-      <div class="link-title">联动链路 <span>平滑滤波 α=0.55 · 下一小节生效</span></div>
-      <div class="link-flow">
-        <span class="link-node">HA / 模拟器</span><span class="link-arrow">→</span>
-        <span class="link-node">map_mood</span><span class="link-arrow">→</span>
-        <span class="link-node">MusicalParams</span><span class="link-arrow">→</span>
-        <span class="link-node">下一小节</span>
-      </div>
-    </div>
-  </section>
-
-  <!-- ============ 面板 2：DJ 双 Deck ============ -->
-  <section class="card panel-deck wide">
-    <div class="card-head">
-      <span class="num">02</span>
-      <div>
-        <h2>多通道机架（Stem Rack）</h2>
-          <div class="sub">5 声部当前演奏 · 曲式结构调度</div>
-      </div>
-      <span class="live-tag" id="deck-live-tag"><i></i>STANDBY</span>
-    </div>
-
-    <div class="btn-row" style="margin-bottom:10px">
-      <button class="md filled" id="rackPlay" data-state="stopped">▶ 开始</button>
-    </div>
-
-    <div class="rack-wrap">
-      <div class="rack-now" id="rack-now">—</div>
-      <div class="arc-label">整曲结构（72 小节 · 6 阶段 · 密度条）</div>
-      <div class="arc-strip" id="arc-strip"></div>
-        <div class="arc-label" style="margin-top:6px">当前演奏声部（只读）</div>
-      <div class="rack-channels" id="rack-channels"></div>
-    </div>
-
-    <div class="deck-layout">
-      <div class="deck-pair">
-        <article class="deck-card" id="deck-a">
-          <div class="deck-top"><span class="deck-name">DECK A</span><span class="deck-state" id="a-state">STANDBY</span></div>
-          <div class="deck-style" id="a-meta">未加载</div>
-          <div class="deck-params" id="a-params"></div>
-          <div class="vu" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-          <div class="meter"><span id="a-meter"></span></div>
-          <div class="deck-foot"><span id="a-pos">0.0 / 0.0s</span><span id="a-gain">GAIN 0.00</span></div>
-        </article>
-        <article class="deck-card" id="deck-b">
-          <div class="deck-top"><span class="deck-name">DECK B</span><span class="deck-state" id="b-state">STANDBY</span></div>
-          <div class="deck-style" id="b-meta">未加载</div>
-          <div class="deck-params" id="b-params"></div>
-          <div class="vu" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-          <div class="meter"><span id="b-meter"></span></div>
-          <div class="deck-foot"><span id="b-pos">0.0 / 0.0s</span><span id="b-gain">GAIN 0.00</span></div>
-        </article>
-      </div>
-
-      <div class="mix-col">
-        <div class="xf-head"><span>Crossfader <b class="mode-tag auto" id="xf-mode">AUTO</b></span><output id="crossfader-value">0.00</output></div>
-        <div class="xf-scale">
-          <span>A</span>
-          <input id="crossfader" type="range" min="0" max="1" step="0.01" value="0">
-          <span>B</span>
+    <details class="disclosure tech-details">
+      <summary>映射参数（技术信息，下一小节生效）<span class="pending-flag hidden" id="pending-flag">平滑中 · 待切入</span></summary>
+      <div class="mapped-strip">
+        <div class="mapped-grid">
+          <div class="metric"><span>BPM</span><b id="map-bpm">112</b></div>
+          <div class="metric"><span>SWING</span><b id="map-swing">0.00</b></div>
+          <div class="metric"><span>DENSITY</span><b id="map-density">0.50</b></div>
+          <div class="metric"><span>TENSION</span><b id="map-tension">0.30</b></div>
         </div>
+      </div>
+    </details>
+  </section>
 
-        <div class="stem-grid">
-          <div class="stem">
-            <div class="stem-head">
-              <label class="switch" for="stem-rhythm-toggle">
-                <input type="checkbox" id="stem-rhythm-toggle" checked>
-                <span class="switch-track"></span><span class="switch-label">Rhythm</span>
-              </label>
-              <span class="stem-tag">鼓 / 贝斯 / 和声</span>
-              <span class="stem-pending hidden" id="rhythm-pending">下一段生效</span>
-            </div>
-            <div class="slider compact">
-              <div class="slider-head"><label for="stem-rhythm-gain">音量</label><output id="value-rhythm">0.85</output></div>
-              <input id="stem-rhythm-gain" type="range" min="0" max="1" step="0.01" value="0.85">
-            </div>
-          </div>
-          <div class="stem">
-            <div class="stem-head">
-              <label class="switch" for="stem-lead-toggle">
-                <input type="checkbox" id="stem-lead-toggle" checked>
-                <span class="switch-track"></span><span class="switch-label">Lead</span>
-              </label>
-              <span class="stem-tag">高留白旋律</span>
-              <span class="stem-pending hidden" id="lead-pending">下一段生效</span>
-            </div>
-            <div class="slider compact">
-              <div class="slider-head"><label for="stem-lead-gain">音量</label><output id="value-lead">0.75</output></div>
-              <input id="stem-lead-gain" type="range" min="0" max="1" step="0.01" value="0.75">
-            </div>
+  <!-- ================= 三级：传感器模拟 / 日志 ================= -->
+  <div class="tertiary-grid">
+    <details class="card tertiary-card" id="sensor-panel">
+      <summary>
+        <span class="tertiary-badge">三级</span>
+        <span class="tertiary-title">
+          <b>传感器模拟器</b>
+          <small id="sensor-summary-line">环境遥测 · HA Webhook / 本地模拟</small>
+        </span>
+        <span class="tertiary-chev" aria-hidden="true"></span>
+      </summary>
+      <div class="tertiary-body">
+        <div class="field">
+          <div class="field-label"><span>场景预设</span><span class="hint">一次写入整套房间状态</span></div>
+          <div class="chip-row preset-row" id="sensor-presets">
+            <button class="chip" type="button" data-preset="morning">晨</button>
+            <button class="chip" type="button" data-preset="day">日</button>
+            <button class="chip" type="button" data-preset="evening">黄昏</button>
+            <button class="chip" type="button" data-preset="night">夜</button>
+            <button class="chip" type="button" data-preset="empty">空房</button>
           </div>
         </div>
-        <div class="stems-note" id="stems-note">Rhythm / Lead 改动会在下一段生成时生效</div>
 
-        <div class="deck-actions">
-          <button class="btn filled" type="button" id="btn-deck-toggle">启动双 Deck</button>
-          <button class="btn tonal" type="button" id="btn-next-bar">下一小节切入</button>
+        <div class="sliders-row sensor-sliders">
+          <div class="slider">
+            <div class="slider-head"><label for="sensor-lux">光照 <span>lux</span></label><output id="value-lux">320</output></div>
+            <input id="sensor-lux" type="range" min="0" max="2000" step="1" value="320">
+          </div>
+          <div class="slider">
+            <div class="slider-head"><label for="sensor-kelvin">色温 <span>K</span></label><output id="value-kelvin">4200</output></div>
+            <input id="sensor-kelvin" type="range" min="2200" max="6500" step="100" value="4200">
+          </div>
+          <div class="slider">
+            <div class="slider-head"><label for="sensor-temp">室温 <span>℃</span></label><output id="value-temp">22.0</output></div>
+            <input id="sensor-temp" type="range" min="10" max="35" step="0.5" value="22">
+          </div>
         </div>
-        <p class="note" id="switch-note">Crossfader 可手动混音；「下一小节切入」会在小节线自动切换活动 Deck。</p>
-      </div>
-    </div>
-  </section>
 
-  <!-- ============ 面板 4：日志检查器 ============ -->
-  <section class="card panel-log wide">
-    <div class="card-head">
-      <span class="num">04</span>
-      <div>
-        <h2>日志检查器</h2>
-        <div class="sub">最近 10 条映射 / 控制 / 环境日志（JSON）</div>
+        <div class="field">
+          <label class="switch" for="sensor-occupancy">
+            <input type="checkbox" id="sensor-occupancy" checked>
+            <span class="switch-track"></span>
+            <span class="switch-label">房间有人 occupancy</span>
+          </label>
+        </div>
+
+        <div class="sensor-summary">
+          <div><span>LUX</span><b id="sum-lux">320</b></div>
+          <div><span>KELVIN</span><b id="sum-kelvin">4200</b></div>
+          <div><span>TEMP</span><b id="sum-temp">22.0℃</b></div>
+          <div><span>PERIOD</span><b id="sum-period">day</b></div>
+        </div>
+
+        <div class="ha-box">
+          <code>POST /api/ha/webhook<br>{"lux":…, "color_temp_kelvin":…, "temperature":…, "occupancy":…}</code>
+          <button class="btn tonal small" type="button" id="btn-webhook">模拟发送 HA Webhook</button>
+        </div>
+
+        <div class="link-strip">
+          <div class="link-title">联动链路 <span>平滑滤波 α=0.55 · 下一小节生效</span></div>
+          <div class="link-flow">
+            <span class="link-node">HA / 模拟器</span><span class="link-arrow">→</span>
+            <span class="link-node">map_mood</span><span class="link-arrow">→</span>
+            <span class="link-node">MusicalParams</span><span class="link-arrow">→</span>
+            <span class="link-node">下一小节</span>
+          </div>
+        </div>
       </div>
-      <div class="log-tools">
-        <span class="log-count" id="log-count">0 条</span>
-        <button class="icon-btn" type="button" id="btn-log-refresh" title="刷新日志">↻</button>
+    </details>
+
+    <details class="card tertiary-card" id="log-panel">
+      <summary>
+        <span class="tertiary-badge">三级</span>
+        <span class="tertiary-title">
+          <b>日志检查器</b>
+          <small id="log-summary-line">最近 10 条映射 / 控制 / 环境日志</small>
+        </span>
+        <span class="tertiary-chev" aria-hidden="true"></span>
+      </summary>
+      <div class="tertiary-body">
+        <div class="log-tools">
+          <span class="log-count" id="log-count">0 条</span>
+          <button class="icon-btn" type="button" id="btn-log-refresh" title="刷新日志" aria-label="刷新日志">↻</button>
+        </div>
+        <pre class="log-json" id="log-json"><span class="log-empty">[] — 等待事件…</span></pre>
       </div>
-    </div>
-    <pre class="log-json" id="log-json"><span class="log-empty">[] — 等待事件…</span></pre>
-  </section>
+    </details>
+  </div>
 
 </main>
 
@@ -652,7 +836,7 @@ async function api(path, body) {
 /* ---------------- 渲染 ---------------- */
 function renderHeader(s) {
   $("#run-dot").classList.toggle("on", !!s.running);
-  $("#run-text").textContent = s.running ? "双 Deck 运行中" : "引擎未启动";
+  $("#run-text").textContent = s.running ? "机架运行中" : "机架已停止";
   $("#mapper-mode").textContent = (s.engine && s.engine.mapper) || "fallback";
   $("#deck-mode").textContent = (s.engine && s.engine.deck) || "fallback";
 }
@@ -685,6 +869,7 @@ function renderMood(s) {
 
 function deckUI(prefix, deck, running) {
   const card = $("#deck-" + prefix);
+  if (!card) return;
   const loaded = !!deck.loaded;
   const active = state.status && state.status.deck && state.status.deck.active === prefix.toUpperCase();
   card.classList.toggle("active", !!active);
@@ -723,23 +908,47 @@ function stageName(s) {
   return {intro: "开场", build: "推进", peak: "高潮", breath: "呼吸", build2: "再推进", outro: "收尾"}[s] || s || "-";
 }
 
+const TIMBRE_CN = {
+  "Tenor Sax": "次中音萨克斯",
+  "Alto Sax": "中音萨克斯",
+  "Soprano Sax": "高音萨克斯",
+  "Flute": "长笛",
+  "Trumpet": "小号",
+  "Trombone": "长号",
+  "Clarinet": "单簧管",
+  "Wurlitzer EP": "电钢琴",
+  "Electric Piano": "电钢琴",
+  "Rhodes": "电钢琴",
+  "Grand Piano": "钢琴",
+  "Acoustic Bass": "原声贝斯",
+  "Upright Bass": "低音提琴",
+  "Drum Kit": "爵士鼓",
+  "Warm Pad": "氛围铺底",
+  "String Pad": "弦乐铺底",
+  "Synth Pad": "合成铺底",
+};
+
 function renderRack(d) {
   const rack = d.rack || {};
   const roles = ["lead", "comp", "bass", "drums", "pad"];
   const roleName = {lead: "主奏", comp: "和声", bass: "低音", drums: "鼓组", pad: "铺底"};
+  const activeRoles = new Set(Array.isArray(d.active_roles) ? d.active_roles : []);
   const box = $("#rack-channels");
   if (box) {
-    const sig = JSON.stringify(rack);
+    const sig = JSON.stringify({ rack: rack, active: Array.from(activeRoles) });
     if (box.dataset.sig !== sig) {
       box.dataset.sig = sig;
       box.innerHTML = roles.map(r => {
         const c = rack[r] || {};
         const g = Math.round((c.gain ?? 0) * 100);
-        return `<div class="rack-ch ${c.mute ? "muted" : ""}" data-role="${r}">
-          <div class="role"><span>${roleName[r]}</span><span>${c.loaded ? "●" : "○"}</span></div>
-          <div class="timbre">${c.loaded ? (c.timbre || "—") : "—"}</div>
+        const timbre = c.timbre || "";
+        const cn = TIMBRE_CN[timbre] || "";
+        const playing = activeRoles.has(r) && !c.mute;
+        return `<div class="rack-ch ${c.mute ? "muted" : ""} ${playing ? "playing" : ""}" data-role="${r}">
+          <div class="role"><span>${roleName[r]}</span><span class="ch-dot" aria-hidden="true"></span></div>
+          <div class="timbre">${c.loaded ? (cn ? `${cn}<span class="en">${timbre}</span>` : (timbre || "—")) : "—"}</div>
           <div class="ch-bar"><i style="width:${g}%"></i></div>
-          <div class="ch-pct">${g}%</div>
+          <div class="ch-foot"><span>音量</span><span class="ch-pct">${g}%</span></div>
         </div>`;
       }).join("");
     }
@@ -752,9 +961,12 @@ function renderRack(d) {
   if (strip) {
     strip.innerHTML = secs.map(s => {
       const parts = String(s.bars).split("-").map(Number);
-      const active = cur >= parts[0] && cur <= parts[1];
-      return `<div class="arc-seg ${active ? "active" : ""}" title="${stageName(s.stage)} · 第 ${parts[0]}-${parts[1]} 小节">
-        ${stageName(s.stage)}<div class="dens" style="width:${Math.round((s.density || 0) * 100)}%"></div></div>`;
+      const isActive = cur >= parts[0] && cur <= parts[1];
+      return `<div class="arc-seg ${isActive ? "active" : ""}" title="${stageName(s.stage)} · 第 ${parts[0]}-${parts[1]} 小节">
+        <span class="arc-name">${stageName(s.stage)}</span>
+        <span class="arc-range">${parts[0]}–${parts[1]}</span>
+        <span class="arc-dens"><i style="width:${Math.round((s.density || 0) * 100)}%"></i></span>
+      </div>`;
     }).join("");
   }
   const rackNow = $("#rack-now");
@@ -768,22 +980,29 @@ function renderDeck(s) {
   const d = s.deck || {};
   renderRack(d);
   const isRack = !!(d.engine && d.engine.mode === "stem_rack");
-  // 顶部状态条
+  // 顶部状态
   const rackObj = d.rack || {};
   const timb = ["lead", "comp", "bass", "drums", "pad"]
     .map(r => (rackObj[r] && rackObj[r].timbre) ? r + ":" + rackObj[r].timbre : "")
     .filter(Boolean).join(" · ");
   $("#st-dot").classList.toggle("on", !!d.running);
   $("#st-run").textContent = d.running ? "运行中" : "已停止";
+  $("#hero-run-pill").classList.toggle("on", !!d.running);
+  const eyebrow = $("#hero-eyebrow");
+  if (eyebrow) eyebrow.textContent = d.running ? "正在播放 · 当前演奏" : "当前演奏";
   $("#st-bar").textContent = d.current_bar || 0;
   $("#st-stage").textContent = stageName(d.current_stage) || "-";
   $("#st-spot").textContent = d.spotlight || "-";
   $("#st-timbres").textContent = timb || "-";
   const playBtn = $("#rackPlay");
   if (playBtn) {
-    playBtn.textContent = d.running ? "⏸ 暂停" : "▶ 开始";
-    playBtn.className = "md filled";
+    const playIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.4v13.2L19 12z"/></svg>';
+    const pauseIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1.6"/><rect x="14" y="4" width="4" height="16" rx="1.6"/></svg>';
+    playBtn.innerHTML = `${d.running ? pauseIcon : playIcon}<span>${d.running ? "暂停" : "开始"}</span>`;
     playBtn.dataset.state = d.running ? "running" : "stopped";
+    playBtn.setAttribute("aria-label", d.running ? "暂停演奏" : "开始演奏");
+    playBtn.setAttribute("aria-pressed", d.running ? "true" : "false");
+    playBtn.classList.toggle("is-playing", !!d.running);
   }
   const panel = document.querySelector(".panel-deck");
   if (panel) panel.classList.toggle("rack-mode", isRack);
@@ -791,7 +1010,11 @@ function renderDeck(s) {
   deckUI("a", d.A || {}, deckRunning);
   deckUI("b", d.B || {}, deckRunning);
   const anyDeckLoaded = !!((d.A && d.A.loaded) || (d.B && d.B.loaded));
-  $("#deck-live-tag").innerHTML = deckRunning ? "<i></i>LIVE" : (anyDeckLoaded ? "<i></i>PAUSED" : "<i></i>STANDBY");
+  const liveTag = $("#deck-live-tag");
+  if (liveTag) {
+    liveTag.innerHTML = deckRunning ? "<i></i>LIVE" : (anyDeckLoaded ? "<i></i>PAUSED" : "<i></i>STANDBY");
+    liveTag.className = "live-tag visually-hidden";
+  }
 
   const xf = deriveCrossfader(d);
   const mode = d.fading ? "FADING" : (d.crossfader_mode === "auto" ? "AUTO" : "MANUAL");
@@ -862,6 +1085,11 @@ function renderSensors(s) {
   $("#sum-temp").textContent = fmt(t.temperature ?? 0, 1) + "℃";
   $("#sum-period").textContent = t.time_of_day || "--";
 
+  const summary = $("#sensor-summary-line");
+  if (summary) {
+    summary.textContent = `${fmt(t.lux ?? 0, 0)} lux · ${fmt(t.color_temp_kelvin ?? 0, 0)} K · ${fmt(t.temperature ?? 0, 1)}℃ · ${t.occupancy ? "有人" : "无人"}`;
+  }
+
   $$("#sensor-presets .chip").forEach(btn => {
     const preset = btn.dataset.preset;
     let selected = false;
@@ -874,6 +1102,8 @@ function renderSensors(s) {
 function renderLog(logs) {
   const box = $("#log-json");
   $("#log-count").textContent = `${logs.length} 条`;
+  const summary = $("#log-summary-line");
+  if (summary) summary.textContent = logs.length ? `最近 ${logs.length} 条映射 / 控制 / 环境日志` : "暂无事件，等待日志写入";
   if (!logs.length) {
     box.innerHTML = '<span class="log-empty">[] — 等待事件…</span>';
     return;
@@ -936,13 +1166,13 @@ function bindSlider({ id, key, digits, endpoint, payload, delay = 180 }) {
   applyLabel();
 }
 
-/* 面板 1：风格 / 情绪 / 三个主观滑块 */
+/* 风格 / 情绪 / 三个主观滑块 */
 $("#style-chips").addEventListener("click", async (event) => {
   const btn = event.target.closest("[data-style]");
   if (!btn) return;
   try {
     await api("/api/mood", { style: btn.dataset.style });
-    toast(`风格已切换：${btn.dataset.style}`);
+    toast(`风格已切换：${btn.querySelector("b").textContent}`);
     await refresh();
   } catch (err) { toast("风格切换失败：" + err.message, "err"); }
 });
@@ -952,7 +1182,7 @@ $("#mood-chips").addEventListener("click", async (event) => {
   if (!btn) return;
   try {
     await api("/api/mood", { mood: btn.dataset.mood });
-    toast(`情绪预设已应用：${btn.dataset.mood}`);
+    toast(`情绪预设已应用：${btn.querySelector("b").textContent}`);
     await refresh();
   } catch (err) { toast("情绪预设失败：" + err.message, "err"); }
 });
@@ -961,7 +1191,7 @@ bindSlider({ id: "slider-energy", key: "energy", digits: 2, endpoint: "/api/mood
 bindSlider({ id: "slider-airiness", key: "airiness", digits: 2, endpoint: "/api/mood" });
 bindSlider({ id: "slider-warmth", key: "warmth", digits: 2, endpoint: "/api/mood" });
 
-/* 面板 3：传感器预设 / 滑块 / 占用 */
+/* 传感器预设 / 滑块 / 占用 */
 $("#sensor-presets").addEventListener("click", async (event) => {
   const btn = event.target.closest("[data-preset]");
   if (!btn) return;
@@ -1026,7 +1256,7 @@ $("#btn-webhook").addEventListener("click", async () => {
   } catch (err) { toast("Webhook 发送失败：" + err.message, "err"); }
 });
 
-/* 面板 2：Deck 启停 / Crossfader / 通道 / 下一小节 */
+/* Deck 启停 / Crossfader / 通道 / 下一小节 */
 $("#btn-deck-toggle").addEventListener("click", async () => {
   const running = !!(state.status && state.status.deck && state.status.deck.running);
   try {
@@ -1103,7 +1333,7 @@ $("#rackPlay").addEventListener("click", async () => {
   const running = $("#rackPlay").dataset.state === "running";
   try {
     await api(running ? "/api/rack/stop" : "/api/rack/start", {});
-    toast(running ? "⏸ 已暂停" : "▶ 已开始");
+    toast(running ? "已暂停" : "已开始");
     await refresh();
   } catch (err) { toast("操作失败：" + err.message, "err"); }
 });
