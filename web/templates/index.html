@@ -65,6 +65,11 @@
     background-attachment:fixed;
   }
   button{font:inherit;color:inherit}
+.md{height:40px;padding:0 20px;border-radius:20px;border:1px solid transparent;font-size:14px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:background .15s ease,transform .1s ease}
+.md:active{transform:scale(.98)}
+.md.filled{background:var(--md-primary);color:var(--md-on-primary)}
+.md.tonal{background:#E8DEF8;color:#1D192B}
+.md.outlined{border-color:var(--md-outline);background:transparent;color:var(--md-primary)}
   .topbar{
     position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:20px;
     padding:14px 30px;border-bottom:1px solid var(--md-outline-variant);
@@ -203,6 +208,8 @@
   .status-strip .pill{background:var(--md-surface-container-high);border-radius:8px;padding:3px 10px;font-size:12px}
   .status-strip .dot{width:9px;height:9px;border-radius:50%;background:var(--md-outline);flex:none}
   .status-strip .dot.on{background:var(--md-success);box-shadow:0 0 0 3px rgba(56,106,32,.15)}
+  .status-strip .sep{width:1px;height:16px;background:var(--md-outline-variant);flex:none}
+  .status-strip .pill.secondary{opacity:1;color:var(--md-on-surface)}
   .btn-row{display:flex;gap:8px;align-items:center}
   .rack-channels{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
   .rack-ch{background:var(--md-surface-container-high);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
@@ -343,11 +350,12 @@
 
 <div class="status-strip" id="status-strip">
   <span class="dot" id="st-dot"></span>
-  <span>运行状态 <b id="st-run">-</b></span>
+  <b id="st-run">-</b>
+  <span class="sep"></span>
   <span class="pill">小节 <b id="st-bar">-</b> / 72</span>
   <span class="pill">阶段 <b id="st-stage">-</b></span>
   <span class="pill">Spotlight <b id="st-spot">-</b></span>
-  <span class="pill">音色 <b id="st-timbres">-</b></span>
+  <span class="pill secondary" title="各通道当前音色">音色 <b id="st-timbres">-</b></span>
 </div>
 
 <main class="grid">
@@ -497,8 +505,7 @@
     </div>
 
     <div class="btn-row" style="margin-bottom:10px">
-      <button class="md filled" id="rackStart">▶ 开始生成 / 播放</button>
-      <button class="md outlined" id="rackStop">■ 停止</button>
+      <button class="md filled" id="rackPlay" data-state="stopped">▶ 开始</button>
     </div>
 
     <div class="rack-wrap">
@@ -773,6 +780,12 @@ function renderDeck(s) {
   $("#st-stage").textContent = d.current_stage || "-";
   $("#st-spot").textContent = d.spotlight || "-";
   $("#st-timbres").textContent = timb || "-";
+  const playBtn = $("#rackPlay");
+  if (playBtn) {
+    playBtn.textContent = d.running ? "⏸ 暂停" : "▶ 开始";
+    playBtn.className = "md filled";
+    playBtn.dataset.state = d.running ? "running" : "stopped";
+  }
   const panel = document.querySelector(".panel-deck");
   if (panel) panel.classList.toggle("rack-mode", isRack);
   const deckRunning = !!d.running;
@@ -1087,20 +1100,13 @@ $("#btn-log-refresh").addEventListener("click", async () => {
   toast("日志已刷新");
 });
 
-$("#rackStart").addEventListener("click", async () => {
+$("#rackPlay").addEventListener("click", async () => {
+  const running = $("#rackPlay").dataset.state === "running";
   try {
-    await api("/api/rack/start", {});
-    toast("▶ 已开始播放");
+    await api(running ? "/api/rack/stop" : "/api/rack/start", {});
+    toast(running ? "⏸ 已暂停" : "▶ 已开始");
     await refresh();
-  } catch (err) { toast("开始失败：" + err.message, "err"); }
-});
-
-$("#rackStop").addEventListener("click", async () => {
-  try {
-    await api("/api/rack/stop", {});
-    toast("■ 已停止");
-    await refresh();
-  } catch (err) { toast("停止失败：" + err.message, "err"); }
+  } catch (err) { toast("操作失败：" + err.message, "err"); }
 });
 
 /* ---------------- 启动 ---------------- */
