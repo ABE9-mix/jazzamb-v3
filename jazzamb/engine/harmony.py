@@ -212,6 +212,33 @@ def comp_voicing(chord: Chord) -> List[int]:
     return sorted(result)
 
 
+def comp_voicing_variant(chord: Chord, variant: int = 0) -> List[int]:
+    """同一和弦的多种 rootless voicing（全无根音，音域 55~88），供 comp 轮换。
+
+    variant 0: 3-7-9-13 标准排列
+    variant 1: 第一转位（最低声部上移八度）
+    variant 2: open voicing（低两声部降八度 + 高声部上移，宽排列）
+    """
+    base = comp_voicing(chord)
+    if not base:
+        return base
+    v = int(variant) % 3
+    if v == 0:
+        return list(base)
+    if v == 1:
+        # 第一转位：最低声部上移八度
+        out = sorted(base[1:] + [base[0] + 12])
+    else:
+        # 第二转位：最低两声部上移八度（closed voicing，仍无根音）
+        out = sorted(base[2:] + [base[0] + 12, base[1] + 12])
+    # 音域夹紧（一次性整体平移，不循环）
+    if min(out) < 55:
+        out = [p + 12 for p in out]
+    if max(out) > 88:
+        out = [p - 12 for p in out]
+    return sorted(out)
+
+
 def pad_voicing(chord: Chord) -> List[int]:
     """Pad 用的宽音域铺底 voicing（含根音，C3~G4 附近）。"""
     root = 12 * 4 + chord.root  # C3 = 48

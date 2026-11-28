@@ -26,6 +26,7 @@ from jazzamb.contracts import MusicalParams, NoteEvent
 from jazzamb.engine.harmony import (
     Chord,
     bass_pitch,
+    comp_voicing_variant,
     comp_voicing,
     pad_voicing,
     progression_for,
@@ -274,9 +275,10 @@ def _us_walking_bass(
 def _jp_comp(
     events: List[NoteEvent], bar: int, chord: Chord, pattern: str, energy: float, total_beats: float
 ) -> None:
-    """jp：电钢 3/7/9/13 rootless，反拍切分、少而精，随鼓型给不同击打。"""
+    """jp：电钢 3/7/9/13 rootless，反拍切分、少而精，随鼓型给不同击打；
+    voicing 按小节轮换（3 套），避免长循环完全重复。"""
     start = bar * 4.0
-    voicing = comp_voicing(chord)
+    voicing = comp_voicing_variant(chord, bar % 3)
     if pattern == "half-time":
         hits = ((0.75, 0.5), (2.5, 0.75))
     elif pattern == "bossa":
