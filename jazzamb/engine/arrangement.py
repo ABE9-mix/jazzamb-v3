@@ -126,6 +126,10 @@ class ArrangementGenerator:
                 except Exception as e:
                     print(f"[arrange] transformer 失败，RAG 兜底: {type(e).__name__}")
             lead = generate_lead(p, bars, seed=self.rng.randint(0, 10 ** 6))
+            # 旋律审美优化：和弦咬合 + 轮廓 + 动机呼应 + 律动对齐
+            from jazzamb.engine.melody_polish import MelodyPolisher
+            lead = MelodyPolisher(self.plan.params, bars,
+                                  seed=self.rng.randint(0, 10 ** 6)).process(lead)
             if sec.spotlight_role == "lead":
                 lead = [NoteEvent(n.beat, n.pitch, n.duration, min(127, int(n.velocity * 1.15)),
                                   n.bus, n.voice) for n in lead]
