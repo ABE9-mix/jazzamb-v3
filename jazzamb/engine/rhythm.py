@@ -4,10 +4,19 @@
 这一层完全不依赖 lead：即使 generate_lead 返回空列表，
 鼓组、贝斯与和声仍会按拍网格完整推进，是房间里的“律动底座”。
 
-两种风格：
-  jp_club_jazz —— four-on-the-floor / bossa / half-time 三档鼓型（按 energy 选），
-                  贝斯根音+五度+主音 pedal，电钢 3/7 音 comp，宽 Pad 铺底；
-  us_swing     —— swing ride + 三连音摇摆 + Walking Bass + 切分 comp。
+两种风格（v4.4 拟人化律动重写）：
+  jp_club_jazz —— half-time / bossa / four-on-the-floor 三档鼓型（按 energy 选）：
+                  16 分 shaker / hihat 细密空气床、bossa 3-2 clave、
+                  四踩 + 反拍拍手；贝斯 root-fifth+八度+半音经过音（走向下一小节）；
+                  电钢 3/7/9/13 rootless comp 反拍切分，少而精；宽 Pad 铺底。
+  us_swing     —— spang-a-lang ride + 三连音摇摆、脚踩镲 2/4、军鼓 ghost；
+                  Walking Bass（每拍换音、级进 + 半音/五度接近下一根音）；
+                  切分短促 comp（4 小节一句的 Charleston 变体）。
+
+拟人化要点（全部落在严格网格内，保证 gate 网格校验通过）：
+  - 力度用 _human_vel 做确定性微扰（bar/index 决定），模拟人手起伏，不用随机；
+  - 重音分层（正拍重、反拍轻、ghost 更轻），避免所有音一律音量；
+  - 鼓型按 energy 分档，comp 反拍、贝斯级进，共同在听感上托住 lead。
 """
 from __future__ import annotations
 
@@ -63,99 +72,17 @@ def _add(
     )
 
 
-# --------------------------------------------------------------------------- #
-# 鼓组
-# --------------------------------------------------------------------------- #
-def _jp_drum_pattern(
-    events: List[NoteEvent], bar: int, energy: float, total_beats: float
-) -> str:
-    """jp 鼓型：按 energy 选 half-time / bossa / four-on-the-floor。"""
-    start = bar * 4.0
-    if energy < 0.35:
-        pattern = "half-time"
-        # 半拍感：底鼓 1，军鼓 3，踩镲每拍
-        _add(events, start + 0, KICK, 0.5, 102, "rhythm", "drums", total_beats)
-        _add(events, start + 2, SNARE, 0.5, 82, "rhythm", "drums", total_beats)
-        for b in range(4):
-            vel = 64 if b % 2 == 0 else 52
-            _add(events, start + b, CLOSED_HAT, 0.25, vel, "rhythm", "drums", total_beats)
-        _add(events, start + 3.5, OPEN_HAT, 0.5, 46, "rhythm", "drums", total_beats)
-    elif energy < 0.65:
-        pattern = "bossa"
-        # Bossa：底鼓 1、2.5；rim 敲 3-2 clave；shaker 16 分连续
-        _add(events, start + 0, KICK, 0.5, 92, "rhythm", "drums", total_beats)
-        _add(events, start + 2.5, KICK, 0.5, 84, "rhythm", "drums", total_beats)
-        for off in (0.5, 1.5, 3.0):
-            _add(events, start + off, RIM, 0.25, 76, "rhythm", "drums", total_beats)
-        for b in range(4):
-            _add(events, start + b, CLOSED_HAT, 0.2, 58, "rhythm", "drums", total_beats)
-        for i in range(16):
-            vel = 42 if i % 2 == 0 else 30
-            _add(events, start + i * 0.25, SHAKER, 0.12, vel, "rhythm", "drums", total_beats)
-    else:
-        pattern = "four-on-the-floor"
-        # 四踩：底鼓每拍，拍手 2/4，八分踩镲
-        for b in range(4):
-            _add(events, start + b, KICK, 0.25, 108, "rhythm", "drums", total_beats)
-        for off in (1, 3):
-            _add(events, start + off, CLAP, 0.25, 96, "rhythm", "drums", total_beats)
-        for i in range(8):
-            beat = start + i * 0.5
-            if abs((beat - start) - 3.5) < 1e-9:
-                _add(events, beat, OPEN_HAT, 0.4, 58, "rhythm", "drums", total_beats)
-            else:
-                vel = 68 if i % 2 == 0 else 44
-                _add(events, beat, CLOSED_HAT, 0.2, vel, "rhythm", "drums", total_beats)
-        for b in range(4):
-            _add(events, start + b, RIDE, 0.25, 48, "rhythm", "drums", total_beats)
-    return pattern
+# 确定性力度微扰表：-2..+2 的小幅起伏，模拟人手力度差异，可完全复现。
+_JITTER = (-2, 1, 0, 2, -1, 1, 0, -2, 2, 0, -1, 1, 0, 2, -1, -2)
 
 
-def _us_drum_pattern(
-    events: List[NoteEvent], bar: int, total_beats: float
-) -> None:
-    """us_swing 鼓型：swing ride 每拍 + 三连音后半拍，脚踩镲 2/4。"""
-    start = bar * 4.0
-    for b in range(4):
-        # 每拍的正拍 ride：重音
-        _add(events, start + b, RIDE, 0.22, 94 if b in (0, 2) else 82, "rhythm", "drums", total_beats)
-        # 三连音摇摆的“哒”：2/3 拍处
-        _add(events, start + b + SWING_OFFBEAT, RIDE, 0.18, 66, "rhythm", "drums", total_beats)
-    for b in (1, 3):
-        _add(events, start + b, PEDAL_HAT, 0.2, 60, "rhythm", "drums", total_beats)
-        _add(events, start + b, SNARE, 0.22, 86, "rhythm", "drums", total_beats)
-    for b in range(4):
-        # 轻踩底鼓（feathered bass drum），保持摇摆脉冲
-        _add(events, start + b, KICK, 0.18, 38, "rhythm", "drums", total_beats)
+def _human_vel(base: int, bar: int, idx: int, spread: float = 5.0) -> int:
+    """在 base 附近做确定性力度起伏（不引入随机，保证同 seed/输入可复现）。
 
-
-# --------------------------------------------------------------------------- #
-# 贝斯
-# --------------------------------------------------------------------------- #
-def _jp_bass(
-    events: List[NoteEvent], bar: int, chord: Chord, pattern: str, total_beats: float
-) -> None:
-    """jp：根音 + 五度 + 主音 pedal 持续。"""
-    start = bar * 4.0
-    root = bass_pitch(chord, 2)
-    fifth = root + 7
-
-    # 主音 pedal：低频长音铺满整小节，音量很低，只提供“地面感”
-    tonic_pc = 9  # A 小调主音
-    pedal = 12 * 2 + tonic_pc  # A1 = 33
-    _add(events, start, pedal, 4.0, 42, "rhythm", "bass", total_beats)
-
-    if pattern == "half-time":
-        _add(events, start + 0, root, 2.0, 88, "rhythm", "bass", total_beats)
-        _add(events, start + 2.5, fifth, 1.0, 72, "rhythm", "bass", total_beats)
-    elif pattern == "bossa":
-        _add(events, start + 0, root, 1.5, 92, "rhythm", "bass", total_beats)
-        _add(events, start + 2.0, fifth, 1.0, 78, "rhythm", "bass", total_beats)
-        _add(events, start + 3.5, root + 12, 0.5, 68, "rhythm", "bass", total_beats)
-    else:
-        _add(events, start + 0, root, 1.5, 96, "rhythm", "bass", total_beats)
-        _add(events, start + 2.0, fifth, 0.75, 80, "rhythm", "bass", total_beats)
-        _add(events, start + 3.5, root + 12, 0.5, 72, "rhythm", "bass", total_beats)
+    idx 用 (bar*3 + 位置索引) 错位，避免各声部起伏完全同步（否则反而机械）。
+    """
+    step = _JITTER[(bar * 3 + idx * 5) % len(_JITTER)]  # -2..+2
+    return int(max(1, min(127, round(base + step * (spread / 2.0)))))
 
 
 def _nearest_pitch(pitch_class: int, center: int, low: int = 33, high: int = 55) -> int:
@@ -166,6 +93,135 @@ def _nearest_pitch(pitch_class: int, center: int, low: int = 33, high: int = 55)
     return min(candidates, key=lambda p: (abs(p - center), p))
 
 
+# --------------------------------------------------------------------------- #
+# 鼓组
+# --------------------------------------------------------------------------- #
+def _jp_shaker_bed(events: List[NoteEvent], start: float, bar: int, subdivision: int,
+                   accent: int, ghost: int, total_beats: float) -> None:
+    """16 分 / 8 分 shaker 床：正拍重音、换拍轻音，给房间一层细密空气感。"""
+    if subdivision <= 0:
+        return
+    step = 4.0 / subdivision  # 16 分=0.25，8 分=0.5
+    for i in range(subdivision):
+        if i % 4 == 0:
+            v = accent
+        elif i % 2 == 0:
+            v = ghost + 6
+        else:
+            v = ghost
+        _add(events, start + i * step, SHAKER, 0.1, _human_vel(v, bar, i, 4),
+             "rhythm", "drums", total_beats)
+
+
+def _jp_drum_pattern(
+    events: List[NoteEvent], bar: int, energy: float, total_beats: float
+) -> str:
+    """jp 鼓型：按 energy 选 half-time / bossa / four-on-the-floor，各带拟人力度。"""
+    start = bar * 4.0
+    if energy < 0.35:
+        pattern = "half-time"
+        # 8 分 shaker 铺底（稀疏），底鼓 1、军鼓 3，形成半拍拖沓感
+        _jp_shaker_bed(events, start, bar, 8, accent=42, ghost=27, total_beats=total_beats)
+        _add(events, start + 0.0, KICK, 0.5, _human_vel(104, bar, 0, 5), "rhythm", "drums", total_beats)
+        _add(events, start + 2.75, KICK, 0.3, _human_vel(58, bar, 1, 6), "rhythm", "drums", total_beats)
+        _add(events, start + 2.0, SNARE, 0.4, _human_vel(84, bar, 2, 5), "rhythm", "drums", total_beats)
+        # 8 分踩镲点亮反拍，3.5 开镲透气
+        for k, off in enumerate((0.5, 1.5, 2.5)):
+            _add(events, start + off, CLOSED_HAT, 0.18, _human_vel(48, bar, 3 + k, 5), "rhythm", "drums", total_beats)
+        _add(events, start + 3.5, OPEN_HAT, 0.5, _human_vel(50, bar, 6, 5), "rhythm", "drums", total_beats)
+        _add(events, start + 3.75, RIM, 0.12, _human_vel(38, bar, 7, 6), "rhythm", "drums", total_beats)
+    elif energy < 0.65:
+        pattern = "bossa"
+        # 16 分 shaker 连续；bossa 底鼓 1 与 3&（奇数小节加一下 2&）；rim 走 3-2 clave
+        _jp_shaker_bed(events, start, bar, 16, accent=46, ghost=30, total_beats=total_beats)
+        _add(events, start + 0.0, KICK, 0.4, _human_vel(94, bar, 0, 5), "rhythm", "drums", total_beats)
+        _add(events, start + 2.5, KICK, 0.35, _human_vel(82, bar, 1, 5), "rhythm", "drums", total_beats)
+        if bar % 2 == 1:
+            _add(events, start + 1.5, KICK, 0.3, _human_vel(66, bar, 2, 6), "rhythm", "drums", total_beats)
+        clave = (0.0, 1.5, 3.0) if bar % 2 == 0 else (1.0, 2.5)
+        for k, off in enumerate(clave):
+            _add(events, start + off, RIM, 0.18, _human_vel(74, bar, 3 + k, 5), "rhythm", "drums", total_beats)
+        # 轻 closed hat 定住反拍，避免 shaker 稍显糊
+        for k, off in enumerate((0.5, 1.5, 2.5, 3.5)):
+            _add(events, start + off, CLOSED_HAT, 0.14, _human_vel(40, bar, 6 + k, 5), "rhythm", "drums", total_beats)
+    else:
+        pattern = "four-on-the-floor"
+        # 16 分 closed hat（8 分重音），四踩底鼓，拍手 2/4，3.5 开镲
+        for i in range(16):
+            v = 74 if i % 4 == 0 else (54 if i % 2 == 0 else 36)
+            _add(events, start + i * 0.25, CLOSED_HAT, 0.1, _human_vel(v, bar, i, 4),
+                 "rhythm", "drums", total_beats)
+        for b in range(4):
+            _add(events, start + b, KICK, 0.25, _human_vel(108, bar, b, 4), "rhythm", "drums", total_beats)
+        for b in (1, 3):
+            _add(events, start + b, CLAP, 0.25, _human_vel(96, bar, b, 5), "rhythm", "drums", total_beats)
+        _add(events, start + 3.5, OPEN_HAT, 0.35, _human_vel(58, bar, 9, 5), "rhythm", "drums", total_beats)
+    return pattern
+
+
+def _us_drum_pattern(
+    events: List[NoteEvent], bar: int, total_beats: float
+) -> None:
+    """us_swing 鼓型：spang-a-lang ride（正拍+三连音后半拍）、脚踩镲与军鼓 2/4、轻踩底鼓。"""
+    start = bar * 4.0
+    # Ride：每拍正拍重音（1、3 更重），每拍 2/3 处轻“哒”，构成摇摆的“哒-哒”
+    for b in range(4):
+        accent = 96 if b in (0, 2) else 82
+        _add(events, start + b, RIDE, 0.2, _human_vel(accent, bar, b, 5), "rhythm", "drums", total_beats)
+        _add(events, start + b + SWING_OFFBEAT, RIDE, 0.16, _human_vel(60, bar, b + 4, 5),
+             "rhythm", "drums", total_beats)
+    # 脚踩镲 + 军鼓落 2/4 拍
+    for b in (1, 3):
+        _add(events, start + b, PEDAL_HAT, 0.18, _human_vel(56, bar, b, 5), "rhythm", "drums", total_beats)
+        _add(events, start + b, SNARE, 0.2, _human_vel(86, bar, b, 5), "rhythm", "drums", total_beats)
+    # 轻踩底鼓（feathered），每 4 小节第一拍给一个轻“炸点”，保持脉冲又不压 lead
+    for b in range(4):
+        v = 58 if (b == 0 and bar % 4 == 0) else (40 if b != 0 else 44)
+        _add(events, start + b, KICK, 0.16, _human_vel(v, bar, b, 4), "rhythm", "drums", total_beats)
+    # 军鼓 ghost：落在三连音后半的偶发轻点，制造摇摆的“呼吸”
+    if bar % 2 == 0:
+        _add(events, start + 1 + SWING_OFFBEAT, SNARE, 0.1, _human_vel(34, bar, 9, 4),
+             "rhythm", "drums", total_beats)
+    if bar % 4 == 3:
+        _add(events, start + 3 + SWING_OFFBEAT, SNARE, 0.1, _human_vel(38, bar, 11, 4),
+             "rhythm", "drums", total_beats)
+
+
+# --------------------------------------------------------------------------- #
+# 贝斯
+# --------------------------------------------------------------------------- #
+def _jp_bass(
+    events: List[NoteEvent], bar: int, chord: Chord, next_chord: Chord,
+    pattern: str, total_beats: float
+) -> None:
+    """jp：主音 pedal 长音打底 + 根音/五度/八度/半音经过音，向下一小节根音推进。"""
+    start = bar * 4.0
+    root = bass_pitch(chord, 2)
+    fifth = _nearest_pitch((chord.root + 7) % 12, root + 7)
+    octave = root + 12
+
+    # 主音 pedal：低频长音铺满整小节，音量很低，只提供“地面感”
+    pedal = 12 * 2 + 9  # A1 = 33
+    _add(events, start, pedal, 4.0, 40, "rhythm", "bass", total_beats)
+
+    if pattern == "half-time":
+        line = ((0.0, root, 1.75, 90), (2.0, fifth, 0.9, 74))
+    elif pattern == "bossa":
+        line = ((0.0, root, 1.4, 94), (1.5, fifth, 0.7, 78), (2.5, octave, 0.7, 82))
+    else:
+        line = ((0.0, root, 0.95, 96), (1.0, fifth, 0.95, 80), (2.0, octave, 0.95, 86))
+    # 经过音：贴着「下一小节真正的起手根音」取相邻半音，保证落到下一根音是级进
+    prev_center = line[-1][1]
+    next_note = bass_pitch(next_chord, 2)
+    approach = next_note + 1 if prev_center > next_note else next_note - 1
+    if approach < 33:
+        approach += 12
+    line = line + ((3.5 if pattern != "four-on-the-floor" else 3.0, approach, 0.5, 70),)
+    for off, pitch, dur, vel in line:
+        _add(events, start + off, pitch, dur, _human_vel(vel, bar, int(off * 4), 5),
+             "rhythm", "bass", total_beats)
+
+
 def _us_walking_bass(
     events: List[NoteEvent],
     bar: int,
@@ -173,7 +229,11 @@ def _us_walking_bass(
     next_chord: Chord,
     total_beats: float,
 ) -> None:
-    """us：四分音符 Walking Bass —— 根音、三/五度、半音经过音走向下一小节根音。"""
+    """us：四分音符 Walking Bass —— 根音、级进和弦音、半音/五度接近下一小节根音。
+
+    每拍一个音（0/1/2/3），第 2、3 拍在和弦音里取级进让线条连贯，
+    第 4 拍用半音或五度从下方接近 next_root，形成 walking 的“呼吸—落地”。
+    """
     start = bar * 4.0
     root = bass_pitch(chord, 2)
     pcs = [chord.root + iv for iv in chord.intervals]
@@ -184,19 +244,28 @@ def _us_walking_bass(
     third = _nearest_pitch(third_pc, root + 5)
     fifth = _nearest_pitch(fifth_pc, root + 7)
     seventh = _nearest_pitch(seventh_pc, root + 3)
-    next_root = _nearest_pitch(next_chord.root, root)
 
-    # 半音靠近下一小节根音：制造 walking 的推进感
-    approach = next_root - 1 if next_root - 1 >= 33 else next_root + 1
+    # 第 2、3 拍取级进和弦音；每 4 小节句尾换个色彩音避免死板
+    mid1 = third if abs(third - root) <= abs(fifth - root) else fifth
+    mid2 = seventh if bar % 2 == 0 else fifth
+    if bar % 4 == 3:
+        mid2 = _nearest_pitch(third_pc, root + 9) if (third_pc - root) % 12 else mid2
+
+    # 第 4 拍贴着「下一小节真正的起手根音」取相邻半音，落地为级进、不在小节线大跳
+    next_note = bass_pitch(next_chord, 2)
+    approach = next_note + 1 if mid2 > next_note else next_note - 1
+    if approach < 33:
+        approach += 12
 
     line: Tuple[Tuple[float, int, int], ...] = (
-        (0.0, root, 98),
-        (1.0, third, 82),
-        (2.0, fifth if bar % 2 == 0 else seventh, 88),
-        (3.0, approach, 76),
+        (0.0, root, 96),
+        (1.0, mid1, 82),
+        (2.0, mid2, 88),
+        (3.0, approach, 74),
     )
-    for offset, pitch, vel in line:
-        _add(events, start + offset, pitch, 0.95, vel, "rhythm", "bass", total_beats)
+    for off, pitch, vel in line:
+        _add(events, start + off, pitch, 0.95, _human_vel(vel, bar, int(off), 5),
+             "rhythm", "bass", total_beats)
 
 
 # --------------------------------------------------------------------------- #
@@ -205,46 +274,58 @@ def _us_walking_bass(
 def _jp_comp(
     events: List[NoteEvent], bar: int, chord: Chord, pattern: str, energy: float, total_beats: float
 ) -> None:
-    """jp：电钢 3/7 音 + 延伸音，按鼓型给不同的切分。"""
+    """jp：电钢 3/7/9/13 rootless，反拍切分、少而精，随鼓型给不同击打。"""
     start = bar * 4.0
     voicing = comp_voicing(chord)
     if pattern == "half-time":
-        hits = ((0.0, 1.75), (2.5, 0.75))
+        hits = ((0.75, 0.5), (2.5, 0.75))
     elif pattern == "bossa":
-        hits = ((0.5, 0.75), (1.5, 0.5), (2.5, 0.75))
+        # 反拍切分：奇数小节换一套落点，避免两小节一模一样
+        hits = ((0.5, 0.5), (1.75, 0.5), (2.5, 0.5), (3.75, 0.4))
+        if bar % 2 == 1:
+            hits = ((0.75, 0.5), (1.5, 0.5), (3.0, 0.5))
     else:
-        hits = ((0.5, 0.35), (1.5, 0.35), (2.5, 0.35), (3.5, 0.35))
+        # 四踩时 comp 落在每拍反拍，短促有力
+        hits = ((0.75, 0.3), (1.5, 0.3), (2.75, 0.3), (3.5, 0.3))
 
-    base_vel = 60 + int(20 * energy)
-    for offset, dur in hits:
+    base_vel = 58 + int(18 * energy)
+    for hi, (offset, dur) in enumerate(hits):
         for i, pitch in enumerate(voicing):
-            vel = base_vel - i * 4
+            vel = base_vel - i * 4 + _JITTER[(bar * 3 + hi * 5 + i) % len(_JITTER)]
             _add(events, start + offset, pitch, dur, vel, "harmony", "comp", total_beats)
 
 
+_US_COMP_PATTERNS: Tuple[Tuple[Tuple[float, float], ...], ...] = (
+    ((0.0, 0.7), (1.0 + SWING_OFFBEAT, 0.45), (3.0, 0.5)),
+    ((SWING_OFFBEAT, 0.45), (1.0, 0.7), (2.0 + SWING_OFFBEAT, 0.5)),
+    ((0.0, 0.55), (2.0, 0.6)),
+    ((1.0 + SWING_OFFBEAT, 0.5), (2.0, 0.55), (3.0 + SWING_OFFBEAT, 0.4)),
+)
+
+
 def _us_comp(events: List[NoteEvent], bar: int, chord: Chord, total_beats: float) -> None:
-    """us：swing 切分 comp（Charleston 味道），全部落在三连音摇摆网格上。"""
+    """us：swing 切分 comp——4 小节一句的 Charleston 变体，全部落在三连音摇摆网格。"""
     start = bar * 4.0
     voicing = comp_voicing(chord)
-    if bar % 2 == 0:
-        hits = ((0.0, 0.8), (1.0 + SWING_OFFBEAT, 0.5), (2.0 + SWING_OFFBEAT, 0.75))
-    else:
-        hits = ((SWING_OFFBEAT, 0.5), (1.0, 0.75), (3.0, 0.5))
-    for offset, dur in hits:
+    hits = _US_COMP_PATTERNS[bar % len(_US_COMP_PATTERNS)]
+    for hi, (offset, dur) in enumerate(hits):
+        base = 76 - hi * 3
         for i, pitch in enumerate(voicing):
-            _add(events, start + offset, pitch, dur, 74 - i * 5, "harmony", "comp", total_beats)
+            vel = base - i * 5 + _JITTER[(bar * 3 + hi * 5 + i) % len(_JITTER)]
+            _add(events, start + offset, pitch, dur, vel, "harmony", "comp", total_beats)
 
 
 # --------------------------------------------------------------------------- #
 # Pad
 # --------------------------------------------------------------------------- #
 def _jp_pad(events: List[NoteEvent], bar: int, chord: Chord, warmth: float, total_beats: float) -> None:
-    """jp：宽合成 Pad 长音铺底，每小节一个和弦。"""
+    """jp：宽合成 Pad 长音铺底，每小节一个和弦，带轻微力度呼吸。"""
     start = bar * 4.0
     voicing = pad_voicing(chord)
-    vel = 34 + int(12 * warmth)
+    vel = 32 + int(12 * warmth)
     for i, pitch in enumerate(voicing):
-        _add(events, start, pitch, 4.0, vel - min(i, 3), "harmony", "pad", total_beats)
+        _add(events, start, pitch, 4.0, vel - min(i, 3) + _JITTER[(bar + i) % len(_JITTER)],
+             "harmony", "pad", total_beats)
 
 
 # --------------------------------------------------------------------------- #
@@ -313,7 +394,8 @@ def generate_rhythm_harmony(params: MusicalParams, bars: int,
             pattern = _jp_drum_pattern(events, bar, energy, total_beats)
             if improv and bar % 2 == 1:
                 _improv_fill(events, bar, total_beats)
-            _jp_bass(events, bar, chord, pattern, total_beats)
+            next_chord = chords[(bar + 1) % len(chords)]
+            _jp_bass(events, bar, chord, next_chord, pattern, total_beats)
             _jp_comp(events, bar, chord, pattern, energy, total_beats)
             _jp_pad(events, bar, chord, float(params.warmth), total_beats)
 

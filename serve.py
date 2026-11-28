@@ -142,7 +142,7 @@ class ParallelArrangementGenerator(ArrangementGenerator):
 
 def _build_stems(plan):
     """按 plan 批量生成 stems，返回 (stems, by_section, timbre_map)。"""
-    gen = ParallelArrangementGenerator(plan, seed=None, backend="rag")
+    gen = ParallelArrangementGenerator(plan, seed=None, backend="transformer")
     stems = gen.batch_generate()
     by_sec = {}
     for s in stems:

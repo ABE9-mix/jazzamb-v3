@@ -118,13 +118,17 @@ class ArrangementGenerator:
         p = self.plan.params
         bars = sec.bars
         if role == "lead":
-            if self.backend == "transformer":
+            use_tf = (self.backend == "transformer" and sec.stage in ("peak", "build2"))
+            if use_tf:
                 try:
                     from jazzamb.engine.transformer_backend import TransformerBackend
                     ev, _ = TransformerBackend.instance().generate(p, bars=bars)
+                    from jazzamb.engine.melody_polish import MelodyPolisher
+                    ev = MelodyPolisher(self.plan.params, bars,
+                                        seed=self.rng.randint(0, 10 ** 6)).process(ev)
                     return ev
                 except Exception as e:
-                    print(f"[arrange] transformer 失败，RAG 兜底: {type(e).__name__}")
+                    print(f"[arrange] transformer 失败，RAG 兜底: {type(e).__name__}: {e}")
             lead = generate_lead(p, bars, seed=self.rng.randint(0, 10 ** 6))
             # 旋律审美优化：和弦咬合 + 轮廓 + 动机呼应 + 律动对齐
             from jazzamb.engine.melody_polish import MelodyPolisher

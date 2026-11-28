@@ -1,30 +1,40 @@
 # -*- coding: utf-8 -*-
-"""高留白主奏旋律层（Lead & Motif Bus）—— v4.1 艺术化旋律约束版
+"""高留白主奏旋律层（Lead & Motif Bus）—— v4.2 「向 Transformer 真实旋律靠拢」版
 
-在 v3「主题动机 + 戏剧留白 + 自然节奏」基础上，按规范 2.6 重写旋律护栏：
+v4.1 的 lead 听感「太规则化 / 散点」：短动机 2~3 音成一组、句间空隙大（平均间隔 0.82 拍）、
+长休止占比高（~36%），音域只跨 12 个半音、几乎全是二度级进，起音还被随机微时序打散。
+把本地 Transformer 真实输出（generate() 抽出的 lead 事件流）当 ground truth 反推后，
+它的旋律特征恰恰相反：乐句长而连贯（句长 ~10 音、间隔 ~0.16 拍、长休止 ~10%）、
+音域更宽（跨 ~20 半音）、节奏以八分/十六分推动、起音在网格上（正拍+反拍+2/3 摇摆）、
+强拍有和弦咬合。
 
-1. **软边界音域折返**
-   舒适音域 52~88（E3~E6），VARIATION_IMPROV 高光窗口允许到 91（G6）。
-   越界时用完整 ±12 八度折叠，不做边界硬钳位——越界音不会全部撞回 52 或 88。
+据此 v4.2 重写 RAG 生成核心（只改本文件，契约签名不变）：
 
-2. **反 A-B-A-B 两音循环**
-   连续 3 次同两音交替（A-B-A-B）会触发级进延伸 / 三度跳进 / 短休止，
-   而不是让主奏在两个邻近音之间无限 Ping-Pong。
+1. **长连贯乐句（治「散点」）**
+   动机库换成 5 音级进/三度混合的「乐句动机」，节奏型用显式 cell（4~6 音，成组内不留缝），
+   一句就是 4~6 个**相连**的音，句尾才呼吸。平均句长从 ~2.5 提到 ~5。
 
-3. **滑动窗口音高丰富度**
-   每 2 小节（非纯留白段）至少 4 个不同音高；不足时先改写重复音，
-   再在句内空隙补一个短音，保证旋律线条真实起伏。
+2. **轮廓弧线（治「规则化」）**
+   每个乐句套 arch / asc / desc / wave 四种包络，让音高沿弧线走，而不是原地打转。
 
-4. **大跳后的反向级进解决**
-   允许五度~八度的表现力跳进；跳进后优先反向 1~2 半音回收，
-   仅抑制「连续两次同向极端大跳」，保留包围音、半音趋近与色彩延伸音。
+3. **更宽音域 + 更丰富音程**
+   动机含二度/三度/四度/五度与「跳进后级进回收」，段落音区重心轮换，音域跨度拉开。
 
-主题动机仍按 A → A' → B → A'' 规划；契约函数签名保持
-`generate_lead(params, bars, seed=None)` 兼容（额外 spotlight_bias 为可选参数）。
+4. **节奏型库 + 去微时序**
+   去掉随机 micro（那才是「散点」感来源），起音落在网格；jp 用十六分切分，
+   us 用三连音摇摆（2/3 落点）。时值分布以 0.25/0.5/0.75 为主。
+
+5. **落音咬和弦**
+   句尾强落点吸附当前小节和弦的 3/7/9/13 音，强拍保持和弦契合度。
+
+两条旧护栏条线保留并复用：软边界八度折叠、大跳后反向级进、反 A-B-A-B、音高丰富度。
+
+契约函数签名保持 `generate_lead(params, bars, seed=None)` 兼容（spotlight_bias 仍为可选参数）。
 """
 from __future__ import annotations
 
 import dataclasses
+import math
 import random
 from collections import Counter
 from dataclasses import dataclass
@@ -48,43 +58,73 @@ LEAP_MIN = 5             # 五度及以上视为大跳（半音数）
 ABAB_TRANSITIONS = 3     # 三次同两音交替（4 个音、3 次进行）即触发
 MIN_DISTINCT_PITCHES = 4
 
-# 段落级音区轮廓：每 2 小节换一个重心，避免整首主奏缩在 10 个半音里。
-# 数值是 MIDI 中央音高，具体落点仍由和弦音/音阶软吸附决定。
+# 段落级音区轮廓：每 2 小节换一个重心，跨度拉开，避免整首挤在 10 个半音里。
 REGISTER_CONTOUR = (
-    62, 67, 60, 72, 65, 76, 62, 69,
-    64, 74, 58, 70, 66, 78, 63, 71,
+    60, 67, 74, 62, 78, 65, 71, 59,
+    76, 64, 72, 60, 79, 66, 70, 62,
 )
 
-# ---- 风格演奏档案 ----
+# ---- 风格演奏档案（micro=0：去掉随机微时序，起音落在网格上）----
 STYLE_PROFILE = {
-    "jp_club_jazz": dict(vel=(56, 94), land_pref=(0, 3, 7, 10), micro=0.04),
-    "us_swing": dict(vel=(62, 104), land_pref=(0, 3, 4, 7, 10, 11), micro=0.06),
+    "jp_club_jazz": dict(vel=(54, 96), land_pref=(0, 3, 7, 10), micro=0.0, contour_amp=7.0),
+    "us_swing": dict(vel=(60, 106), land_pref=(0, 3, 4, 7, 10, 11), micro=0.0, contour_amp=8.5),
 }
 
 
 @dataclass(frozen=True)
 class MotifTheme:
-    """可记忆的音程轮廓 + 节奏型。"""
+    """可记忆的音程轮廓 + 轮廓类型（拱形/上行/下行/波浪）。"""
     intervals: Tuple[int, ...]
-    rhythm: Tuple[float, ...]
     name: str = ""
+    contour: str = "arch"       # arch | asc | desc | wave
+    rhythm: Tuple[float, ...] = ()
 
 
-# 主题库：每种风格给 4 个「有记忆点」的轮廓
+# 主题库：每种风格 8 个「有记忆点、含三度/四度」的 5 音级进动机。
 THEME_LIBRARY = {
     "jp_club_jazz": [
-        MotifTheme((2, -1, 3, -2), (0.5, 0.5, 0.75, 1.0), "拱形色彩"),
-        MotifTheme((3, -2, 2, 1), (0.75, 0.5, 0.5, 1.0), "推进回落"),
-        MotifTheme((-2, 3, -1, 2), (0.5, 0.75, 0.5, 1.0), "低起高走"),
-        MotifTheme((2, 2, -3, 2), (0.5, 0.25, 0.75, 1.5), "级进跳落"),
+        MotifTheme((2, -1, 3, -2), "拱形色彩", "arch"),
+        MotifTheme((3, -2, 2, 1), "推进回落", "asc"),
+        MotifTheme((-2, 3, -1, 2), "低起高走", "arch"),
+        MotifTheme((2, 2, -3, 2), "级进跳落", "wave"),
+        MotifTheme((4, -2, -1, 2), "三度起句", "desc"),
+        MotifTheme((-3, 4, -2, 1), "回转上行", "asc"),
+        MotifTheme((2, 3, -2, -2), "上行收束", "wave"),
+        MotifTheme((5, -2, -1, 2), "跳进回收", "arch"),
     ],
     "us_swing": [
-        MotifTheme((3, -2, 2, -1), (0.5, 0.5, 0.5, 1.0), "bebop 跳进"),
-        MotifTheme((5, -3, -1, 2), (0.5, 1.0, 0.5, 0.5), "大跳下行"),
-        MotifTheme((-4, 2, 1, -2), (0.5, 0.5, 0.5, 1.0), "反向轮廓"),
-        MotifTheme((2, -1, 3, -2), (0.75, 0.5, 0.5, 0.75), "摇摆拱形"),
+        MotifTheme((3, -2, 4, -3), "bebop 跳进", "arch"),
+        MotifTheme((5, -3, -1, 2), "大跳下行", "desc"),
+        MotifTheme((-4, 2, 1, -2), "反向轮廓", "wave"),
+        MotifTheme((2, -1, 3, -2), "摇摆拱形", "arch"),
+        MotifTheme((4, -3, 2, -2), "三度摇摆", "asc"),
+        MotifTheme((-2, 4, -1, 3), "上行切分", "asc"),
+        MotifTheme((2, 3, -5, 2), "跳进回转", "wave"),
+        MotifTheme((7, -3, -2, 1), "五度起句", "arch"),
     ],
 }
+
+# 节奏型库：显式起音偏移（拍，相对乐句起点）。成组内连贯（不留缝），句尾才呼吸。
+JP_CELLS = (
+    (0.0, 0.5, 1.0, 1.75, 2.5),
+    (0.0, 0.75, 1.5, 2.0, 2.75),
+    (0.0, 0.25, 0.75, 1.5, 2.5),
+    (0.0, 0.5, 1.0, 1.5, 2.0, 3.0),
+    (0.0, 0.5, 1.5, 2.0),
+    (0.0, 1.0, 1.5, 2.0, 2.75),
+)
+US_CELLS = (
+    (0.0, 2.0 / 3.0, 1.0, 1.0 + 2.0 / 3.0, 2.5),
+    (0.0, 2.0 / 3.0, 1.5, 2.0 + 2.0 / 3.0, 3.0),
+    (0.0, 1.0, 1.0 + 2.0 / 3.0, 2.0, 2.0 + 2.0 / 3.0, 3.5),
+    (0.0, 2.0 / 3.0, 1.0, 2.0),
+    (0.0, 0.5, 1.0 + 2.0 / 3.0, 2.5, 3.0),
+    (0.0, 2.0 / 3.0, 1.0 + 2.0 / 3.0, 2.0, 2.0 + 2.0 / 3.0, 3.0),
+)
+
+
+def _cells_for(style: str):
+    return US_CELLS if style == "us_swing" else JP_CELLS
 
 
 def _clamp(value: float, low: float = 0.0, high: float = 1.0) -> float:
@@ -100,6 +140,11 @@ def _pick_theme(style: str, rng: random.Random) -> MotifTheme:
     return rng.choice(lib)
 
 
+def _pick_cell(style: str, rng: random.Random, n_max: int = 6) -> Tuple[float, ...]:
+    cells = [c for c in _cells_for(style) if len(c) <= n_max] or list(_cells_for(style))
+    return rng.choice(cells)
+
+
 def _with_pitch(note: NoteEvent, pitch: int) -> NoteEvent:
     return NoteEvent(
         beat=note.beat,
@@ -111,15 +156,24 @@ def _with_pitch(note: NoteEvent, pitch: int) -> NoteEvent:
     )
 
 
+def _contour_shape(kind: str, x: float) -> float:
+    """返回 0..1 的轮廓包络（x 为 0..1 句内进度）。"""
+    x = max(0.0, min(1.0, x))
+    if kind == "asc":
+        return x
+    if kind == "desc":
+        return 1.0 - x
+    if kind == "wave":
+        return 0.5 + 0.5 * math.sin(2.0 * math.pi * x - math.pi / 2.0)
+    # arch：0→1→0
+    return 1.0 - abs(2.0 * x - 1.0)
+
+
 # --------------------------------------------------------------------------- #
 # 软边界：完整八度折叠（绝不硬钳位到边界）
 # --------------------------------------------------------------------------- #
 def fold_pitch_to_range(pitch: int, high: int = LEAD_SOFT_HIGH) -> int:
-    """把越界音按 ±12 完整八度折叠回 [LEAD_SOFT_LOW, high]。
-
-    注意：本函数不使用 min/max 把音高钳到边界。例如 49 -> 61、93 -> 81，
-    同一段越界旋律会保留相对轮廓，而不是全部撞成 52 或 88。
-    """
+    """把越界音按 ±12 完整八度折叠回 [LEAD_SOFT_LOW, high]。"""
     p = int(pitch)
     guard = 0
     while p < LEAD_SOFT_LOW and guard < 16:
@@ -128,7 +182,6 @@ def fold_pitch_to_range(pitch: int, high: int = LEAD_SOFT_HIGH) -> int:
     while p > high and guard < 32:
         p -= 12
         guard += 1
-    # 极端输入兜底：仍保持八度等价，不产生边界同音堆叠。
     if p < LEAD_SOFT_LOW:
         p += 12
     if p > high:
@@ -150,23 +203,23 @@ def _fold_notes(notes: Sequence[NoteEvent],
 
 
 # --------------------------------------------------------------------------- #
-# 主题渲染（含变奏 / 戏剧化留白 / 微时序）
+# 动机渲染：显式节奏 cell + 轮廓弧线 + 音程驱动（核心）
 # --------------------------------------------------------------------------- #
-def _render_theme(
+def _render_cell(
     theme: MotifTheme,
     style: str,
     scale: Sequence[int],
     chord: Chord,
     start_beat: float,
-    unit_beats: float,
+    cell: Sequence[float],
+    n_notes: int,
     rng: random.Random,
     prev_pitch: Optional[int],
     mode: str = "theme",     # theme | transpose | invert | rhythmic
-    drama: bool = False,
-    airiness: float = 0.5,
     high: int = LEAD_SOFT_HIGH,
     register_hint: Optional[int] = None,
 ) -> List[NoteEvent]:
+    """把一个节奏 cell 渲染成一句连贯旋律（n_notes 个音，落在 cell 的前 n_notes 个起音上）。"""
     prof = STYLE_PROFILE.get(style, STYLE_PROFILE["jp_club_jazz"])
     scale = [p for p in scale if LEAD_SOFT_LOW <= p <= high]
     if not scale:
@@ -174,8 +227,11 @@ def _render_theme(
     chord_tones = chord_tone_pitches(chord, LEAD_SOFT_LOW, high) or list(scale)
     pool = sorted(set(scale) | set(chord_tones))
 
+    onsets = list(cell[:max(1, n_notes)])
+    n = len(onsets)
+
+    # ---- 定句首锚点：向段落重心靠，但每句最多移动 7 个半音，保证可唱 ----
     if register_hint is not None:
-        # 向段落音区重心靠近，但每句最多移动 7 个半音，保留可唱的连贯性。
         target = int(register_hint)
         if prev_pitch is not None:
             target = prev_pitch + max(-7, min(7, target - prev_pitch))
@@ -187,55 +243,55 @@ def _render_theme(
         anchor = rng.choice(mid)
     anchor = fold_pitch_to_range(anchor, high)
 
-    intervals = list(theme.intervals)
-    rhythm = list(theme.rhythm)
-    # 留白越高，主题只呈现前几音（保持可识别轮廓，但更稀疏）
-    if airiness >= 0.75:
-        n = min(3, len(intervals))
-        intervals, rhythm = intervals[:n], rhythm[:n]
-    elif airiness >= 0.55:
-        n = min(4, len(intervals))
-        intervals, rhythm = intervals[:n], rhythm[:n]
+    intervals = list(theme.intervals) or [2]
     if mode == "invert":
         intervals = [-i for i in intervals]
-    elif mode == "rhythmic":
-        rhythm = [max(0.25, r * 0.5) for r in rhythm]
-    elif mode == "transpose":
-        anchor = fold_pitch_to_range(anchor + rng.choice([-2, 2, 5]), high)
+    if mode in ("transpose", "rhythmic"):
+        anchor = fold_pitch_to_range(anchor + rng.choice([-2, 2, 3, 5]), high)
 
-    current = anchor
+    # ---- 用音程累积出原始线条，再叠加轮廓包络 ----
+    amp = float(prof["contour_amp"])
+    raw = [anchor]
+    for i in range(1, n):
+        iv = intervals[(i - 1) % len(intervals)]
+        if mode == "rhythmic" and rng.random() < 0.2:
+            iv = int(round(iv * 0.5)) or (1 if iv > 0 else -1)
+        raw.append(raw[-1] + iv)
+
+    base_shape = _contour_shape(theme.contour, 0.0)
+    pitches: List[int] = []
+    for k in range(n):
+        x = k / max(1, n - 1)
+        bias = round(amp * (_contour_shape(theme.contour, x) - base_shape))
+        target = fold_pitch_to_range(raw[k] + bias, high)
+        cur = _nearest_pitch(pool, target)
+        # 句首吸附和弦音；句尾（最后一个）吸附和弦音做落点
+        if k == 0 or k == n - 1:
+            cur = _nearest_pitch(chord_tones, cur)
+        cur = fold_pitch_to_range(cur, high)
+        # 避免与上一音同音堆叠（除刻意重复）：就近微调一个音阶音
+        if pitches and cur == pitches[-1] and len(pool) > 2:
+            alt = [p for p in pool if p != cur]
+            if alt:
+                cur = _nearest_pitch(alt, cur + (2 if x < 0.5 else -2))
+                cur = fold_pitch_to_range(cur, high)
+        pitches.append(cur)
+
+    # ---- 时值：cell 相邻起音差，最后一音给句尾尾音 ----
+    tail = rng.choice((0.5, 0.5, 0.75))
     notes: List[NoteEvent] = []
-    beat = start_beat
-    used = 0.0
-    for i, iv in enumerate(intervals):
-        if i > 0:
-            step = iv
-            if mode == "rhythmic" and rng.random() < 0.25:
-                step = int(step * 0.5) or (1 if step > 0 else -1)
-            # 用半音轮廓驱动，再贴回音阶/和弦池；越界时完整八度折返。
-            current = _nearest_pitch(pool, fold_pitch_to_range(current + step, high))
-        if i == 0 or i == len(intervals) - 1:
-            current = _nearest_pitch(chord_tones, current)
-            current = fold_pitch_to_range(current, high)
-        dur = rhythm[i % len(rhythm)]
-        if used + dur > unit_beats * 0.85 and len(notes) >= 1:
-            break
-        # 微时序：jp 微抢拍/滞后，us 摇摆延迟（不破坏节拍网格感）
-        micro = rng.uniform(-prof["micro"], prof["micro"])
-        vel = rng.randint(*prof["vel"])
-        notes.append(NoteEvent(beat=round(max(0.0, beat + micro), 4),
-                               pitch=int(current), duration=round(dur, 4),
-                               velocity=int(vel), bus="lead", voice="lead"))
-        beat += dur
-        used += dur
-
-    # 戏剧化留白：最高点之后突然抽空 1~3 拍，再让后续音符切入
-    if drama and len(notes) >= 3:
-        peak_i = max(range(len(notes)), key=lambda k: notes[k].pitch)
-        if peak_i < len(notes) - 1 and rng.random() < 0.55:
-            rest = rng.uniform(1.0, min(3.0, unit_beats * 0.35))
-            for n in notes[peak_i + 1:]:
-                n.beat = round(n.beat + rest, 4)
+    for k in range(n):
+        if k < n - 1:
+            dur = max(0.25, round(onsets[k + 1] - onsets[k], 4))
+        else:
+            dur = tail
+        phase = onsets[k] % 4.0
+        accent = 8 if abs(phase) < 0.06 or abs(phase - 2.0) < 0.06 else 0
+        peak = 5 if pitches[k] == max(pitches) else 0
+        vel = int(_clamp(rng.randint(*prof["vel"]) + accent + peak, 40, 120))
+        notes.append(NoteEvent(beat=round(start_beat + onsets[k], 4),
+                               pitch=int(pitches[k]), duration=round(dur, 4),
+                               velocity=vel, bus="lead", voice="lead"))
     return notes
 
 
@@ -246,12 +302,12 @@ def _make_landing_at(rng: random.Random, style: str, chord: Chord,
     prof = STYLE_PROFILE.get(style, STYLE_PROFILE["jp_club_jazz"])
     chord_tones = chord_tone_pitches(chord, LEAD_SOFT_LOW, high) or list(scale)
     prefs = [p for p in chord_tones if (p - chord.root) % 12 in prof["land_pref"]]
-    pool = [p for p in (prefs or chord_tones) if 52 <= p <= 84] or (prefs or chord_tones)
+    pool = [p for p in (prefs or chord_tones) if LEAD_SOFT_LOW <= p <= 84] or (prefs or chord_tones)
     target = _nearest_pitch(pool, prev_pitch)
     target = fold_pitch_to_range(target, high)
-    dur = max(0.75, min(max_dur, rng.uniform(1.4, 2.4)))
+    dur = max(0.5, min(max_dur, rng.uniform(0.5, 0.9)))
     return NoteEvent(beat=round(beat, 4), pitch=int(target), duration=round(dur, 4),
-                     velocity=int(rng.randint(74, 96)), bus="lead", voice="lead")
+                     velocity=int(rng.randint(76, 100)), bus="lead", voice="lead")
 
 
 # --------------------------------------------------------------------------- #
@@ -260,37 +316,52 @@ def _make_landing_at(rng: random.Random, style: str, chord: Chord,
 def _make_breath_phrase(theme: MotifTheme, params: MusicalParams, chords: Sequence[Chord],
                         start_beat: float, unit_beats: float,
                         rng: random.Random, prev_pitch: Optional[int],
-                        mode: str = "theme", drama: bool = True,
+                        mode: str = "theme", drama: bool = False,
                         high: int = LEAD_SOFT_HIGH,
                         register_hint: Optional[int] = None) -> List[NoteEvent]:
     style = params.style
     airiness = _clamp(params.airiness)
     scale = scale_pitches(style, LEAD_SOFT_LOW, high)
     chord = chords[min(len(chords) - 1, int(start_beat // 4))]
-    # 留白越高走句越短；低留白时覆盖大半单元（热闹场景更满）
-    if airiness >= 0.55:
-        line_beats = unit_beats * 0.5
-    elif airiness >= 0.40:
-        line_beats = unit_beats * 0.65
+    chord_next = chords[min(len(chords) - 1, int((start_beat + unit_beats * 0.5) // 4))]
+
+    # 留白越高，句子越短（但仍是连贯的 4 音成组）
+    if airiness >= 0.60:
+        n_notes = 4
+    elif airiness >= 0.45:
+        n_notes = 5
     else:
-        line_beats = unit_beats * 0.8
-    line = _render_theme(theme, style, scale, chord, start_beat, line_beats,
-                         rng, prev_pitch, mode=mode, drama=drama,
-                         airiness=params.airiness, high=high,
-                         register_hint=register_hint)
+        n_notes = 6
+    cell = _pick_cell(style, rng, n_max=max(n_notes, 5))
+
+    line = _render_cell(theme, style, scale, chord, start_beat, cell, n_notes,
+                        rng, prev_pitch, mode=mode, high=high, register_hint=register_hint)
     notes = list(line)
-    # 低留白（热闹场景）：主题再变奏一次，把走句填满（更多声部互动感）
-    if airiness < 0.40 and line:
-        var = _render_theme(theme, style, scale, chord,
-                            start_beat + line_beats * 0.45, line_beats * 0.4,
-                            rng, line[-1].pitch, mode="transpose", drama=False,
-                            airiness=0.2, high=high,
+
+    # 中低留白：紧接一个连续回应句，把乐句拉长、加密、缩小句内空隙
+    # （高留白 air>=0.60 保持单句，守住 Gate2 密度上限）
+    if airiness < 0.60 and line:
+        resp_start = notes[-1].beat + notes[-1].duration
+        resp = _render_cell(theme, style, scale, chord_next, resp_start,
+                            _pick_cell(style, rng, n_max=4), 4, rng, notes[-1].pitch,
+                            mode="transpose" if mode == "theme" else mode, high=high,
                             register_hint=(register_hint + 2) if register_hint is not None else None)
-        notes.extend(var)
-        line = notes
-    if line:
-        notes.append(_make_landing_at(rng, style, chord, scale, line[-1].pitch,
-                                      start_beat + line_beats - 0.5, 1.2, high=high))
+        if resp and resp[-1].beat + resp[-1].duration <= start_beat + unit_beats - 0.25:
+            notes.extend(resp)
+
+    # 句尾落点：高留白时把最后一音改写成强落点和弦音（不新增音符，控制密度）；
+    # 低留白且成组音数 < 6 时，可追加一个独立落点音。
+    if notes:
+        if len(notes) <= 5 and airiness < 0.60:
+            end_beat = notes[-1].beat + notes[-1].duration
+            notes.append(_make_landing_at(rng, style, chord, scale, notes[-1].pitch,
+                                          min(end_beat, start_beat + unit_beats - 0.25), 1.0, high=high))
+        else:
+            last = notes[-1]
+            landing = _make_landing_at(rng, style, chord, scale, last.pitch,
+                                       last.beat, last.duration, high=high)
+            notes[-1] = NoteEvent(last.beat, landing.pitch, last.duration,
+                                  max(last.velocity, landing.velocity), last.bus, last.voice)
     return notes
 
 
@@ -298,27 +369,26 @@ def _make_spotlight_phrase(theme: MotifTheme, params: MusicalParams, chords: Seq
                            start_beat: float, unit_beats: float,
                            rng: random.Random, prev_pitch: Optional[int],
                            register_hint: Optional[int] = None) -> List[NoteEvent]:
-    """高光：主题完整呈现 + 变奏呼应（前后两半），强落点；音域上限 91。"""
+    """高光：一个长连贯乐句 + 变奏呼应 + 强落点；音域上限 91。"""
     style = params.style
     high = LEAD_SPOTLIGHT_HIGH
     scale = scale_pitches(style, LEAD_SOFT_LOW, high)
     chord = chords[min(len(chords) - 1, int(start_beat // 4))]
 
-    line = _render_theme(theme, style, scale, chord, start_beat, unit_beats * 0.45,
-                         rng, prev_pitch, mode="theme", drama=False, airiness=0.2,
-                         high=high, register_hint=register_hint)
+    cell = _pick_cell(style, rng, n_max=5)
+    line = _render_cell(theme, style, scale, chord, start_beat, cell, 5,
+                        rng, prev_pitch, mode="theme", high=high, register_hint=register_hint)
     notes = list(line)
-    # 高留白场景的高光也保持克制：只留主题前半 + 强落点，不堆满双半句。
-    if line and params.airiness < 0.58:
-        var = _render_theme(theme, style, scale, chord, start_beat + unit_beats * 0.45,
-                            unit_beats * 0.4, rng, line[-1].pitch, mode="transpose",
-                            drama=False, airiness=0.2, high=high,
+    # 呼应变奏：紧接一个短句（音数控制，保持整体密度不过高）
+    if line and params.airiness < 0.55:
+        resp_start = notes[-1].beat + notes[-1].duration
+        resp = _render_cell(theme, style, scale, chord, resp_start, _pick_cell(style, rng, 4), 4,
+                            rng, notes[-1].pitch, mode="transpose", high=high,
                             register_hint=(register_hint + 3) if register_hint is not None else None)
-        notes.extend(var)
+        notes.extend(resp)
     if notes:
         notes.append(_make_landing_at(rng, style, chord, scale, notes[-1].pitch,
-                                      start_beat + unit_beats * 0.82, unit_beats * 0.18,
-                                      high=high))
+                                      notes[-1].beat + 0.5, unit_beats * 0.16, high=high))
     return notes
 
 
@@ -378,8 +448,6 @@ def _shape_leaps(notes: Sequence[NoteEvent], params: MusicalParams,
     if len(notes) < 2:
         return list(notes)
     out = list(notes)
-    # jp 的线条更讲究「大跳必有回收」；us_swing 保留 bebop 的连续跳进语汇，
-    # 只禁止连续两次同向极端大跳，避免两种风格被同一把尺子磨平。
     strict_resolution = params.style != "us_swing"
     prev = out[0].pitch
     prev_leap = 0
@@ -392,21 +460,25 @@ def _shape_leaps(notes: Sequence[NoteEvent], params: MusicalParams,
         pool = _pool_for_bar(params.style, chord, high)
         target = cur
 
-        # 极端超过八度的跳进先折成等音程的八度，不做无意义的十九度乱跳。
         if abs(leap) > 12:
             target = prev + (12 if leap > 0 else -12)
         elif abs(prev_leap) >= LEAP_MIN:
             same_dir = (leap * prev_leap) > 0
             if same_dir and abs(leap) >= LEAP_MIN:
-                # 连续两次同向大跳：强制反向级进回收。
                 target = prev - (2 if prev_leap > 0 else -2)
             elif strict_resolution and not (leap * prev_leap < 0 and 1 <= abs(leap) <= 2):
-                # jp：大跳之后优先反向 1~2 半音解决，保留日系线条的呼吸感。
                 target = prev - (2 if prev_leap > 0 else -2)
 
         if target != cur:
-            cur = _snap_to_pool(target, pool, high, avoid=(prev,))
-            out[i] = _with_pitch(note, cur)
+            cand = _snap_to_pool(target, pool, high, avoid=(prev,))
+            # 硬约束：相邻音程绝不超过一个八度（±12），越界时在同 prev±12 的池音里就近选。
+            if abs(cand - prev) > 12:
+                within = [p for p in pool if p != prev and abs(p - prev) <= 12]
+                fallback = prev + (12 if cand > prev else -12)
+                cand = _nearest_pitch(within, target) if within else fold_pitch_to_range(fallback, high)
+                cand = fold_pitch_to_range(cand, high)
+            out[i] = _with_pitch(note, cand)
+            cur = cand
 
         prev_leap = cur - prev
         prev = cur
@@ -428,7 +500,6 @@ def _break_pingpong(notes: Sequence[NoteEvent], params: MusicalParams,
             chord = chords[min(len(chords) - 1, int(note.beat // 4))]
             pool = _pool_for_bar(params.style, chord, high)
             replaced = False
-            # 优先级进延伸，其次三度/四度/五度，最后半音或反向小跳。
             for offset in (2, -2, 3, -3, 4, -4, 1, -1, 5, -5):
                 target = _snap_to_pool(c + offset, pool, high, avoid=(c, d))
                 if target != c and target != d:
@@ -436,7 +507,6 @@ def _break_pingpong(notes: Sequence[NoteEvent], params: MusicalParams,
                     replaced = True
                     break
             if not replaced:
-                # 无合适音高时用短休止打断循环。
                 del out[i]
             changed = True
             break
@@ -459,8 +529,16 @@ def _diversity_target(block_notes: Sequence[NoteEvent], style: str,
     return int(min(candidates, key=lambda p: (abs(p - anchor), p)))
 
 
+def _is_free(beat: float, notes: Sequence[NoteEvent]) -> bool:
+    for note in notes:
+        if note.beat - 0.01 <= beat < note.beat + note.duration - 0.01:
+            return False
+        if abs(note.beat - beat) < 0.12:
+            return False
+    return True
+
+
 def _find_free_slot(block_notes: Sequence[NoteEvent], start: float, end: float) -> Optional[float]:
-    """在乐句内部找不重叠的短音落点，优先贴着已有音符以保持动机分组。"""
     ordered = sorted(block_notes, key=lambda n: (n.beat, n.pitch))
     for note in ordered:
         candidate = note.beat + note.duration + 0.25
@@ -475,23 +553,10 @@ def _find_free_slot(block_notes: Sequence[NoteEvent], start: float, end: float) 
     return None
 
 
-def _is_free(beat: float, notes: Sequence[NoteEvent]) -> bool:
-    for note in notes:
-        if note.beat - 0.01 <= beat < note.beat + note.duration - 0.01:
-            return False
-        if abs(note.beat - beat) < 0.12:
-            return False
-    return True
-
-
 def _ensure_diversity(notes: Sequence[NoteEvent], bars: int, params: MusicalParams,
                       chords: Sequence[Chord],
                       windows: Sequence[Tuple[int, int]]) -> List[NoteEvent]:
-    """每 2 小节（滑动窗口，非纯留白段）至少 4 个不同音高。
-
-    逐小节滑动检查 bars 个窗口（1-2、2-3、…），先改写窗口内重复音；
-    只有当窗口本身不足 4 个音符时才在句内空隙补短音，尽量不破坏留白。
-    """
+    """每 2 小节（滑动窗口，非纯留白段）至少 4 个不同音高。"""
     result = sorted(notes, key=lambda n: (n.beat, n.pitch))
     for _ in range(max(8, bars * 2)):
         changed = False
@@ -500,12 +565,11 @@ def _ensure_diversity(notes: Sequence[NoteEvent], bars: int, params: MusicalPara
             end = min(bars * 4.0, start + 8.0)
             block_notes = [n for n in result if start <= n.beat < end]
             if not block_notes:
-                continue  # 纯留白段不强制
+                continue
             used = {n.pitch for n in block_notes}
             if len(used) >= MIN_DISTINCT_PITCHES:
                 continue
 
-            # 1) 先改写重复音（不增加音符、不破坏留白）。
             freq = Counter(n.pitch for n in block_notes)
             duplicate_pitches = [p for p, c in freq.items() if c > 1]
             replaced = False
@@ -531,7 +595,6 @@ def _ensure_diversity(notes: Sequence[NoteEvent], bars: int, params: MusicalPara
                 result.sort(key=lambda n: (n.beat, n.pitch))
                 continue
 
-            # 2) 音符本身不足 4 个时，在句内空隙补短音（不是整段填满）。
             if len(block_notes) >= MIN_DISTINCT_PITCHES:
                 continue
             anchor = int(sum(n.pitch for n in block_notes) / len(block_notes))
@@ -551,7 +614,6 @@ def _ensure_diversity(notes: Sequence[NoteEvent], bars: int, params: MusicalPara
 
 
 def _abab_count(notes: Sequence[NoteEvent]) -> int:
-    """统计四音窗口里 A-B-A-B 的次数（连续三次同两音交替）。"""
     pitches = [n.pitch for n in sorted(notes, key=lambda x: (x.beat, x.pitch))]
     count = 0
     for i in range(len(pitches) - 3):
@@ -562,7 +624,6 @@ def _abab_count(notes: Sequence[NoteEvent]) -> int:
 
 
 def _diversity_counts(notes: Sequence[NoteEvent], bars: int) -> List[Tuple[int, int, int]]:
-    """返回每个 2 小节窗口的 (起始小节, 音符数, 不同音高数)。"""
     rows: List[Tuple[int, int, int]] = []
     for block in range((bars + 1) // 2):
         start = block * 8.0
@@ -592,13 +653,37 @@ def _constraints_ok(notes: Sequence[NoteEvent], bars: int,
 
 
 def _dedupe_onsets(notes: Sequence[NoteEvent]) -> List[NoteEvent]:
-    """同一拍位只保留最高旋律音，避免重叠变奏产生伪复调。"""
     chosen: Dict[float, NoteEvent] = {}
     for note in sorted(notes, key=lambda n: (n.beat, -n.pitch)):
         key = round(note.beat, 4)
         if key not in chosen:
             chosen[key] = note
     return sorted(chosen.values(), key=lambda n: (n.beat, n.pitch))
+
+
+def _enforce_max_interval(notes: Sequence[NoteEvent], params: MusicalParams,
+                          chords: Sequence[Chord],
+                          windows: Sequence[Tuple[int, int]]) -> List[NoteEvent]:
+    """最终保险：把任何 >12 半音的相邻音程压回一个八度以内。"""
+    out = sorted(notes, key=lambda n: (n.beat, n.pitch))
+    if len(out) < 2:
+        return out
+    prev = out[0].pitch
+    for i in range(1, len(out)):
+        note = out[i]
+        cur = note.pitch
+        leap = cur - prev
+        if abs(leap) > 12:
+            high = _bar_high(int(note.beat // 4), windows)
+            chord = chords[min(len(chords) - 1, int(note.beat // 4))]
+            pool = _pool_for_bar(params.style, chord, high)
+            within = [p for p in pool if p != prev and abs(p - prev) <= 12]
+            target = prev + (12 if leap > 0 else -12)
+            newp = _nearest_pitch(within, target) if within else fold_pitch_to_range(target, high)
+            out[i] = _with_pitch(note, newp)
+            cur = newp
+        prev = cur
+    return out
 
 
 def _polish_melody(notes: Sequence[NoteEvent], bars: int, params: MusicalParams,
@@ -615,10 +700,10 @@ def _polish_melody(notes: Sequence[NoteEvent], bars: int, params: MusicalParams,
         current.sort(key=lambda n: (n.beat, n.pitch))
         if _constraints_ok(current, bars, windows):
             break
-    # 音高丰富度补音可能跨窗口形成新的 A-B-A-B；最后再做一次全局收敛。
     current = _break_pingpong(current, params, chords, windows)
     current = _ensure_diversity(current, bars, params, chords, windows)
     current = _break_pingpong(current, params, chords, windows)
+    current = _enforce_max_interval(current, params, chords, windows)
     current = _fold_notes(current, windows)
     current.sort(key=lambda n: (n.beat, n.pitch))
     return current
@@ -629,7 +714,7 @@ def _polish_melody(notes: Sequence[NoteEvent], bars: int, params: MusicalParams,
 # --------------------------------------------------------------------------- #
 def generate_lead(params: MusicalParams, bars: int, seed: Optional[int] = None,
                   spotlight_bias: float = 0.0) -> List[NoteEvent]:
-    """生成带主题动机、戏剧留白、高光窗口与艺术化护栏的 lead 事件流。"""
+    """生成带长连贯动机、轮廓弧线、高光窗口与艺术化护栏的 lead 事件流。"""
     if bars <= 0:
         return []
 
@@ -640,7 +725,6 @@ def generate_lead(params: MusicalParams, bars: int, seed: Optional[int] = None,
 
     windows = plan_spotlights(bars, energy, params.tension, rng, bias=spotlight_bias)
 
-    # 外部事件：airiness 偏移 + 主动高光
     eff_airiness = params.airiness
     try:
         from jazzamb.mood.events import current_event_offsets
@@ -652,7 +736,6 @@ def generate_lead(params: MusicalParams, bars: int, seed: Optional[int] = None,
         pass
     p_eff = dataclasses.replace(params, airiness=eff_airiness) if abs(eff_airiness - params.airiness) > 1e-9 else params
 
-    # 主题记忆：A / B 两个主题，乐句按 A → A' → B → A'' 规划
     theme_a = _pick_theme(params.style, rng)
     theme_b = _pick_theme(params.style, rng)
     plan = ("A", "A'", "B", "A''")
@@ -666,7 +749,6 @@ def generate_lead(params: MusicalParams, bars: int, seed: Optional[int] = None,
         bar = int(start // 4)
         pname = plan[unit_idx % len(plan)]
 
-        # 整段呼吸：airiness 决定跳过整个单元（不是每句都机械留白）
         rest_unit = False
         if p_eff.airiness >= 0.70:
             rest_unit = (unit_idx % 2 == 1)
@@ -688,9 +770,8 @@ def generate_lead(params: MusicalParams, bars: int, seed: Optional[int] = None,
                                       register_hint=register_hint)
         elif pname == "A'":
             phr = _make_breath_phrase(theme_a, p_eff, chords, start, unit, rng, prev_pitch,
-                                      mode=rng.choice(("transpose", "invert")),
-                                      drama=False, high=high,
-                                      register_hint=register_hint)
+                                      mode="invert",
+                                      drama=False, high=high, register_hint=register_hint)
         elif pname == "B":
             phr = _make_breath_phrase(theme_b, p_eff, chords, start, unit, rng, prev_pitch,
                                       mode="theme", drama=True, high=high,
