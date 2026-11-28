@@ -15,7 +15,7 @@ import io
 import os
 import sys
 import time
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 BASE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SRC = os.path.join(BASE, "tools", "midi-model-src", "midi-model-main")
@@ -53,6 +53,35 @@ MODEL_DIR = os.path.join(BASE, "models", "midi-model-tv2o-medium")
 _VOICE_CH = {"drums": 9, "bass": 1, "comp": 2, "pad": 3, "lead": 4}
 _VOICE_PROG = {"drums": 0, "bass": 32, "comp": 0, "pad": 89, "lead": 66}
 
+# ---- generate_full 的音色 → 声部映射（GM program 号） ---------------------
+# 钢琴/电钢（0 Acoustic Grand, 4 Electric Piano 1, 5 Electric Piano 2）→ comp
+_COMP_PROGRAMS = frozenset({0, 4, 5})
+# Pad 2~8（89 warm, 90 polysynth, 91 choir, 92 bowed, 93 metallic, 94 halo, 95 sweep）→ pad
+_PAD_PROGRAMS = frozenset({89, 90, 91, 92, 93, 94, 95})
+# Lead 类：66 Tenor Sax, 65 Alto Sax, 59 Muted Trumpet, 73 Flute, 56 Trumpet, 11 Vibraphone
+_LEAD_PROGRAMS = frozenset({66, 65, 59, 73, 56, 11})
+# Bass 32~39（Acoustic / Electric / Fretless / Slap / Synth Bass）
+_BASS_PROGRAMS = frozenset(range(32, 40))
+
+# 声部 → bus（NoteEvent.bus 契约：rhythm | harmony | lead）
+_VOICE_BUS = {"drums": "rhythm", "bass": "rhythm",
+              "comp": "harmony", "pad": "harmony", "lead": "lead"}
+
+
+def _program_voice(program: int, is_drum: bool) -> Optional[str]:
+    """按 GM 音色判断声部；不在映射表内的轨道返回 None（忽略）。"""
+    if is_drum:
+        return "drums"
+    if program in _COMP_PROGRAMS:
+        return "comp"
+    if program in _PAD_PROGRAMS:
+        return "pad"
+    if program in _LEAD_PROGRAMS:
+        return "lead"
+    if program in _BASS_PROGRAMS:
+        return "bass"
+    return None
+
 
 class TransformerBackend:
     """单例封装：模型只加载一次，后续 generate 复用。"""
@@ -82,6 +111,7 @@ class TransformerBackend:
         self.load_info = dict(missing=len(missing), unexpected=len(unexpected),
                               vocab=self.tokenizer.vocab_size,
                               max_token_seq=self.tokenizer.max_token_seq)
+        self.last_full_info: dict = {}
 
     # ------------------------------------------------------------------ #
     def _events_to_midi(self, events: List[NoteEvent], bpm: float) -> bytes:
@@ -124,9 +154,36 @@ class TransformerBackend:
         out.sort(key=lambda x: x.beat)
         return out
 
+    def _midi_to_voice_events(self, data: bytes, bpm: float) -> Dict[str, List[NoteEvent]]:
+        """把整段生成 MIDI 按音轨音色拆成 voice 字典（generate_full 用）。
+
+        模型原生长度可能超过请求小节数，这里不做裁剪（与 generate 行为一致，
+        渲染 stem 时按小节时长截断）。拆分后某声部为空则保留空 list，
+        由调用方（arrangement）走 RAG 兜底。
+        """
+        pm = pretty_midi.PrettyMIDI(io.BytesIO(data))
+        spb = 60.0 / bpm
+        voices: Dict[str, List[NoteEvent]] = {v: [] for v in _VOICE_BUS}
+        for inst in pm.instruments:
+            voice = _program_voice(int(inst.program), bool(inst.is_drum))
+            if voice is None:
+                continue
+            bus = _VOICE_BUS[voice]
+            for n in inst.notes:
+                voices[voice].append(NoteEvent(
+                    beat=round(n.start / spb, 4),
+                    pitch=int(n.pitch),
+                    duration=round(max(0.1, (n.end - n.start) / spb), 4),
+                    velocity=int(max(1, min(127, n.velocity))),
+                    bus=bus, voice=voice))
+        for v in voices.values():
+            v.sort(key=lambda x: x.beat)
+        return voices
+
     # ------------------------------------------------------------------ #
-    def generate(self, params: MusicalParams, bars: int = 4,
-                 temperature: Optional[float] = None) -> Tuple[List[NoteEvent], dict]:
+    def _sample(self, params: MusicalParams, bars: int = 4,
+                temperature: Optional[float] = None) -> Tuple[bytes, dict]:
+        """执行一次完整采样并解码为 MIDI 字节，generate()/generate_full() 共用。"""
         t0 = time.time()
         from jazzamb.engine.rhythm import generate_rhythm_harmony
         from jazzamb.engine.lead import generate_lead
@@ -156,13 +213,32 @@ class TransformerBackend:
         # ---- 4) 解码 ----
         score2 = self.tokenizer.detokenize(seq)
         data2 = self.MIDI.score2midi(score2)
-        events = self._midi_to_events(data2, params.bpm)
 
         info = dict(
             gen_time_ms=int((time.time() - t0) * 1000),
             prompt_bars=prompt_bars, prompt_events=len(prompt_events),
             prompt_tokens=int(len(tokens)), max_events=max_events,
             temp=temp, top_p=0.90, top_k=20, repetition_penalty=1.18,
-            raw_events=len(events),
         )
+        return data2, info
+
+    # ------------------------------------------------------------------ #
+    def generate(self, params: MusicalParams, bars: int = 4,
+                 temperature: Optional[float] = None) -> Tuple[List[NoteEvent], dict]:
+        data, info = self._sample(params, bars, temperature)
+        events = self._midi_to_events(data, params.bpm)
+        info["raw_events"] = len(events)
         return events, info
+
+    def generate_full(self, params: MusicalParams, bars: int = 4,
+                      temperature: Optional[float] = None) -> Dict[str, List[NoteEvent]]:
+        """一次采样生成整段多轨 MIDI，并按音色拆分到 comp/pad/lead/bass/drums。
+
+        与 generate() 使用同一套 prompt / 采样参数，只是保留全部音轨而不是
+        只取主旋律轨。返回 dict 固定包含 5 个键；某声部为空时为空 list。
+        """
+        data, info = self._sample(params, bars, temperature)
+        voices = self._midi_to_voice_events(data, params.bpm)
+        info["voice_counts"] = {k: len(v) for k, v in voices.items()}
+        self.last_full_info = info
+        return voices

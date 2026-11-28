@@ -283,6 +283,43 @@ def build_payload(runtime: ServeRuntime):
         empty = dict(name="-", loaded=False, meta={}, pos_sec=0, duration=0, gain=0)
         arrangement = plan.summary()
         arrangement.update(bpm=plan.params.bpm, swing=round(float(plan.params.swing), 3))
+
+        # ---- 当前真正生效的参数：来自正在发声的 ArrangementPlan + 当前 section ----
+        try:
+            _cur_bar = int(logs.get("bar") or 1)
+            _sec = plan.section_at(max(1, min(_cur_bar, int(plan.total_bars))))
+        except Exception:
+            _sec = plan.sections[0] if plan.sections else None
+        active_params = dict(
+            style=plan.style,
+            bpm=int(plan.params.bpm),
+            swing=round(float(plan.params.swing), 3),
+            density=round(float(plan.params.density), 3),
+            airiness=round(float(plan.params.airiness), 3),
+            warmth=round(float(plan.params.warmth), 3),
+            tension=round(float(plan.params.tension), 3),
+            stage=(_sec.stage if _sec is not None else logs.get("stage", "-")),
+            bar_start=(int(_sec.bar_start) if _sec is not None else 0),
+            bar_end=(int(_sec.bar_end) if _sec is not None else 0),
+        )
+
+        # ---- 目标参数：WebUI 的 state.mood 映射结果（用于「目标 vs 生效中」对比）----
+        target_params = {}
+        try:
+            import web.app as _webapp
+            _tp = params_from_state(_webapp.state)
+            target_params = dict(
+                style=_tp.style,
+                bpm=int(_tp.bpm),
+                swing=round(float(_tp.swing), 3),
+                density=round(float(_tp.density), 3),
+                airiness=round(float(_tp.airiness), 3),
+                warmth=round(float(_tp.warmth), 3),
+                tension=round(float(_tp.tension), 3),
+            )
+        except Exception:
+            target_params = {}
+
         return dict(
             running=running, active="RACK", fading=False, crossfader=0.0,
             rhythm_on=True, lead_on=True, rhythm_gain=1.0, lead_gain=1.0,
@@ -291,6 +328,8 @@ def build_payload(runtime: ServeRuntime):
             arrangement=arrangement,
             current_bar=logs["bar"], current_section=logs["section"],
             current_stage=logs["stage"], active_roles=logs["active"], spotlight=logs["spotlight"],
+            active_params=active_params,
+            target_params=target_params,
             engine=dict(mode="stem_rack", connected=True, import_ok=True,
                         raw=dict(bar=logs["bar"], total_bars=plan.total_bars), error=None),
         )

@@ -2,10 +2,17 @@
 """动态音色分配与乐手接力（TimbreOrchestrator）。
 
 废除「各轨写死单一 GM Program」：
-  - StyleTimbrePalette：style × role 的合法音色池（含 gain 微调与音色标签）
+  - StyleTimbrePalette：style × role 的合法音色池（含 gain 微调、音色标签与主选权重）
   - TimbreOrchestrator.assign_all：按 warmth/airiness/energy 选音色，并做频段避让
     （comp 与 lead 不能同一 program，避免糊在一起）
   - relay_decision：只在曲式边界按概率让 lead 换乐器（乐手接力），乐句中途不换
+
+音色调色板约束（v5.10）：
+  - comp 只放电钢/钢琴/吉他类，pad 类音色绝不进入 comp（Warm Pad 只属于 pad）
+  - 每个 style × role 至少 2 个候选，便于情绪变化与乐手接力
+  - Timbre.priority 是该音色在本风格本角色里的主选权重，保证默认分配稳定落在
+    风格匹配的乐器上（jp comp→Rhodes/Wurli、jp lead→Muted Trumpet/Flute、
+    us comp→Acoustic Piano、us lead→Tenor Sax）
 """
 from __future__ import annotations
 
@@ -20,87 +27,127 @@ class Timbre:
     name: str
     gain: float = 1.0
     tags: Tuple[str, ...] = ()
+    # 风格内主选权重：同角色里优先选高 priority 的音色；0 表示备选/接力用。
+    priority: float = 0.0
 
 
 # ---- 风格 × 声部 音色调色板（全部为 GM 标准 program，GeneralUser GS 覆盖）----
 PALETTES: Dict[str, Dict[str, List[Timbre]]] = {
     "jp_club_jazz": {
         "lead": [
-            Timbre(59, "Muted Trumpet", 0.95, ("warm", "intimate")),
-            Timbre(73, "Flute", 0.90, ("airy", "bright")),
-            Timbre(66, "Tenor Sax", 0.92, ("warm", "bright")),
-            Timbre(65, "Alto Sax", 0.88, ("warm",)),
-            Timbre(11, "Vibraphone", 0.85, ("airy", "bright")),
+            Timbre(59, "Muted Trumpet", 0.95, ("horn", "warm", "intimate"), 2.20),
+            Timbre(73, "Flute", 0.90, ("flute", "airy", "bright"), 2.10),
+            Timbre(66, "Tenor Sax", 0.92, ("horn", "warm", "bright"), 0.30),
+            Timbre(11, "Vibraphone", 0.85, ("vibes", "airy", "bright"), 0.20),
         ],
         "comp": [
-            Timbre(4, "Rhodes EP", 0.88, ("warm", "modern")),
-            Timbre(5, "Wurlitzer EP", 0.85, ("warm", "bright")),
-            Timbre(0, "Acoustic Piano", 0.80, ("warm", "natural")),
-            Timbre(89, "Warm Pad", 0.55, ("warm", "airy")),
+            Timbre(4, "Rhodes EP", 0.88, ("ep", "warm", "modern"), 2.20),
+            Timbre(5, "Wurlitzer EP", 0.85, ("ep", "warm", "bright"), 2.10),
+            Timbre(0, "Acoustic Piano", 0.78, ("piano", "warm", "natural"), 0.20),
         ],
         "pad": [
-            Timbre(89, "Warm Pad", 0.60, ("warm", "airy")),
-            Timbre(94, "Halo Pad", 0.55, ("airy", "bright")),
-            Timbre(95, "Sweep Pad", 0.50, ("airy",)),
+            Timbre(89, "Warm Pad", 0.60, ("pad", "warm", "airy"), 2.20),
+            Timbre(94, "Halo Pad", 0.55, ("pad", "airy", "bright"), 1.90),
+            Timbre(95, "Sweep Pad", 0.50, ("pad", "airy"), 0.60),
         ],
         "bass": [
-            Timbre(33, "Finger Bass", 0.92, ("warm", "modern")),
-            Timbre(32, "Acoustic Bass", 0.90, ("warm", "natural")),
+            Timbre(33, "Finger Bass", 0.92, ("bass", "warm", "modern"), 2.10),
+            Timbre(32, "Acoustic Bass", 0.90, ("bass", "warm", "natural"), 2.00),
         ],
-        "drums": [Timbre(0, "Drum Kit", 1.0, ("natural",))],
+        "drums": [
+            Timbre(0, "Standard Kit", 1.00, ("drums", "natural"), 2.20),
+            Timbre(32, "Jazz Kit", 0.95, ("drums", "natural", "tight"), 2.00),
+            Timbre(40, "Brush Kit", 0.85, ("drums", "natural", "soft"), 0.50),
+        ],
     },
     "us_swing": {
         "lead": [
-            Timbre(66, "Tenor Sax", 0.95, ("warm", "bright")),
-            Timbre(56, "Trumpet", 0.92, ("bright",)),
-            Timbre(11, "Vibraphone", 0.85, ("airy", "bright")),
-            Timbre(0, "Acoustic Piano", 0.80, ("warm", "natural")),
+            Timbre(66, "Tenor Sax", 0.95, ("horn", "warm", "bright"), 2.30),
+            Timbre(56, "Trumpet", 0.92, ("horn", "bright"), 0.50),
+            Timbre(11, "Vibraphone", 0.85, ("vibes", "airy", "bright"), 0.40),
+            Timbre(0, "Acoustic Piano", 0.80, ("piano", "warm", "natural"), 0.20),
         ],
         "comp": [
-            Timbre(0, "Acoustic Piano", 0.85, ("warm", "natural")),
-            Timbre(26, "Jazz Guitar", 0.80, ("warm",)),
+            Timbre(0, "Acoustic Piano", 0.85, ("piano", "warm", "natural"), 2.30),
+            Timbre(26, "Jazz Guitar", 0.80, ("guitar", "warm"), 0.30),
         ],
-        "pad": [Timbre(89, "Warm Pad", 0.45, ("warm", "airy"))],
-        "bass": [Timbre(32, "Acoustic Bass", 0.95, ("warm", "natural"))],
-        "drums": [Timbre(0, "Drum Kit", 1.0, ("natural",))],
+        "pad": [
+            Timbre(89, "Warm Pad", 0.40, ("pad", "warm", "airy"), 2.00),
+            Timbre(94, "Halo Pad", 0.35, ("pad", "airy", "bright"), 0.80),
+        ],
+        "bass": [
+            # 传统 Swing 锁定 Acoustic Bass：备选 Finger Bass 只在极端参数下作兜底。
+            Timbre(32, "Acoustic Bass", 0.95, ("bass", "warm", "natural"), 2.60),
+            Timbre(33, "Finger Bass", 0.85, ("bass", "warm", "modern"), 0.10),
+        ],
+        "drums": [
+            Timbre(32, "Jazz Kit", 0.98, ("drums", "natural", "tight"), 2.30),
+            Timbre(40, "Brush Kit", 0.90, ("drums", "natural", "soft"), 2.10),
+            Timbre(0, "Standard Kit", 0.95, ("drums", "natural"), 0.50),
+        ],
     },
     "bossa_lounge": {
         "lead": [
-            Timbre(73, "Flute", 0.90, ("airy", "bright")),
-            Timbre(11, "Vibraphone", 0.85, ("airy",)),
-            Timbre(65, "Alto Sax", 0.85, ("warm",)),
+            Timbre(73, "Flute", 0.90, ("flute", "airy", "bright"), 2.20),
+            Timbre(11, "Vibraphone", 0.85, ("vibes", "airy"), 2.00),
+            Timbre(65, "Alto Sax", 0.85, ("horn", "warm"), 0.50),
         ],
         "comp": [
-            Timbre(24, "Nylon Guitar", 0.85, ("warm", "natural")),
-            Timbre(4, "Rhodes EP", 0.82, ("warm", "modern")),
+            Timbre(24, "Nylon Guitar", 0.85, ("guitar", "warm", "natural"), 2.30),
+            Timbre(4, "Rhodes EP", 0.82, ("ep", "warm", "modern"), 1.80),
         ],
-        "pad": [Timbre(89, "Warm Pad", 0.55, ("warm", "airy"))],
-        "bass": [Timbre(32, "Acoustic Bass", 0.90, ("warm", "natural"))],
-        "drums": [Timbre(0, "Drum Kit", 0.95, ("natural",))],
+        "pad": [
+            Timbre(89, "Warm Pad", 0.55, ("pad", "warm", "airy"), 2.10),
+            Timbre(94, "Halo Pad", 0.45, ("pad", "airy", "bright"), 1.20),
+        ],
+        "bass": [
+            Timbre(32, "Acoustic Bass", 0.90, ("bass", "warm", "natural"), 2.30),
+            Timbre(33, "Finger Bass", 0.85, ("bass", "warm", "modern"), 0.30),
+        ],
+        "drums": [
+            Timbre(40, "Brush Kit", 0.92, ("drums", "natural", "soft"), 2.20),
+            Timbre(0, "Standard Kit", 0.95, ("drums", "natural"), 1.20),
+        ],
     },
     "modal_nocturne": {
         "lead": [
-            Timbre(73, "Flute", 0.85, ("airy",)),
-            Timbre(59, "Muted Trumpet", 0.85, ("warm", "intimate")),
+            Timbre(73, "Flute", 0.85, ("flute", "airy"), 2.10),
+            Timbre(59, "Muted Trumpet", 0.85, ("horn", "warm", "intimate"), 2.00),
         ],
         "comp": [
-            Timbre(4, "Rhodes EP", 0.80, ("warm", "modern")),
-            Timbre(0, "Acoustic Piano", 0.75, ("warm",)),
+            Timbre(4, "Rhodes EP", 0.80, ("ep", "warm", "modern"), 2.20),
+            Timbre(0, "Acoustic Piano", 0.75, ("piano", "warm"), 1.80),
         ],
         "pad": [
-            Timbre(89, "Warm Pad", 0.65, ("warm", "airy")),
-            Timbre(94, "Halo Pad", 0.60, ("airy", "bright")),
+            Timbre(89, "Warm Pad", 0.65, ("pad", "warm", "airy"), 2.20),
+            Timbre(94, "Halo Pad", 0.60, ("pad", "airy", "bright"), 1.90),
         ],
-        "bass": [Timbre(32, "Acoustic Bass", 0.85, ("warm",))],
-        "drums": [Timbre(0, "Drum Kit", 0.85, ("natural",))],
+        "bass": [
+            Timbre(32, "Acoustic Bass", 0.85, ("bass", "warm"), 2.30),
+            Timbre(33, "Finger Bass", 0.82, ("bass", "warm", "modern"), 0.30),
+        ],
+        "drums": [
+            Timbre(40, "Brush Kit", 0.85, ("drums", "natural", "soft"), 2.10),
+            Timbre(0, "Standard Kit", 0.90, ("drums", "natural"), 1.40),
+        ],
     },
 }
 
 ROLES = ("lead", "comp", "pad", "bass", "drums")
 
+# 角色 → 允许的乐器族（防止 pad 混进 comp / lead，或钢琴混进 bass）
+_ROLE_FAMILIES: Dict[str, Tuple[str, ...]] = {
+    "lead": ("horn", "flute", "vibes", "piano"),
+    "comp": ("ep", "piano", "guitar"),
+    "pad": ("pad",),
+    "bass": ("bass",),
+    "drums": ("drums",),
+}
 
-def _score(t: Timbre, warmth: float, airiness: float, energy: float, rng: random.Random) -> float:
-    s = 0.0
+
+def _score(t: Timbre, warmth: float, airiness: float, energy: float,
+           rng: random.Random, role: str = "") -> float:
+    s = float(t.priority)
     if "warm" in t.tags:
         s += warmth * 0.9
     if "bright" in t.tags:
@@ -113,6 +160,9 @@ def _score(t: Timbre, warmth: float, airiness: float, energy: float, rng: random
         s += 0.15
     if "modern" in t.tags:
         s += 0.10
+    # 角色硬约束：comp / lead 绝不吃 pad 类音色（低频铺底叠在伴奏上会糊成一片）
+    if role in ("comp", "lead") and "pad" in t.tags:
+        s -= 10.0
     return s + rng.uniform(0.0, 0.12)
 
 
@@ -130,7 +180,7 @@ class TimbreOrchestrator:
         cands = [t for t in pool if not exclude_programs or t.program not in exclude_programs]
         if not cands:
             cands = list(pool)
-        return max(cands, key=lambda t: _score(t, warmth, airiness, energy, self.rng))
+        return max(cands, key=lambda t: _score(t, warmth, airiness, energy, self.rng, role=role))
 
     # ---------------- 全声部分配（频段避让） ----------------
     def assign_all(self, style: str, warmth: float = 0.5, airiness: float = 0.5,
@@ -168,7 +218,7 @@ class TimbreOrchestrator:
         cands = [t for t in pool if t.program != current.program]
         if not cands:
             return current
-        return max(cands, key=lambda t: _score(t, warmth, airiness, energy, self.rng))
+        return max(cands, key=lambda t: _score(t, warmth, airiness, energy, self.rng, role="lead"))
 
     # ---------------- 动机-音色绑定 ----------------
     def assign_for_motif(self, motif_id: str, style: str, warmth: float, airiness: float,
@@ -211,5 +261,25 @@ class TimbreOrchestrator:
                         bad.append(f"{style}/{role}/{t.name}: program {t.program} 越界")
         return bad
 
+    def validate_palettes(self) -> List[str]:
+        """检查调色板结构：角色齐全、每格 ≥2 候选、comp 无 pad、同格 program 不重复。"""
+        bad: List[str] = []
+        for style, roles in PALETTES.items():
+            for role in ROLES:
+                pool = roles.get(role) or []
+                if len(pool) < 2:
+                    bad.append(f"{style}/{role}: 候选不足 2 个（{len(pool)}）")
+                programs = [t.program for t in pool]
+                if len(programs) != len(set(programs)):
+                    bad.append(f"{style}/{role}: program 重复 {programs}")
+                allowed = _ROLE_FAMILIES.get(role, ())
+                for t in pool:
+                    if allowed and not any(fam in t.tags for fam in allowed):
+                        bad.append(f"{style}/{role}/{t.name}: 乐器族不匹配（tags={t.tags}）")
+                    if role == "comp" and "pad" in t.tags:
+                        bad.append(f"{style}/comp/{t.name}: pad 类音色混入 comp")
+        return bad
+
     def summary(self) -> dict:
-        return dict(history=self.history[-4:], programs_ok=not self.validate_programs())
+        return dict(history=self.history[-4:], programs_ok=not self.validate_programs(),
+                    palettes_ok=not self.validate_palettes())

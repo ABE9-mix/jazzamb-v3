@@ -136,6 +136,33 @@
   }
   .live-pill b{color:inherit;font-weight:700}
 
+  /* ---------------- 当前生效参数条（目标 vs 实际） ---------------- */
+  .active-strip{
+    display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+    padding:10px 14px;border-radius:var(--radius-md);
+    background:var(--md-surface-container);border:1px solid var(--md-outline-variant);
+  }
+  .active-flag{
+    display:inline-flex;align-items:center;gap:7px;height:26px;padding:0 10px;border-radius:999px;
+    background:color-mix(in srgb,var(--md-success) 13%,transparent);
+    color:var(--md-success);font-size:12px;font-weight:800;white-space:nowrap;flex:none;
+  }
+  .active-flag i{width:6px;height:6px;border-radius:50%;background:currentColor;animation:pulse 1.8s infinite}
+  .active-metrics{display:flex;align-items:center;gap:8px 20px;flex-wrap:wrap;min-width:0}
+  .active-metric{display:inline-flex;align-items:baseline;gap:6px;font-size:12px;color:var(--md-on-surface-variant);white-space:nowrap}
+  .active-metric em{font-style:normal;font-weight:600}
+  .active-metric b{font-family:var(--mono);font-size:15px;font-weight:700;color:var(--md-on-surface);font-variant-numeric:tabular-nums}
+  .active-metric b.style-name{font-family:var(--font);font-size:15px;letter-spacing:0}
+  .target-badge{
+    margin-left:auto;display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;
+    padding:4px 10px;border-radius:999px;border:1px dashed var(--md-outline);
+    background:var(--md-surface-container-high);color:var(--md-on-surface-variant);
+    font-size:12px;font-weight:600;line-height:1.4;min-width:0;
+  }
+  .target-badge .tgt-label{font-weight:800;letter-spacing:.03em}
+  .target-badge b{font-weight:700;color:var(--md-on-surface-variant)}
+  .target-badge.hidden{display:none}
+
   .hero-main{display:grid;grid-template-columns:minmax(0,.92fr) minmax(0,1.48fr);gap:28px;align-items:center}
   .transport{display:flex;align-items:center;gap:18px;min-width:0}
   .play-pill{
@@ -475,6 +502,10 @@
     .status-pill.subtle{display:none}
     .hero-head{flex-direction:column;gap:10px}
     .hero-status{justify-content:flex-start}
+    .active-strip{padding:10px 12px;gap:8px;flex-direction:column;align-items:flex-start}
+    .active-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;width:100%}
+    .active-metric{justify-content:space-between;width:100%}
+    .target-badge{margin-left:0;width:100%;justify-content:center}
     .transport{flex-direction:column;align-items:stretch;gap:12px}
     .play-pill{width:100%;height:54px}
     .nowbar{justify-content:space-between;gap:12px}
@@ -524,6 +555,17 @@
         <span class="live-pill" id="hero-run-pill"><span class="dot" id="st-dot"></span><b id="st-run">已停止</b></span>
         <span class="live-tag visually-hidden" id="deck-live-tag"><i></i>STANDBY</span>
       </div>
+    </div>
+
+    <div class="active-strip" id="active-strip" aria-live="polite" aria-label="当前生效参数">
+      <span class="active-flag"><i></i>生效中</span>
+      <div class="active-metrics">
+        <span class="active-metric"><em>风格</em><b class="style-name" id="act-style">--</b></span>
+        <span class="active-metric"><em>BPM</em><b id="act-bpm">--</b></span>
+        <span class="active-metric"><em>Swing</em><b id="act-swing">--</b></span>
+        <span class="active-metric"><em>密度</em><b id="act-density">--</b></span>
+      </div>
+      <span class="target-badge hidden" id="target-badge"><span class="tgt-label">目标</span><b id="target-summary">--</b></span>
     </div>
 
     <div class="hero-main">
@@ -908,6 +950,45 @@ function stageName(s) {
   return {intro: "开场", build: "推进", peak: "高潮", breath: "呼吸", build2: "再推进", outro: "收尾"}[s] || s || "-";
 }
 
+const STYLE_CN = { jp_club_jazz: "日系俱乐部爵士", us_swing: "美式摇摆" };
+function styleName(s) { return STYLE_CN[s] || s || "--"; }
+
+/* 当前生效（正发出声音）vs 目标（WebUI 所选，重建后生效） */
+function renderActive(d) {
+  const a = d.active_params || {};
+  const t = d.target_params || {};
+  const setText = (id, text) => { const el = $("#" + id); if (el) el.textContent = text; };
+  setText("act-style", styleName(a.style));
+  setText("act-bpm", a.bpm != null ? String(Math.round(Number(a.bpm))) : "--");
+  setText("act-swing", a.swing != null ? fmt(a.swing, 2) : "--");
+  setText("act-density", a.density != null ? fmt(a.density, 2) : "--");
+  const strip = $("#active-strip");
+  if (strip) {
+    strip.title = a.stage
+      ? `当前段落：${stageName(a.stage)}（第 ${a.bar_start ?? "-"}–${a.bar_end ?? "-"} 小节）`
+      : "";
+  }
+
+  // 目标只在和「生效中」不同的时候出现（灰色）
+  const diffs = [];
+  const differs = (x, y, eps) => Number.isFinite(Number(x)) && Number.isFinite(Number(y))
+    && Math.abs(Number(x) - Number(y)) > eps;
+  if (t.style && t.style !== a.style) diffs.push(styleName(t.style));
+  if (differs(t.bpm, a.bpm, 0.5)) diffs.push(`${Math.round(Number(t.bpm))} BPM`);
+  if (differs(t.swing, a.swing, 0.005)) diffs.push(`Swing ${fmt(t.swing, 2)}`);
+  if (differs(t.density, a.density, 0.005)) diffs.push(`密度 ${fmt(t.density, 2)}`);
+  const badge = $("#target-badge");
+  const summary = $("#target-summary");
+  if (!badge || !summary) return;
+  if (diffs.length) {
+    summary.textContent = diffs.join(" · ");
+    badge.classList.remove("hidden");
+  } else {
+    badge.classList.add("hidden");
+    summary.textContent = "--";
+  }
+}
+
 const TIMBRE_CN = {
   "Tenor Sax": "次中音萨克斯",
   "Alto Sax": "中音萨克斯",
@@ -994,6 +1075,7 @@ function renderDeck(s) {
   $("#st-stage").textContent = stageName(d.current_stage) || "-";
   $("#st-spot").textContent = d.spotlight || "-";
   $("#st-timbres").textContent = timb || "-";
+  renderActive(d);
   const playBtn = $("#rackPlay");
   if (playBtn) {
     const playIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.4v13.2L19 12z"/></svg>';

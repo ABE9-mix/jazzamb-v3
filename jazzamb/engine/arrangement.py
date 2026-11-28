@@ -112,39 +112,82 @@ class ArrangementGenerator:
         self.seed = seed
         self.backend = backend
         self.rng = __import__("random").Random(seed)
+        # generate_full 结果缓存：键 (section index, bars)，每段只采样一次，
+        # comp / pad / lead 三个声部共享同一份模型输出，避免重复推理。
+        self._last_full: Dict[tuple, Dict[str, List[NoteEvent]]] = {}
+        # 每个 (section index, role) 实际使用的来源标记：transformer / rag
+        self.stem_sources: Dict[tuple, str] = {}
         os.makedirs(OUT_DIR, exist_ok=True)
+
+    def _full_voices(self, sec: ArrangementSection) -> Optional[Dict[str, List[NoteEvent]]]:
+        """取本段 generate_full 的整段多声部结果（带缓存，失败也缓存空结果）。"""
+        if self.backend != "transformer":
+            return None
+        key = (sec.index, sec.bars)
+        if key in self._last_full:
+            return self._last_full[key]
+        try:
+            from jazzamb.engine.transformer_backend import TransformerBackend
+            voices = TransformerBackend.instance().generate_full(self.plan.params, bars=sec.bars)
+        except Exception as e:
+            print(f"[arrange] generate_full 失败，本段 RAG 兜底: {type(e).__name__}: {e}")
+            voices = {v: [] for v in ("drums", "bass", "comp", "pad", "lead")}
+        # 失败也写缓存：否则同一段的 comp/pad/lead 会各自重试一次昂贵采样
+        self._last_full[key] = voices
+        return voices
+
+    def _polish_lead(self, lead: List[NoteEvent], sec: ArrangementSection) -> List[NoteEvent]:
+        """lead 旋律审美优化：和弦咬合 + 轮廓 + 动机呼应 + 律动对齐。"""
+        from jazzamb.engine.melody_polish import MelodyPolisher
+        lead = MelodyPolisher(self.plan.params, sec.bars,
+                              seed=self.rng.randint(0, 10 ** 6)).process(lead)
+        if sec.spotlight_role == "lead":
+            lead = [NoteEvent(n.beat, n.pitch, n.duration, min(127, int(n.velocity * 1.15)),
+                              n.bus, n.voice) for n in lead]
+        return lead
+
+    def _rag_rhythm(self, sec: ArrangementSection, role: str) -> List[NoteEvent]:
+        """RAG 节奏/和声层：drums/bass 常驻，comp/pad 兜底。"""
+        rh = generate_rhythm_harmony(self.plan.params, sec.bars,
+                                     improv=(sec.stage in ("peak", "build2")),
+                                     density_scale=sec.density)
+        return [e for e in rh if e.voice == role]
 
     def _events_for(self, sec: ArrangementSection, role: str) -> List[NoteEvent]:
         p = self.plan.params
         bars = sec.bars
+        # 只有需要 Transformer 预填充的声部才触发整段采样：comp/pad 全段，
+        # lead 仅高光段。每段最多一次，后续声部复用缓存。
+        need_full = (role in ("comp", "pad")
+                     or (role == "lead" and sec.stage in ("peak", "build2")))
+        full = self._full_voices(sec) if need_full else None
+
         if role == "lead":
-            use_tf = (self.backend == "transformer" and sec.stage in ("peak", "build2"))
-            if use_tf:
-                try:
-                    from jazzamb.engine.transformer_backend import TransformerBackend
-                    ev, _ = TransformerBackend.instance().generate(p, bars=bars)
-                    from jazzamb.engine.melody_polish import MelodyPolisher
-                    ev = MelodyPolisher(self.plan.params, bars,
-                                        seed=self.rng.randint(0, 10 ** 6)).process(ev)
-                    return ev
-                except Exception as e:
-                    print(f"[arrange] transformer 失败，RAG 兜底: {type(e).__name__}: {e}")
+            # 高光段（peak/build2）优先用 generate_full 的 lead，空则 RAG
+            use_tf = full is not None and sec.stage in ("peak", "build2")
+            ev = full.get("lead") if use_tf else None
+            if ev:
+                self.stem_sources[(sec.index, role)] = "transformer"
+                return self._polish_lead(ev, sec)
             lead = generate_lead(p, bars, seed=self.rng.randint(0, 10 ** 6))
-            # 旋律审美优化：和弦咬合 + 轮廓 + 动机呼应 + 律动对齐
-            from jazzamb.engine.melody_polish import MelodyPolisher
-            lead = MelodyPolisher(self.plan.params, bars,
-                                  seed=self.rng.randint(0, 10 ** 6)).process(lead)
-            if sec.spotlight_role == "lead":
-                lead = [NoteEvent(n.beat, n.pitch, n.duration, min(127, int(n.velocity * 1.15)),
-                                  n.bus, n.voice) for n in lead]
-            return lead
-        # rhythm/harmony 层
-        rh = generate_rhythm_harmony(p, bars, improv=(sec.stage in ("peak", "build2")),
-                                     density_scale=sec.density)
-        return [e for e in rh if e.voice == role]
+            self.stem_sources[(sec.index, role)] = "rag"
+            return self._polish_lead(lead, sec)
+
+        # comp / pad：全段优先用 Transformer 预填充和声，某声部为空则 RAG 兜底
+        if role in ("comp", "pad") and full is not None:
+            ev = full.get(role) or []
+            if ev:
+                self.stem_sources[(sec.index, role)] = "transformer"
+                return ev
+        # drums / bass 保持 RAG；comp/pad 兜底同样走这里
+        self.stem_sources[(sec.index, role)] = "rag"
+        return self._rag_rhythm(sec, role)
 
     def batch_generate(self) -> List[dict]:
         from jazzamb.output.timbre_orchestrator import TimbreOrchestrator
+        # 每次批量生成重新采样：清掉上一轮缓存，避免重复调用 batch_generate 时拿到旧素材
+        self._last_full.clear()
+        self.stem_sources.clear()
         orch = TimbreOrchestrator(seed=self.seed)
         timbres = orch.assign_all(self.plan.style, self.plan.params.warmth,
                                   self.plan.params.airiness, 0.5)
@@ -158,8 +201,9 @@ class ArrangementGenerator:
                 info = render_stem(role, events, sec.bars, self.plan.params.bpm, out,
                                    timbre=timbres.get(role))
                 info.update(section=sec.index, stage=sec.stage, bars=sec.bars,
+                            source=self.stem_sources.get((sec.index, role), "rag"),
                             gen_ms=int((time.time() - t0) * 1000))
                 results.append(info)
                 print(f"  stem {name:<28} bars={sec.bars:<2} events={info['events']:<3} "
-                      f"render={info['gen_ms']}ms wav={info['seconds']}s")
+                      f"source={info['source']:<11} render={info['gen_ms']}ms wav={info['seconds']}s")
         return results
