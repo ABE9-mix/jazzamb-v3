@@ -80,7 +80,14 @@ class MotifTheme:
     rhythm: Tuple[float, ...] = ()
 
 
-# 主题库：每种风格 8 个「有记忆点、含三度/四度」的 5 音级进动机。
+# 主题库：每种风格 11 个「有记忆点、含三度/四度」的 5 音动机。
+# 新增 3 条/风格依据 REPORT.md 的样本统计：
+#   - jp 近邻样本平均 |音程| 5.56，三度占 33.8%，大跳占比 45.7%；
+#   - us 样本平均 |音程| 5.60，三度占 21.1%，级进占 46.7%。
+# ref: jp_modal_BlueInGreen.mid
+# ref: bossa_GirlFromIpanema.mid
+# ref: us_swing_AutumnLeaves.mid
+# ref: us_charlie_drop2_C_iiV7I.mid
 THEME_LIBRARY = {
     "jp_club_jazz": [
         MotifTheme((2, -1, 3, -2), "拱形色彩", "arch"),
@@ -91,6 +98,10 @@ THEME_LIBRARY = {
         MotifTheme((-3, 4, -2, 1), "回转上行", "asc"),
         MotifTheme((2, 3, -2, -2), "上行收束", "wave"),
         MotifTheme((5, -2, -1, 2), "跳进回收", "arch"),
+        # 样本里三度/四度摆动比纯级进更常见；这三条只改变轮廓，不改变音域。
+        MotifTheme((3, -3, 2, -1), "三度回摆", "wave"),       # ref: jp_modal_SoWhat.mid
+        MotifTheme((4, -1, -2, 3), "四度挂留", "arch"),       # ref: bossa_OneSummerNightInBrasil.mid
+        MotifTheme((-2, 3, 2, -4), "低音区三度爬升", "asc"),  # ref: jp_modal_BlueInGreen.mid
     ],
     "us_swing": [
         MotifTheme((3, -2, 4, -3), "bebop 跳进", "arch"),
@@ -101,10 +112,17 @@ THEME_LIBRARY = {
         MotifTheme((-2, 4, -1, 3), "上行切分", "asc"),
         MotifTheme((2, 3, -5, 2), "跳进回转", "wave"),
         MotifTheme((7, -3, -2, 1), "五度起句", "arch"),
+        # 样本的级进 46.7% + 三度 21.1%：补三条「先级进后三度」的
+        # bebop 语汇，避免所有动机都以大跳起句。
+        MotifTheme((2, 3, -2, -1), "级进接三度", "asc"),      # ref: us_swing_Misty.mid
+        MotifTheme((3, -1, 2, -3), "bebop 环绕", "wave"),     # ref: us_swing_SatinDoll.mid
+        MotifTheme((1, 2, -3, 2), "窄幅推进", "arch"),        # ref: us_charlie_drop3_F_iiV7I.mid
     ],
 }
 
 # 节奏型库：显式起音偏移（拍，相对乐句起点）。成组内连贯（不留缝），句尾才呼吸。
+# jp 新增 cell 依据 bossa 样本 86.6% 落在 16 分网格、半拍反拍 16.4%；
+# us 新增 cell 依据 2/3 反拍 21.3%、三连音网格拟合 59.7%。
 JP_CELLS = (
     (0.0, 0.5, 1.0, 1.75, 2.5),
     (0.0, 0.75, 1.5, 2.0, 2.75),
@@ -112,6 +130,12 @@ JP_CELLS = (
     (0.0, 0.5, 1.0, 1.5, 2.0, 3.0),
     (0.0, 0.5, 1.5, 2.0),
     (0.0, 1.0, 1.5, 2.0, 2.75),
+    # ref: bossa_GirlFromIpanema.mid（16 分切分 + 1.5 拍提前音）
+    (0.0, 0.25, 0.75, 1.5, 2.0, 2.75),
+    # ref: bossa_OneSummerNightInBrasil.mid（连续 16 分推动后留出 0.75 拍尾音）
+    (0.0, 0.5, 1.0, 1.25, 2.0, 3.0),
+    # ref: jp_modal_SoWhat.mid（稀疏长句，落点 1.75/2.5）
+    (0.0, 0.25, 1.0, 1.75, 2.5),
 )
 US_CELLS = (
     (0.0, 2.0 / 3.0, 1.0, 1.0 + 2.0 / 3.0, 2.5),
@@ -120,6 +144,12 @@ US_CELLS = (
     (0.0, 2.0 / 3.0, 1.0, 2.0),
     (0.0, 0.5, 1.0 + 2.0 / 3.0, 2.5, 3.0),
     (0.0, 2.0 / 3.0, 1.0 + 2.0 / 3.0, 2.0, 2.0 + 2.0 / 3.0, 3.0),
+    # ref: us_swing_AutumnLeaves.mid（弱起三连音 + 2.5 拍长音）
+    (0.0, 2.0 / 3.0, 1.0, 1.0 + 2.0 / 3.0, 2.5, 3.0 + 2.0 / 3.0),
+    # ref: us_swing_Misty.mid（1.0+2/3 处的切分，句尾落在 3.0）
+    (0.0, 2.0 / 3.0, 1.0, 1.5, 2.0 + 2.0 / 3.0, 3.0),
+    # ref: us_charlie_drop2_G_iiV7I.mid（两拍一组、留出换和弦呼吸）
+    (0.0, 2.0 / 3.0, 1.0, 2.0, 2.0 + 2.0 / 3.0),
 )
 
 

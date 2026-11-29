@@ -94,6 +94,23 @@ def _nearest_pitch(pitch_class: int, center: int, low: int = 33, high: int = 55)
     return min(candidates, key=lambda p: (abs(p - center), p))
 
 
+def _walking_approach(next_note: int, bar: int) -> int:
+    """Walking bass 第 4 拍接近音：在下一根音下方/上方半音或五度之间轮换。
+
+    样本的 walking bass 不是每小节都用同一个半音接近；Charlie 与
+    us_swing 样本里常见「半音上下、五度上下」四种收尾。统一夹到 E1~G3。
+    ref: us_charlie_drop2_C_iiV7I.mid
+    ref: us_swing_AutumnLeaves.mid
+    """
+    deltas = (-1, 1, -5, 5)
+    p = int(next_note) + deltas[bar % len(deltas)]
+    while p < 33:
+        p += 12
+    while p > 55:
+        p -= 12
+    return int(p)
+
+
 # --------------------------------------------------------------------------- #
 # 鼓组
 # --------------------------------------------------------------------------- #
@@ -157,6 +174,14 @@ def _jp_drum_pattern(
         for b in (1, 3):
             _add(events, start + b, CLAP, 0.25, _human_vel(96, bar, b, 5), "rhythm", "drums", total_beats)
         _add(events, start + 3.5, OPEN_HAT, 0.35, _human_vel(58, bar, 9, 5), "rhythm", "drums", total_beats)
+        # bossa 变体：每 4 小节把 rim 从 3.0 提前到 2.5，并补一个 3.75 的
+        # 弱起 shaker，保留 16 分直网格（样本 bossa 的 16 分拟合 86.6%）。
+        # ref: bossa_GirlFromIpanema.mid
+        if bar % 4 == 3:
+            _add(events, start + 2.5, RIM, 0.12, _human_vel(58, bar, 10, 5),
+                 "rhythm", "drums", total_beats)
+            _add(events, start + 3.75, SHAKER, 0.08, _human_vel(40, bar, 11, 4),
+                 "rhythm", "drums", total_beats)
     return pattern
 
 
@@ -186,6 +211,14 @@ def _us_drum_pattern(
     if bar % 4 == 3:
         _add(events, start + 3 + SWING_OFFBEAT, SNARE, 0.1, _human_vel(38, bar, 11, 4),
              "rhythm", "drums", total_beats)
+    # 两小节一次的 bebop 小炸点：底鼓落在 2+2/3，rim 落在 3+2/3，
+    # 保留 spang-a-lang 主型，只增加段落尾部的推动。
+    # ref: us_swing_TakeTheATrain.mid
+    if bar % 2 == 1:
+        _add(events, start + 2.0 + SWING_OFFBEAT, KICK, 0.12,
+             _human_vel(48, bar, 12, 5), "rhythm", "drums", total_beats)
+        _add(events, start + 3.0 + SWING_OFFBEAT, RIM, 0.1,
+             _human_vel(32, bar, 13, 5), "rhythm", "drums", total_beats)
 
 
 # --------------------------------------------------------------------------- #
@@ -209,12 +242,22 @@ def _jp_bass(
         line = ((0.0, root, 1.75, 90), (2.0, fifth, 0.9, 74))
     elif pattern == "bossa":
         line = ((0.0, root, 1.4, 94), (1.5, fifth, 0.7, 78), (2.5, octave, 0.7, 82))
+        # bossa 样本的 16 分网格很稳定：每 4 小节加入 9 音或 2.75 拍经过音，
+        # 让根音-五度-八度的骨架多一点呼吸，但仍落在 16 分网格。
+        # ref: bossa_GirlFromIpanema.mid
+        ninth = _nearest_pitch((chord.root + 2) % 12, root + 14)
+        if bar % 4 == 1:
+            line = ((0.0, root, 1.4, 94), (1.5, fifth, 0.7, 78), (2.5, ninth, 0.7, 80))
+        elif bar % 4 == 3:
+            line = line + ((2.75, ninth, 0.25, 62),)
     else:
         line = ((0.0, root, 0.95, 96), (1.0, fifth, 0.95, 80), (2.0, octave, 0.95, 86))
-    # 经过音：贴着「下一小节真正的起手根音」取相邻半音，保证落到下一根音是级进
-    prev_center = line[-1][1]
+    # 经过音：贴着「下一小节真正的起手根音」取相邻半音或五度，
+    # 保证落到下一根音是级进，同时避免每小节都用同一个半音收尾。
     next_note = bass_pitch(next_chord, 2)
-    approach = next_note + 1 if prev_center > next_note else next_note - 1
+    approach = _walking_approach(next_note, bar) if pattern != "half-time" else (
+        next_note + 1 if line[-1][1] > next_note else next_note - 1
+    )
     if approach < 33:
         approach += 12
     line = line + ((3.5 if pattern != "four-on-the-floor" else 3.0, approach, 0.5, 70),)
@@ -251,10 +294,18 @@ def _us_walking_bass(
     mid2 = seventh if bar % 2 == 0 else fifth
     if bar % 4 == 3:
         mid2 = _nearest_pitch(third_pc, root + 9) if (third_pc - root) % 12 else mid2
+    # 样本 walking bass 的第三音常是 9 度而非七度；每 4 小节用一次，
+    # 让线条从根-三-五-九滑向下一小节，不改变每拍一音的骨架。
+    # ref: us_swing_FlyMeToTheMoon.mid
+    if bar % 4 == 1:
+        ninth_pc = (chord.root + 2) % 12
+        mid2 = _nearest_pitch(ninth_pc, root + 14)
 
-    # 第 4 拍贴着「下一小节真正的起手根音」取相邻半音，落地为级进、不在小节线大跳
+    # 第 4 拍贴着「下一小节真正的起手根音」：半音/五度上下轮换，
+    # 比固定半音更接近样本里的 walking 收尾。
+    # ref: us_charlie_drop3_D_iiV7I.mid
     next_note = bass_pitch(next_chord, 2)
-    approach = next_note + 1 if mid2 > next_note else next_note - 1
+    approach = _walking_approach(next_note, bar)
     if approach < 33:
         approach += 12
 

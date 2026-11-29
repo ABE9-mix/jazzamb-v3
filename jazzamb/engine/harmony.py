@@ -18,6 +18,10 @@ from typing import Dict, List, Sequence, Tuple
 # --------------------------------------------------------------------------- #
 # 和弦定义
 # --------------------------------------------------------------------------- #
+# v6.1 新增两个可选进行池（不改变默认 16/4 小节循环）：
+#   - jp_club_jazz / modal_bossa：Dm9-G13-Cmaj9-Fmaj9-Bbmaj9-E7(b9)-Am9-E7(b13)
+#   - us_swing / ii_v_i_chain：4 组 ii-V-I + C7(b13) 回卷
+# 依据见 data/midi_library/REPORT.md 与 features.json。
 @dataclass(frozen=True)
 class Chord:
     """一个和弦的抽象描述（根音用 pitch class 表示，0=C）。"""
@@ -97,7 +101,52 @@ US_PROGRESSION: Tuple[Chord, ...] = (
     Chord("Fmaj9", 5, (0, 4, 7, 11, 14), "I"),
 )
 
-# 风格 → 循环（供外部/调试直接取用）
+# 8 小节 ii-V-I 链：Charlie 的 Drop2/Drop3 练习每个文件都是
+# Dm7 / G7(b9) / Cmaj7（或其移调）两小节一组；把 4 组串成可循环的
+# 8 小节版本，并在尾端加 C7(b13) 作为回卷属和弦。
+# ref: us_charlie_drop2_C_iiV7I.mid
+# ref: us_charlie_drop3_C_iiV7I.mid
+US_II_V_I_CHAIN: Tuple[Chord, ...] = (
+    Chord("Gm7", 7, (0, 3, 7, 10), "ii"),
+    Chord("C7(b9)", 0, (0, 4, 7, 10, 13), "V"),
+    Chord("Fmaj9", 5, (0, 4, 7, 11, 14), "I"),
+    Chord("Dm7", 2, (0, 3, 7, 10), "vi"),
+    Chord("Gm7", 7, (0, 3, 7, 10), "ii"),
+    Chord("C7(b9)", 0, (0, 4, 7, 10, 13), "V"),
+    Chord("Fmaj9", 5, (0, 4, 7, 11, 14), "I"),
+    Chord("C7(b13)", 0, (0, 4, 7, 10, 14, 20), "V"),
+)
+
+# jp 的 modal/bossa 近邻进行：Dm9 - G13 - Cmaj9 - Fmaj9 - Bbmaj9 -
+# E7(b9) - Am9 - E7(b13)。前四个和弦来自 BlueInGreen / bossa 样本里
+# 反复出现的 m9→13→maj9 色彩链，后四个和弦保留 A 小调 V-i 回卷。
+# ref: jp_modal_BlueInGreen.mid
+# ref: bossa_GirlFromIpanema.mid
+JP_MODAL_BOSSA: Tuple[Chord, ...] = (
+    Chord("Dm9", 2, (0, 3, 7, 10, 14), "iv"),
+    Chord("G13", 7, (0, 4, 7, 10, 14, 21), "bVII13"),
+    Chord("Cmaj9", 0, (0, 4, 7, 11, 14), "bIIImaj9"),
+    Chord("Fmaj9", 5, (0, 4, 7, 11, 14), "bVImaj9"),
+    Chord("Bbmaj9", 10, (0, 4, 7, 11, 14), "bIImaj9"),
+    Chord("E7(b9)", 4, (0, 4, 7, 10, 13), "V"),
+    Chord("Am9", 9, (0, 3, 7, 10, 14), "i"),
+    Chord("E7(b13)", 4, (0, 4, 7, 10, 14, 20), "V"),
+)
+
+# 风格 → 可选进行池。默认仍指回原来的 16/4 小节循环，保证旧调用不变；
+# 新增池通过 progression_for(style, bars, progression_id=...) 显式选择。
+PROGRESSION_POOLS = {
+    "jp_club_jazz": {
+        "core": JP_PROGRESSION,
+        "modal_bossa": JP_MODAL_BOSSA,
+    },
+    "us_swing": {
+        "core": US_PROGRESSION,
+        "ii_v_i_chain": US_II_V_I_CHAIN,
+    },
+}
+
+# 风格 → 默认循环（供外部/调试直接取用，保持旧接口）
 PROGRESSIONS = {
     "jp_club_jazz": JP_PROGRESSION,
     "us_swing": US_PROGRESSION,
@@ -108,12 +157,24 @@ PROGRESSIONS = {
 JP_PEDAL_PC = 9
 
 
-def progression_for(style: str, bars: int) -> List[Chord]:
-    """返回指定风格、指定小节数的逐小节和弦序列（jp=16 小节循环）。"""
+def progression_for(style: str, bars: int, progression_id: str = "core") -> List[Chord]:
+    """返回指定风格、指定小节数的逐小节和弦序列。
+
+    兼容旧接口：不传 progression_id 时与 v4.1 完全一致（jp=16 小节，
+    us=4 小节）。新增进行池可用 progression_id="modal_bossa"（jp）或
+    progression_id="ii_v_i_chain"（us）显式选择。
+    """
     if bars <= 0:
         return []
-    base = US_PROGRESSION if style == "us_swing" else JP_PROGRESSION
+    pool = PROGRESSION_POOLS.get(style, PROGRESSION_POOLS["jp_club_jazz"])
+    base = pool.get(progression_id, pool["core"])
     return [base[i % len(base)] for i in range(bars)]
+
+
+def available_progressions(style: str) -> Tuple[str, ...]:
+    """列出某风格可用的进行池 id，供 UI/调试/未来 RAG 选择。"""
+    pool = PROGRESSION_POOLS.get(style, {})
+    return tuple(pool.keys())
 
 
 def chord_for_beat(style: str, beat: float) -> Chord:
@@ -290,6 +351,8 @@ def jp_harmony_vocabulary() -> Dict[str, object]:
         "chromatic_descending": [ch.name for ch in CHROMATIC_DESCENDING],
         "parallel_minor_borrow": [ch.name for ch in JP_PARALLEL_BORROW],
         "borrow_degrees": [ch.degree for ch in JP_PARALLEL_BORROW if ch.degree in ("bVI", "bVII7")],
+        "progression_pools": {key: list(pool.keys()) for key, pool in PROGRESSION_POOLS.items()},
+        "modal_bossa": [ch.name for ch in JP_MODAL_BOSSA],
         "pedal_bass": {
             "available": True,
             "function": "pedal_bass_pitch(chord, pedal_pc)",
