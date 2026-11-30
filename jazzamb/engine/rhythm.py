@@ -412,6 +412,52 @@ def _apply_density_envelope(events: List[NoteEvent], scale: float) -> List[NoteE
     return out
 
 
+def _apply_motion_groove(events: List[NoteEvent], motion: dict, total_beats: float) -> List[NoteEvent]:
+    """按运动特征调整鼓组细分与 ghost note。
+
+    - half_time / eighth：把 hats/shaker 从 16 分网格抽稀；
+    - sixteenth：保留 16 分细网格；
+    - syncopated：保留细网格并补弱拍 ghost；
+    - groove_stability 低时额外补 ghost，制造更即兴的切分感。
+    """
+    if not isinstance(motion, dict) or not motion:
+        return events
+    params = motion.get("params") if isinstance(motion.get("params"), dict) else {}
+    subdivision = str(motion.get("subdivision") or params.get("subdivision") or "")
+    try:
+        stability = float(params.get(
+            "groove_stability", motion.get("groove_stability", motion.get("regularity", 0.5))
+        ))
+    except (TypeError, ValueError):
+        stability = 0.5
+    if not subdivision and stability >= 0.6:
+        return events
+
+    hat_pitches = {CLOSED_HAT, PEDAL_HAT, OPEN_HAT, SHAKER}
+    if subdivision in ("half_time", "eighth"):
+        filtered: List[NoteEvent] = []
+        for event in events:
+            if event.voice == "drums" and event.pitch in hat_pitches:
+                step16 = int(round((event.beat % 4.0) * 4.0))
+                if subdivision == "half_time" and step16 % 4 != 0:
+                    continue
+                if subdivision == "eighth" and step16 % 2 != 0:
+                    continue
+            filtered.append(event)
+        events = filtered
+
+    if subdivision == "syncopated" or stability < 0.60:
+        bars = max(1, int(round(total_beats / 4.0)))
+        offsets = (0.75, 1.75, 2.75, 3.75) if subdivision == "syncopated" else (1.75, 3.5)
+        for bar in range(bars):
+            for index, offset in enumerate(offsets):
+                beat = round(bar * 4.0 + offset, 4)
+                if not any(round(beat - e.beat, 3) == 0 for e in events if e.voice == "drums"):
+                    _add(events, beat, SNARE, 0.08, _human_vel(30, bar, index + 20, 3),
+                         "rhythm", "drums", total_beats)
+    return events
+
+
 def generate_rhythm_harmony(params: MusicalParams, bars: int,
                             improv: bool = False,
                             density_scale: float = 1.0) -> List[NoteEvent]:
@@ -427,22 +473,51 @@ def generate_rhythm_harmony(params: MusicalParams, bars: int,
     if bars <= 0:
         return []
 
-    # 传感器调制（用户动作 → 节奏收放）：density 0..1 缩放整体密度
+    # 运动特征优先：用户的动作轨迹（2~3 秒窗口）决定节奏密度与细分。
+    motion = {}
     try:
-        from jazzamb.engine.motif_bank import get_sensor_modulation
-        _sensor_mod = get_sensor_modulation() or {}
+        from jazzamb.engine.motif_bank import get_motion_features
+        motion = get_motion_features() or {}
     except Exception:
-        _sensor_mod = {}
-    if _sensor_mod:
-        _sd = max(0.0, min(1.0, float(_sensor_mod.get("density", 0.5))))
-        density_scale = max(0.2, min(1.0, 0.15 + 0.85 * _sd))
+        motion = {}
+    motion_params = motion.get("params") if isinstance(motion.get("params"), dict) else {}
+    if motion_params:
+        try:
+            _md = max(0.0, min(1.0, float(motion_params.get("density", 0.5))))
+            density_scale = min(float(density_scale), max(0.2, 0.15 + 0.85 * _md))
+        except (TypeError, ValueError):
+            pass
+    else:
+        # 兼容旧版 sensor 映射（没有 motion 数据时才回退）。
+        try:
+            from jazzamb.engine.motif_bank import get_sensor_modulation
+            _sensor_mod = get_sensor_modulation() or {}
+        except Exception:
+            _sensor_mod = {}
+        if _sensor_mod:
+            _sd = max(0.0, min(1.0, float(_sensor_mod.get("density", 0.5))))
+            density_scale = max(0.2, min(1.0, 0.15 + 0.85 * _sd))
 
     total_beats = bars * 4.0
     events: List[NoteEvent] = []
     chords = progression_for(params.style, bars)
     # MusicalParams 没有 energy 字段：density 是映射层对 energy 的直接投影，
-    # 这里反归一到 0..1 作为鼓型档位选择依据。
-    energy = max(0.0, min(1.0, (float(params.density) - 0.2) / 0.6))
+    # 这里反归一到 0..1 作为鼓型档位选择依据；有 motion 时以动作密度为准。
+    energy_basis = float(params.density)
+    if motion_params.get("density") is not None:
+        try:
+            energy_basis = float(motion_params.get("density"))
+        except (TypeError, ValueError):
+            pass
+    # 运动细分直接决定 jp 鼓型档位（half-time / bossa / four-on-floor）。
+    motion_subdivision = str(motion_params.get("subdivision") or motion.get("subdivision") or "")
+    if motion_subdivision == "half_time":
+        energy_basis = min(energy_basis, 0.30)
+    elif motion_subdivision == "eighth":
+        energy_basis = min(max(energy_basis, 0.35), 0.60)
+    elif motion_subdivision in ("sixteenth", "syncopated"):
+        energy_basis = max(energy_basis, 0.70)
+    energy = max(0.0, min(1.0, (energy_basis - 0.2) / 0.6))
 
     # 用户通过手机打击垫 / 步进序列录制的律动优先。
     # 没有 current.json 或没有 rhythm 时 user_groove 为 None，完全保持原逻辑。
@@ -484,6 +559,7 @@ def generate_rhythm_harmony(params: MusicalParams, bars: int,
             _jp_pad(events, bar, chord, float(params.warmth), total_beats)
 
     events.sort(key=lambda e: (e.beat, e.bus, e.voice, e.pitch))
+    events = _apply_motion_groove(events, motion, total_beats)
     if density_scale < 0.99:
         events = _apply_density_envelope(events, max(0.2, min(1.0, float(density_scale))))
     return events

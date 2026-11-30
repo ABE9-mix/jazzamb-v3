@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import socket
 import sys
 import threading
 from typing import Callable, Optional
@@ -66,6 +67,16 @@ def _read_motif_file() -> dict:
         return {}
 
 
+def _lan_ip() -> str:
+    """本机局域网 IPv4，用于提示手机访问 5401 的地址。"""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.connect(("8.8.8.8", 80))
+            return str(sock.getsockname()[0])
+    except OSError:
+        return "127.0.0.1"
+
+
 def _fetch_motif_health(timeout: float = 1.5) -> dict:
     """请求 5401 /health；motif_server 未启动时返回空字典。"""
     try:
@@ -84,7 +95,12 @@ def motif_status_payload() -> dict:
     melody = data.get("melody") if isinstance(data.get("melody"), dict) else {}
     rhythm = data.get("rhythm") if isinstance(data.get("rhythm"), dict) else {}
     sensor = data.get("sensor") if isinstance(data.get("sensor"), dict) else {}
+    motion = data.get("motion") if isinstance(data.get("motion"), dict) else None
     stats = data.get("stats") if isinstance(data.get("stats"), dict) else {}
+
+    input_mode = str(data.get("input_mode") or "").strip().lower()
+    if input_mode not in ("melody", "rhythm", "sensor"):
+        input_mode = ""
 
     raw_tracks = rhythm.get("tracks") if isinstance(rhythm.get("tracks"), dict) else {}
     tracks = {}
@@ -103,6 +119,8 @@ def motif_status_payload() -> dict:
     if len(pitch_range) < 2:
         pitch_range = [0, 0]
 
+    sensor_keys = ("density", "tension", "alpha", "beta", "gamma")
+    sensor_has_data = any(sensor.get(key) is not None for key in sensor_keys)
     online = bool(health.get("ok"))
     clients = health.get("clients") if online else 0
 
@@ -110,9 +128,13 @@ def motif_status_payload() -> dict:
         "ok": True,
         "server_online": online,
         "connected_clients": max(0, _int(clients, 0)),
+        "input_mode": input_mode,
+        "input_mode_valid": bool(input_mode),
+        "mobile_url": f"http://{_lan_ip()}:5401/mobile",
         "bpm": _int(data.get("bpm"), 0),
         "melody": {
             "notes": max(0, _int(notes, 0)),
+            "has_data": max(0, _int(notes, 0)) > 0,
             "pitch_range": [_int(pitch_range[0], 0), _int(pitch_range[1], 0)],
             "contour": str(melody.get("contour") or "wave"),
             "bars": max(0, _int(melody.get("bars"), 0)),
@@ -120,6 +142,7 @@ def motif_status_payload() -> dict:
         },
         "rhythm": {
             "hits": max(0, _int(hits, 0)),
+            "has_data": max(0, _int(hits, 0)) > 0,
             "tracks": tracks,
             "bars": max(0, _int(rhythm.get("bars"), 0)),
             "steps_per_bar": _int(rhythm.get("steps_per_bar"), 16),
@@ -130,7 +153,9 @@ def motif_status_payload() -> dict:
             "alpha": _num(sensor.get("alpha"), 0.0),
             "beta": _num(sensor.get("beta"), 0.0),
             "gamma": _num(sensor.get("gamma"), 0.0),
+            "has_data": sensor_has_data,
         },
+        "motion": motion,
         "committed_at": str(data.get("committed_at") or ""),
         "updated_at": str(data.get("updated_at") or ""),
         "stats": {"clients": max(0, _int(stats.get("clients"), 0))},

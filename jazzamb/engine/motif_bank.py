@@ -511,6 +511,28 @@ def render_bass_events(params: MusicalParams, bars: int,
 
 
 # ---------------------------------------------------------------------------
+# Motion features
+# ---------------------------------------------------------------------------
+def get_motion_features(path: Optional[Path] = None) -> Optional[Dict[str, Any]]:
+    """读取手机运动轨迹分析出的 ``motion`` 字段。
+
+    Returns:
+        motion dict（含 vigor/frequency/regularity/jerk/coverage 与 params），
+        没有运动数据时返回 ``None``。
+    """
+    data = load_current(path)
+    if not data:
+        return None
+    motion = data.get("motion")
+    if not isinstance(motion, dict) or not motion:
+        return None
+    out = dict(motion)
+    params = motion.get("params")
+    out["params"] = dict(params) if isinstance(params, dict) else {}
+    return out
+
+
+# ---------------------------------------------------------------------------
 # Prompt
 # ---------------------------------------------------------------------------
 def get_sensor_modulation(path: Optional[Path] = None) -> Dict[str, float]:
@@ -579,6 +601,7 @@ __all__ = [
     "get_rhythm_pattern",
     "render_drum_events",
     "render_bass_events",
+    "get_motion_features",
     "get_sensor_modulation",
     "motif_prompt",
     "motif_digest",

@@ -747,24 +747,69 @@ def _polish_melody(notes: Sequence[NoteEvent], bars: int, params: MusicalParams,
     return current
 
 
+def _apply_motion_shape(notes: Sequence[NoteEvent], motion: dict) -> List[NoteEvent]:
+    """用运动特征调整 lead 的断奏/连奏与音域宽度。"""
+    if not isinstance(motion, dict) or not motion:
+        return list(notes)
+    params = motion.get("params") if isinstance(motion.get("params"), dict) else {}
+    articulation = str(motion.get("articulation") or params.get("articulation") or "")
+    try:
+        span = _clamp(float(params.get(
+            "register_span", motion.get("register_span", motion.get("coverage", 1.0))
+        )))
+    except (TypeError, ValueError):
+        span = 1.0
+    duration_scale = 0.55 if articulation == "short" else (1.22 if articulation == "long" else 1.0)
+    width_scale = 0.60 + 0.40 * span
+    center = 70.0
+    shaped: List[NoteEvent] = []
+    for note in notes:
+        pitch = int(round(center + (float(note.pitch) - center) * width_scale))
+        pitch = fold_pitch_to_range(pitch)
+        duration = max(0.05, min(8.0, float(note.duration) * duration_scale))
+        shaped.append(NoteEvent(
+            beat=note.beat,
+            pitch=pitch,
+            duration=round(duration, 4),
+            velocity=note.velocity,
+            bus=note.bus,
+            voice=note.voice,
+        ))
+    return shaped
+
+
 # --------------------------------------------------------------------------- #
 # 契约函数
 # --------------------------------------------------------------------------- #
 def generate_lead(params: MusicalParams, bars: int, seed: Optional[int] = None,
                   spotlight_bias: float = 0.0) -> List[NoteEvent]:
-    # 传感器调制：用户动作 → 旋律密度/张力（不改全局 params，仅本次生成）
-    try:
-        from jazzamb.engine.motif_bank import get_sensor_modulation
-        _mod = get_sensor_modulation() or {}
-    except Exception:
-        _mod = {}
-    if _mod:
-        import dataclasses as _dc
-        _d = float(_mod.get("density", 0.5))
-        _t = float(_mod.get("tension", 0.3))
-        params = _dc.replace(params, density=max(0.15, min(0.9, 0.25 + 0.6 * _d)),
-                             tension=max(0.1, min(0.9, 0.2 + 0.6 * _t)))
     """生成带长连贯动机、轮廓弧线、高光窗口与艺术化护栏的 lead 事件流。"""
+    # 运动特征优先：用户动作轨迹 → 旋律密度/张力；没有 motion 时才回退旧 sensor。
+    _motion: dict = {}
+    try:
+        from jazzamb.engine.motif_bank import get_motion_features
+        _motion = get_motion_features() or {}
+    except Exception:
+        _motion = {}
+    _mparams = _motion.get("params") if isinstance(_motion.get("params"), dict) else {}
+    if _mparams:
+        import dataclasses as _dc
+        if _mparams.get("density") is not None:
+            params = _dc.replace(params, density=max(0.15, min(0.9, float(_mparams["density"]))))
+        if _mparams.get("tension") is not None:
+            params = _dc.replace(params, tension=max(0.1, min(0.9, float(_mparams["tension"]))))
+    else:
+        try:
+            from jazzamb.engine.motif_bank import get_sensor_modulation
+            _mod = get_sensor_modulation() or {}
+        except Exception:
+            _mod = {}
+        if _mod:
+            import dataclasses as _dc
+            _d = float(_mod.get("density", 0.5))
+            _t = float(_mod.get("tension", 0.3))
+            params = _dc.replace(params, density=max(0.15, min(0.9, 0.25 + 0.6 * _d)),
+                                 tension=max(0.1, min(0.9, 0.2 + 0.6 * _t)))
     if bars <= 0:
         return []
 
@@ -846,6 +891,7 @@ def generate_lead(params: MusicalParams, bars: int, seed: Optional[int] = None,
         unit_idx += 1
 
     notes = _polish_melody(notes, bars, p_eff, chords, windows)
+    notes = _apply_motion_shape(notes, _motion)
     notes.sort(key=lambda n: (n.beat, n.pitch))
     return notes
 

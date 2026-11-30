@@ -2,9 +2,10 @@
 """JazzAmbient 动机输入服务（motif_server）。
 
 一个进程同时提供：
-- WebSocket  ws://0.0.0.0:5401        —— 手机页面发 note_on / note_off / cc / sensor
+- WebSocket  ws://0.0.0.0:5401        —— 手机页面发 note_on / note_off / cc / sensor / motion / mode
 - HTTP       http://0.0.0.0:5401/mobile —— 移动端演奏页面（无需 Flask）
 - HTTP       http://0.0.0.0:5401/motifs —— 当前动机 JSON（只读）
+- HTTP       http://0.0.0.0:5401/engine/status|start|stop —— 5400 引擎代理
 - HTTP       http://0.0.0.0:5401/health —— 健康检查
 
 设计要点：
@@ -24,14 +25,18 @@ import asyncio
 import ipaddress
 import json
 import logging
+import math
 import os
 import socket
 import ssl as ssl_module
 import sys
 import time
+import urllib.error
+import urllib.request
+from collections import deque
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Deque, Dict, List, Optional, Set, Tuple
 from urllib.parse import urlsplit
 
 from websockets.asyncio.server import ServerConnection, serve
@@ -55,6 +60,7 @@ DEFAULT_MOTIF_FILE = ROOT / "data" / "motifs" / "current.json"
 MOBILE_TEMPLATE = ROOT / "web" / "templates" / "mobile.html"
 DEFAULT_SSL_CERT = ROOT / "data" / "certs" / "motif-cert.pem"
 DEFAULT_SSL_KEY = ROOT / "data" / "certs" / "motif-key.pem"
+ENGINE_BASE = os.environ.get("JAZZAMB_ENGINE_BASE", "http://127.0.0.1:5400").rstrip("/")
 
 # General MIDI 鼓音色 → 轨道名
 DRUM_TRACK_MAP: Dict[int, str] = {
@@ -132,12 +138,16 @@ class MotifStore:
         self.bpm = 112
         self.quantize = "1/16"
         self.bars = 1
+        self.input_mode = "melody"
         self.transport_t0_ms: Optional[float] = None
         self.active_notes: Dict[Tuple[int, int], Dict[str, Any]] = {}
         self.melody_notes: List[Dict[str, Any]] = []
         self.rhythm_events: Dict[Tuple[int, int], Dict[str, Any]] = {}
         self.cc: Dict[str, int] = {}
         self.sensor: Dict[str, Any] = {}
+        self.motion: Dict[str, Any] = {}
+        self.motion_buffers: Dict[Any, Deque[Tuple[float, float, float]]] = {}
+        self.motion_last_calc: Dict[Any, float] = {}
         self.started_at = iso_now()
         self.cleared_at = ""
         self.stats: Dict[str, Any] = {
@@ -161,6 +171,7 @@ class MotifStore:
             "source": "jazzamb-mobile",
             "bpm": 112,
             "quantize": "1/16",
+            "input_mode": self.input_mode,
             "melody": {
                 "notes": [],
                 "pitch_sequence": [],
@@ -183,6 +194,7 @@ class MotifStore:
             },
             "cc": {},
             "sensor": {},
+            "motion": {},
             "stats": dict(self.stats),
             "last_message": {},
         }
@@ -201,6 +213,9 @@ class MotifStore:
         try:
             self.bpm = max(40, min(220, safe_int(data.get("bpm"), 112)))
             self.quantize = str(data.get("quantize") or "1/16")
+            stored_mode = str(data.get("input_mode") or "melody").lower()
+            if stored_mode in ("melody", "rhythm", "sensor"):
+                self.input_mode = stored_mode
             melody = data.get("melody") or {}
             for note in melody.get("notes") or []:
                 if not isinstance(note, dict):
@@ -232,6 +247,9 @@ class MotifStore:
             sensor = data.get("sensor") or {}
             if isinstance(sensor, dict):
                 self.sensor = dict(sensor)
+            motion = data.get("motion") or {}
+            if isinstance(motion, dict):
+                self.motion = dict(motion)
             LOG.info("已恢复历史动机: melody=%d rhythm=%d", len(self.melody_notes), len(self.rhythm_events))
         except Exception as exc:
             LOG.warning("历史动机解析失败，按空状态启动: %s", exc)
@@ -240,7 +258,7 @@ class MotifStore:
         self._rebuild()
 
     # ---------------- 消息入口 ----------------
-    def handle(self, msg: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    def handle(self, msg: Dict[str, Any], client_key: Any = None) -> Optional[Dict[str, Any]]:
         if not isinstance(msg, dict):
             return {"type": "error", "message": "消息必须是 JSON 对象"}
         mtype = str(msg.get("type") or "").strip().lower()
@@ -263,8 +281,14 @@ class MotifStore:
                 self._cc(msg)
             elif mtype == "sensor":
                 self._sensor(msg)
+            elif mtype in ("motion", "motion_sample"):
+                # 轨迹样本高频到达，只有真正重算特征（≤5Hz）时才 touch 写盘。
+                self._motion_message(msg, client_key, mtype)
+                return None
             elif mtype == "transport":
                 self._transport(msg)
+            elif mtype == "mode":
+                self._mode(msg)
             elif mtype == "panic":
                 self._panic()
             elif mtype == "commit":
@@ -415,6 +439,77 @@ class MotifStore:
                 self.sensor["tension"] = round(clamp(safe_float(mapped.get("tension"), 0.3), 0.0, 1.0), 3)
         self.sensor["updated_at"] = iso_now()
 
+    # ---------------- 运动轨迹特征 ----------------
+    def _motion_message(self, msg: Dict[str, Any], client_key: Any, mtype: str) -> None:
+        """motion_sample（单点）或 motion（批量）→ 3 秒环形缓冲 → 特征。"""
+        key = client_key if client_key is not None else "__default__"
+        samples: List[Any]
+        if mtype == "motion":
+            raw = msg.get("samples")
+            samples = list(raw) if isinstance(raw, (list, tuple)) else []
+        else:
+            samples = [[msg.get("t"), msg.get("x"), msg.get("y")]]
+        if not samples:
+            return
+        buffer = self.motion_buffers.get(key)
+        if buffer is None:
+            buffer = deque()
+            self.motion_buffers[key] = buffer
+        changed = False
+        for sample in samples:
+            try:
+                if isinstance(sample, dict):
+                    t = float(sample.get("t"))
+                    x = float(sample.get("x"))
+                    y = float(sample.get("y"))
+                else:
+                    t, x, y = float(sample[0]), float(sample[1]), float(sample[2])
+            except (TypeError, ValueError, IndexError):
+                continue
+            if not (math.isfinite(t) and math.isfinite(x) and math.isfinite(y)):
+                continue
+            x = max(-1.0, min(1.0, x))
+            y = max(-1.0, min(1.0, y))
+            # 页面刷新后 t 会归零：检测到时间倒流就开新轨迹段。
+            if buffer and t < buffer[-1][0] - 1.0:
+                buffer.clear()
+                self.motion_last_calc[key] = float("-inf")
+            buffer.append((t, x, y))
+            cutoff = t - 3.0
+            while buffer and buffer[0][0] < cutoff:
+                buffer.popleft()
+            changed = True
+        if not changed:
+            return
+        latest_t = float(buffer[-1][0])
+        last_t = self.motion_last_calc.get(key, float("-inf"))
+        if latest_t - last_t < 0.2:
+            return
+        if len(buffer) < 2:
+            return
+        self.motion_last_calc[key] = latest_t
+        try:
+            from jazzamb.engine.motion_features import extract_features, motion_payload
+            payload = motion_payload(extract_features(list(buffer)))
+        except Exception as exc:
+            LOG.warning("运动特征计算失败: %s", exc)
+            return
+        payload["updated_at"] = iso_now()
+        self.motion = payload
+        self._touch()
+
+    def drop_motion_client(self, client_key: Any) -> None:
+        self.motion_buffers.pop(client_key, None)
+        self.motion_last_calc.pop(client_key, None)
+
+    # ---------------- 输入模式 ----------------
+    def _mode(self, msg: Dict[str, Any]) -> None:
+        """旋律 / 律动 / 姿态三选一，切换时立即写入 current.json。"""
+        mode = str(msg.get("mode") or "").strip().lower()
+        if mode not in ("melody", "rhythm", "sensor"):
+            raise ValueError(f"未知输入模式: {mode!r}")
+        self.input_mode = mode
+
     # ---------------- 传输 ----------------
     def _transport(self, msg: Dict[str, Any]) -> None:
         action = str(msg.get("action") or "").lower()
@@ -456,6 +551,9 @@ class MotifStore:
         self.bars = 1
         self.cc.clear()
         self.sensor.clear()
+        self.motion.clear()
+        self.motion_buffers.clear()
+        self.motion_last_calc.clear()
         self.cleared_at = iso_now()
 
     # ---------------- 自动收尾 ----------------
@@ -544,6 +642,7 @@ class MotifStore:
             "source": "jazzamb-mobile",
             "bpm": int(self.bpm),
             "quantize": self.quantize,
+            "input_mode": self.input_mode,
             "melody": {
                 "notes": melody_notes,
                 "pitch_sequence": pitches,
@@ -567,6 +666,7 @@ class MotifStore:
             },
             "cc": dict(sorted(self.cc.items(), key=lambda kv: int(kv[0]))),
             "sensor": dict(self.sensor),
+            "motion": dict(self.motion),
             "stats": dict(self.stats, clients=len(CLIENTS), cleared_at=self.cleared_at),
             "last_message": self.data.get("last_message", {}) if isinstance(self.data, dict) else {},
         }
@@ -605,15 +705,139 @@ def _http_response(status: int, reason: str, body: bytes,
     return Response(status, reason, headers, body)
 
 
+def _json_response(status: int, payload: Dict[str, Any]) -> Response:
+    body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    return _http_response(status, "OK" if 200 <= status < 300 else "Error", body,
+                          "application/json; charset=utf-8")
+
+
+_HTTP_POST_PATCHED = False
+
+
+def install_http_post_support() -> None:
+    """让 websockets 的握手解析器接受 POST。
+
+    websockets 15 的 Request.parse 只接受 GET（WebSocket 握手用），但手机页面需要
+    在同一个 5401 端口 POST /engine/start|stop。这里在解析层把 POST 请求行改写成
+    等长 GET 交给原解析器，并把原始方法记录到 request.method，供 process_request 使用。
+    """
+    global _HTTP_POST_PATCHED
+    if _HTTP_POST_PATCHED:
+        return
+    original_parse = Request.parse.__func__
+
+    @classmethod
+    def parse_with_method(cls, read_line):
+        state: Dict[str, str] = {}
+        first_line = {"done": False}
+
+        def proxy_read_line(size):
+            line = yield from read_line(size)
+            if not first_line["done"]:
+                first_line["done"] = True
+                try:
+                    method, raw_path, protocol = line[:-2].split(b" ", 2)
+                except ValueError:
+                    return line
+                if method == b"POST":
+                    state["method"] = "POST"
+                    line = b"GET " + raw_path + b" " + protocol + b"\r\n"
+            if line.lower().startswith(b"content-length:"):
+                # websockets 的握手解析器不接受请求体；POST 端点不需要 body，
+                # 这里把 body 读掉并丢弃，同时跳过 Content-Length 头。
+                try:
+                    length = int(line.split(b":", 1)[1].strip() or b"0")
+                except (IndexError, ValueError):
+                    length = 0
+                reader = getattr(read_line, "__self__", None)
+                if length > 0 and reader is not None and hasattr(reader, "read_exact"):
+                    yield from reader.read_exact(length)
+                line = yield from read_line(size)
+            return line
+
+        request = yield from original_parse(cls, proxy_read_line)
+        try:
+            request.method = state.get("method", "GET")
+        except Exception:
+            pass
+        return request
+
+    Request.parse = parse_with_method
+    _HTTP_POST_PATCHED = True
+
+
+def _engine_request(path: str, method: str = "GET", timeout: float = 5.0) -> Tuple[int, Dict[str, Any]]:
+    """请求 5400 引擎，返回 (status_code, json_dict)。"""
+    url = f"{ENGINE_BASE}{path}"
+    data = b"{}" if method == "POST" else None
+    request = urllib.request.Request(
+        url, data=data, method=method,
+        headers={"Content-Type": "application/json", "Accept": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            raw = response.read()
+            try:
+                payload = json.loads(raw.decode("utf-8")) if raw else {}
+            except ValueError:
+                payload = {"ok": False, "error": "引擎返回非 JSON", "raw": raw[:300].decode("utf-8", "replace")}
+            return response.status, payload if isinstance(payload, dict) else {"ok": True, "data": payload}
+    except urllib.error.HTTPError as exc:
+        try:
+            payload = json.loads(exc.read().decode("utf-8"))
+        except Exception:
+            payload = {"ok": False, "error": f"引擎 HTTP {exc.code}"}
+        return exc.code, payload if isinstance(payload, dict) else {"ok": False, "error": str(payload)}
+    except Exception as exc:
+        return 502, {"ok": False, "error": f"engine {ENGINE_BASE} 不可用: {type(exc).__name__}: {exc}"}
+
+
+def _pick_engine_status(payload: Dict[str, Any]) -> Dict[str, Any]:
+    deck = payload.get("deck") if isinstance(payload.get("deck"), dict) else {}
+    params = payload.get("params") if isinstance(payload.get("params"), dict) else {}
+    bar_info = payload.get("bar") if isinstance(payload.get("bar"), dict) else {}
+    bar = deck.get("current_bar", payload.get("current_bar", 0))
+    return {
+        "running": bool(payload.get("running")),
+        "style": str(payload.get("style") or params.get("style") or ""),
+        "bpm": safe_int(params.get("bpm") if params.get("bpm") is not None else bar_info.get("bpm"), 0),
+        "bar": safe_int(bar, 0),
+        "stage": str(deck.get("current_stage") or payload.get("current_stage") or ""),
+    }
+
+
 def make_process_request(store: MotifStore):
-    """构造 websockets 的 process_request 回调：处理普通 HTTP GET。"""
+    """构造 websockets 的 process_request 回调：处理普通 HTTP 与引擎代理。"""
 
     def process_request(connection: ServerConnection, request: Request):
-        # WebSocket 升级请求交给 websockets 自己处理；只有普通 HTTP GET 由这里响应。
+        # WebSocket 升级请求交给 websockets 自己处理；普通 HTTP 由这里响应。
         upgrade = str(request.headers.get("Upgrade", "")).lower()
         if upgrade == "websocket":
             return None
         path = urlsplit(request.path).path or "/"
+        method = str(getattr(request, "method", "GET")).upper()
+
+        # ---- 引擎代理（手机页面在 5401，不直接跨域访问 5400）----
+        if path == "/engine/status":
+            if method != "GET":
+                return _http_response(405, "Method Not Allowed",
+                                      b'{"ok":false,"error":"GET required"}',
+                                      "application/json; charset=utf-8",
+                                      {"Allow": "GET"})
+            status, payload = _engine_request("/api/status", "GET", timeout=4)
+            if status == 200:
+                payload = _pick_engine_status(payload)
+            return _json_response(status, payload)
+        if path in ("/engine/start", "/engine/stop"):
+            if method != "POST":
+                return _http_response(405, "Method Not Allowed",
+                                      b'{"ok":false,"error":"POST required"}',
+                                      "application/json; charset=utf-8",
+                                      {"Allow": "POST"})
+            target = "/api/rack/start" if path.endswith("start") else "/api/rack/stop"
+            status, payload = _engine_request(target, "POST", timeout=12)
+            return _json_response(status, payload)
+
         if path in ("/", "/index.html"):
             return _http_response(302, "Found", b"", extra={"Location": "/mobile"})
         if path in ("/mobile", "/mobile.html"):
@@ -674,7 +898,7 @@ async def handler(ws: ServerConnection, store: MotifStore) -> None:
                 await ws.send(json.dumps({"type": "error", "message": "JSON 解析失败",
                                           "detail": str(exc)}, ensure_ascii=False))
                 continue
-            reply = store.handle(msg)
+            reply = store.handle(msg, client_key=id(ws))
             if reply:
                 await ws.send(json.dumps(reply, ensure_ascii=False))
     except ConnectionClosed:
@@ -683,6 +907,7 @@ async def handler(ws: ServerConnection, store: MotifStore) -> None:
         LOG.warning("客户端处理异常: %s", exc)
     finally:
         CLIENTS.discard(ws)
+        store.drop_motion_client(id(ws))
         store.stats["clients"] = len(CLIENTS)
         store.version += 1
         store._flush_active(short=True)
@@ -715,6 +940,7 @@ async def broadcast_loop(store: MotifStore) -> None:
             "stats": dict(store.stats, clients=len(CLIENTS)),
             "melody_notes": len(store.melody_notes),
             "rhythm_hits": len(store.rhythm_events),
+            "motion": dict(store.motion),
             "updated_at": store.data.get("updated_at"),
         }, ensure_ascii=False)
         # 并发广播；单个客户端失败不影响其他客户端
@@ -797,9 +1023,11 @@ def generate_self_signed_cert(cert_path: Path, key_path: Path, ip: str) -> None:
 
 def build_ssl_context(args: argparse.Namespace) -> ssl_module.SSLContext:
     """为 --ssl 模式准备证书与 TLS 上下文。"""
-    cert_path = Path(args.ssl_cert).expanduser() if args.ssl_cert else DEFAULT_SSL_CERT
-    key_path = Path(args.ssl_key).expanduser() if args.ssl_key else DEFAULT_SSL_KEY
-    if args.ssl_cert and not args.ssl_key:
+    cert_arg = str(getattr(args, "ssl_cert", "") or "")
+    key_arg = str(getattr(args, "ssl_key", "") or "")
+    cert_path = Path(cert_arg).expanduser() if cert_arg else DEFAULT_SSL_CERT
+    key_path = Path(key_arg).expanduser() if key_arg else DEFAULT_SSL_KEY
+    if cert_arg and not key_arg:
         key_path = cert_path.with_name(cert_path.stem + "-key.pem")
     if not cert_path.exists() or not key_path.exists():
         try:
@@ -818,7 +1046,7 @@ async def run(args: argparse.Namespace) -> None:
     store = MotifStore(Path(args.motif_file))
     store._started_epoch = time.time()
     ip = local_ip()
-    ssl_context = build_ssl_context(args) if args.ssl else None
+    ssl_context = build_ssl_context(args) if getattr(args, "ssl", False) else None
     store.ssl_enabled = bool(ssl_context)
     scheme = "https" if ssl_context else "http"
     ws_scheme = "wss" if ssl_context else "ws"
@@ -830,8 +1058,10 @@ async def run(args: argparse.Namespace) -> None:
     LOG.info("数据文件  : %s", store.path)
     if ssl_context:
         LOG.info("HTTPS     : 已启用（自签证书，手机首次访问需点「继续访问」）")
+    LOG.info("引擎代理  : %s/api/rack/start|stop, /api/status", ENGINE_BASE)
     LOG.info("=" * 62)
 
+    install_http_post_support()
     async with serve(
         lambda ws: handler(ws, store),
         args.host,
