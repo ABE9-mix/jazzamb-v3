@@ -254,7 +254,17 @@ class RackPlayer:
             time.sleep(4.0 * spb)
             self.bar += 1
             cond = self.cond
-            if self.bar > cond.plan.total_bars:
+            # 以实际音频播放位置为准：重建后 track 时长变化或循环漏检时强制回绕
+            lead = self.rack.channels.get("lead")
+            wrapped = False
+            if lead is not None and lead.audio is not None:
+                dur = len(lead.audio) / float(self.rack.sr)
+                pos = lead.pos / float(self.rack.sr)
+                if pos >= dur - 0.25:
+                    self.bar = 1
+                    self.rack.rewind()
+                    wrapped = True
+            if not wrapped and self.bar > cond.plan.total_bars:
                 self.bar = 1
                 self.rack.rewind()
             cond.on_bar(self.bar)
