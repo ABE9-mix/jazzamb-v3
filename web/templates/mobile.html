@@ -1,0 +1,1600 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0B0A0F">
+<meta name="dsh-design" content="app">
+<title>Motif · JazzAmbient</title>
+<style>
+/* ==========================================================================
+   JazzAmbient · 移动端动机输入
+   全屏演奏区 + 右侧固定侧栏；尺寸由 JS 按容器实际像素计算
+   ========================================================================== */
+:root{
+  --app-w:100vw;
+  --app-h:100dvh;
+  --rail-w:64px;
+
+  --bg:#0B0A0F;
+  --surface:#17141D;
+  --surface-2:#211C29;
+  --surface-3:#2B2535;
+  --line:#302938;
+  --text:#F3EFF8;
+  --muted:#B9B0C6;
+  --accent:#FFC46B;
+  --accent-2:#FFB347;
+  --on-accent:#2A1B00;
+  --success:#57D68B;
+  --danger:#FF8C82;
+
+  --piano-white-1:#FFFDF8;
+  --piano-white-2:#EFE7D7;
+  --piano-edge:#C9C0AE;
+  --piano-black-1:#26232C;
+  --piano-black-2:#0A090D;
+
+  --font:"MiSans","HarmonyOS Sans SC","PingFang SC","Microsoft YaHei",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"JetBrains Mono","Cascadia Code",Consolas,"Courier New",monospace;
+}
+
+*{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none!important}
+html,body{height:100%;overflow:hidden;background:var(--bg)}
+html{color-scheme:dark}
+body{
+  width:100%;
+  font-family:var(--font);
+  color:var(--text);
+  -webkit-font-smoothing:antialiased;
+  -webkit-tap-highlight-color:transparent;
+  overscroll-behavior:none;
+}
+button,input,select{font-family:inherit;color:inherit}
+button{border:none;background:none;cursor:pointer;touch-action:manipulation}
+button:disabled{cursor:not-allowed;opacity:.45}
+svg{display:block}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.app-shell{
+  display:flex;
+  width:var(--app-w);
+  height:var(--app-h);
+  overflow:hidden;
+  background:var(--bg);
+}
+.stage{
+  position:relative;
+  flex:1 1 auto;
+  min-width:0;
+  height:100%;
+  overflow:hidden;
+}
+
+/* ---------------- 面板 ---------------- */
+.tab-panel{display:none;position:absolute;inset:0;min-width:0;min-height:0}
+.tab-panel.active{display:flex;flex-direction:column}
+
+/* ---------------- 旋律：全屏钢琴 ---------------- */
+.melody-panel{background:var(--piano-black-2)}
+.piano-viewport{position:absolute;inset:0;overflow:hidden;background:var(--piano-black-2)}
+.piano{
+  position:absolute;
+  top:0;left:0;
+  display:flex;
+  min-width:0;min-height:0;
+  background:var(--piano-black-2);
+  border-radius:0;
+  box-shadow:none;
+  overflow:hidden;
+  transform-origin:center center;
+  touch-action:none;
+  user-select:none;
+  -webkit-user-select:none;
+}
+.piano-key{
+  border:none;background:none;position:relative;
+  -webkit-tap-highlight-color:transparent;
+  touch-action:none;
+  padding:0;
+}
+.key-white{
+  flex:1 1 0;
+  height:100%;
+  display:flex;
+  align-items:flex-end;
+  justify-content:center;
+  padding-bottom:12px;
+  background:linear-gradient(180deg,var(--piano-white-1) 0%,var(--piano-white-2) 100%);
+  border-right:1px solid var(--piano-edge);
+  border-radius:0 0 4px 4px;
+  color:#5F574A;
+  font-size:12px;
+  font-weight:700;
+  letter-spacing:.01em;
+  transition:background .05s linear,color .05s linear;
+}
+.key-white:last-child{border-right:none}
+.key-white.active{
+  background:linear-gradient(180deg,#FFE6B2 0%,var(--accent-2) 100%);
+  color:#3A2800;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.45),0 0 22px rgba(255,179,71,.35);
+}
+.key-black{
+  position:absolute;
+  top:0;
+  height:62%;
+  z-index:2;
+  width:calc(100% / 14 * .62);
+  display:flex;
+  align-items:flex-end;
+  justify-content:center;
+  padding-bottom:10px;
+  background:linear-gradient(180deg,var(--piano-black-1) 0%,var(--piano-black-2) 100%);
+  border-radius:0 0 4px 4px;
+  color:#CFC7DA;
+  font-size:12px;
+  font-weight:600;
+  box-shadow:0 3px 0 #000,0 5px 12px rgba(0,0,0,.55);
+  transition:background .05s linear,color .05s linear;
+}
+.key-black.active{
+  background:linear-gradient(180deg,#FFD98F 0%,#FFB44D 100%);
+  color:#3A2800;
+  box-shadow:0 2px 0 #7A4C00,0 0 18px rgba(255,180,77,.4);
+}
+
+/* ---------------- 律动 ---------------- */
+.rhythm-panel{
+  background:var(--bg);
+  padding:10px 10px calc(10px + env(safe-area-inset-bottom));
+  gap:8px;
+}
+.rhythm-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:none}
+.transport-btn{
+  width:44px;height:44px;border-radius:12px;
+  display:grid;place-items:center;
+  background:var(--surface-2);color:var(--text);
+  border:1px solid var(--line);
+  transition:background .15s ease,transform .1s ease;
+}
+.transport-btn:active{transform:scale(.94)}
+.transport-btn svg{width:18px;height:18px;fill:currentColor}
+.transport-btn.play{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.stop-btn{color:var(--muted)}
+.bpm-field{
+  display:flex;align-items:center;gap:6px;
+  font-size:12px;font-weight:700;letter-spacing:.06em;color:var(--muted);
+}
+.bpm-field input{
+  width:62px;height:44px;border-radius:12px;
+  border:1px solid var(--line);background:var(--surface-2);
+  font-family:var(--mono);font-size:14px;font-weight:700;color:var(--text);
+  text-align:center;
+}
+.bpm-field input:focus{outline:2px solid var(--accent);outline-offset:1px}
+.seg{
+  display:inline-flex;align-items:center;height:44px;padding:3px;gap:2px;
+  background:var(--surface-2);border:1px solid var(--line);border-radius:12px;
+}
+.seg button{
+  min-width:38px;height:36px;border-radius:9px;
+  font-size:12px;font-weight:700;color:var(--muted);
+}
+.seg button.on{background:var(--surface-3);color:var(--text)}
+.rec-toggle{
+  display:inline-flex;align-items:center;gap:7px;height:44px;padding:0 10px;
+  border-radius:12px;border:1px solid var(--line);background:var(--surface-2);
+  font-size:12px;font-weight:700;letter-spacing:.08em;color:var(--muted);
+  cursor:pointer;user-select:none;
+}
+.rec-toggle input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+.rec-dot{width:9px;height:9px;border-radius:50%;background:var(--surface-3);flex:none}
+.rec-toggle:has(input:checked){color:var(--danger);border-color:color-mix(in srgb,var(--danger) 45%,var(--line))}
+.rec-toggle:has(input:checked) .rec-dot{background:var(--danger);box-shadow:0 0 10px rgba(255,140,130,.7)}
+
+.seq-shell{
+  flex:1 1 auto;min-height:240px;max-height:36vh;
+  display:grid;grid-template-columns:72px minmax(0,1fr);gap:8px;
+  padding:8px;background:var(--surface);border:1px solid var(--line);border-radius:14px;
+  overflow:hidden;
+}
+.seq-labels{display:grid;grid-template-rows:repeat(4,minmax(44px,1fr));gap:6px;padding-top:24px;min-width:0;min-height:0}
+.seq-label{
+  display:flex;align-items:center;gap:6px;min-height:44px;
+  font-size:12px;font-weight:700;color:var(--muted);white-space:nowrap;overflow:hidden;
+}
+.seq-label i{width:7px;height:7px;border-radius:2px;background:var(--track-color,var(--accent));flex:none}
+.seq-scroll{overflow:auto;min-width:0;min-height:0;scrollbar-width:thin;scrollbar-color:var(--surface-3) transparent}
+.seq-scroll::-webkit-scrollbar{width:6px;height:6px}
+.seq-scroll::-webkit-scrollbar-thumb{background:var(--surface-3);border-radius:999px}
+.seq-inner{min-width:calc(var(--steps) * 44px + (var(--steps) - 1) * 4px);height:100%;display:flex;flex-direction:column}
+.seq-ruler{
+  display:grid;grid-template-columns:repeat(var(--steps),44px);gap:4px;
+  height:18px;flex:none;align-items:center;
+}
+.seq-ruler span{font-family:var(--mono);font-size:12px;color:var(--muted);text-align:center;font-variant-numeric:tabular-nums}
+.seq-ruler span.beat{color:var(--text);font-weight:700}
+#seqRows{flex:1 1 auto;min-height:0;display:grid;grid-template-rows:repeat(4,minmax(44px,1fr));gap:6px;margin-top:6px}
+.seq-row{display:grid;grid-template-columns:repeat(var(--steps),44px);gap:4px;min-height:0}
+.step-btn{
+  width:44px;height:100%;min-height:44px;border-radius:9px;border:1px solid var(--line);
+  background:var(--surface-2);position:relative;
+  transition:background .12s ease,border-color .12s ease,transform .08s ease;
+}
+.step-btn:hover{border-color:var(--track-color,var(--accent))}
+.step-btn:active{transform:scale(.94)}
+.step-btn.on{background:var(--track-color,var(--accent));border-color:var(--track-color,var(--accent));box-shadow:inset 0 -4px 0 rgba(0,0,0,.2)}
+.step-btn.on::after{content:'';position:absolute;inset:9px;border-radius:4px;background:rgba(0,0,0,.18)}
+.step-btn.current{outline:2px solid var(--accent);outline-offset:-2px}
+.step-btn.beat-start{border-left:2px solid color-mix(in srgb,var(--muted) 38%,var(--line))}
+.step-btn.hit{animation:stepHit .18s ease}
+@keyframes stepHit{0%{transform:scale(.9)}100%{transform:scale(1)}}
+
+.pads{
+  flex:1 1 auto;min-height:0;
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
+  grid-template-rows:repeat(4,minmax(56px,1fr));
+  gap:6px;width:100%;
+}
+.pad{
+  min-height:0;border-radius:12px;border:1px solid var(--line);
+  background:var(--surface-2);padding:8px;text-align:left;
+  display:flex;flex-direction:column;justify-content:space-between;gap:2px;
+  position:relative;overflow:hidden;touch-action:none;
+  transition:background .1s ease,border-color .1s ease,transform .08s ease;
+}
+.pad::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--pad-color,var(--accent))}
+.pad:hover{border-color:var(--pad-color,var(--accent))}
+.pad:active,.pad.active{transform:scale(.97);background:color-mix(in srgb,var(--pad-color,var(--accent)) 18%,var(--surface))}
+.pad b{font-size:12px;font-weight:700;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.pad i{font-style:normal;font-family:var(--mono);font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+
+/* ---------------- 姿态 ---------------- */
+.sensor-panel{
+  background:var(--bg);
+  padding:calc(16px + env(safe-area-inset-top)) 12px calc(14px + env(safe-area-inset-bottom));
+  gap:10px;
+  overflow-y:auto;
+}
+.axis-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;flex:none}
+.axis{
+  background:var(--surface);border:1px solid var(--line);border-radius:14px;
+  padding:12px 10px;min-width:0;
+}
+.axis span{display:block;font-size:12px;font-weight:700;letter-spacing:.08em;color:var(--muted);white-space:nowrap}
+.axis b{display:block;font-family:var(--mono);font-size:clamp(20px,7vw,30px);font-weight:700;line-height:1.3;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.axis i{font-style:normal;font-size:12px;color:var(--muted)}
+.meter-block{
+  background:var(--surface);border:1px solid var(--line);border-radius:14px;
+  padding:12px;display:flex;flex-direction:column;gap:10px;flex:none;
+}
+.meter-row{display:grid;grid-template-columns:36px minmax(0,1fr) 48px;gap:10px;align-items:center}
+.meter-row>span{font-size:12px;font-weight:700;color:var(--muted)}
+.meter{height:10px;border-radius:999px;background:var(--surface-3);overflow:hidden}
+.meter i{display:block;height:100%;width:50%;border-radius:inherit;background:linear-gradient(90deg,var(--accent),#FF8C82);transition:width .12s linear}
+.meter-row b{font-family:var(--mono);font-size:13px;text-align:right;font-variant-numeric:tabular-nums}
+.motion-line{
+  background:var(--surface);border:1px solid var(--line);border-radius:14px;
+  padding:12px;font-family:var(--mono);font-size:12px;color:var(--muted);
+  line-height:1.5;overflow-wrap:anywhere;flex:none;
+}
+.tilt-stage{flex:1 1 auto;min-height:140px;display:grid;place-items:center;padding:4px 0}
+.tilt-ring{
+  position:relative;width:min(72vw,300px);aspect-ratio:1;border-radius:50%;
+  border:1px solid var(--line);
+  background:radial-gradient(circle at 50% 42%,#211C29 0%,#131017 68%);
+  box-shadow:inset 0 0 36px rgba(0,0,0,.55),0 8px 30px rgba(0,0,0,.28);
+}
+.tilt-ring::before,.tilt-ring::after{content:'';position:absolute;background:color-mix(in srgb,var(--line) 88%,transparent)}
+.tilt-ring::before{left:50%;top:8%;bottom:8%;width:1px}
+.tilt-ring::after{top:50%;left:8%;right:8%;height:1px}
+.tilt-ring .ring-inner{position:absolute;inset:22%;border-radius:50%;border:1px dashed color-mix(in srgb,var(--line) 70%,transparent)}
+.tilt-bubble{
+  position:absolute;left:50%;top:50%;width:30px;height:30px;border-radius:50%;
+  background:radial-gradient(circle at 34% 28%,#FFE8BB 0%,var(--accent) 52%,#D08A1C 100%);
+  box-shadow:0 0 20px rgba(255,196,107,.5),0 5px 12px rgba(0,0,0,.45);
+  transform:translate(-50%,-50%);
+  transition:transform .12s linear;
+}
+.sensor-actions{margin-top:auto;padding-top:8px;flex:none}
+.wide-btn{
+  width:100%;min-height:48px;border-radius:14px;
+  background:var(--accent);color:var(--on-accent);
+  font-size:14px;font-weight:700;letter-spacing:.02em;
+  transition:filter .15s ease,transform .1s ease;
+}
+.wide-btn:active{transform:scale(.98)}
+.wide-btn:hover{filter:brightness(1.04)}
+.wide-btn.on{background:var(--surface-2);color:var(--success);border:1px solid color-mix(in srgb,var(--success) 40%,var(--line))}
+
+/* ---------------- 连接 ---------------- */
+.status-panel{
+  background:var(--bg);
+  padding:calc(16px + env(safe-area-inset-top)) 12px calc(14px + env(safe-area-inset-bottom));
+  gap:12px;
+  overflow-y:auto;
+}
+.status-panel .log-list{flex:1 1 auto;max-height:none}
+.conn{
+  display:flex;align-items:center;gap:10px;min-height:56px;padding:0 4px;
+  font-size:22px;font-weight:700;color:var(--muted);
+  transition:color .2s ease;
+}
+.conn .dot{width:12px;height:12px;border-radius:50%;background:var(--muted);flex:none;transition:.2s}
+.conn.on{color:var(--success)}
+.conn.on .dot{background:var(--success);box-shadow:0 0 0 5px rgba(87,214,139,.14),0 0 16px rgba(87,214,139,.55)}
+.conn.off{color:var(--danger)}
+.conn.off .dot{background:var(--danger)}
+.ws-url{
+  font-family:var(--mono);font-size:12px;font-weight:600;color:var(--muted);
+  overflow-wrap:anywhere;line-height:1.4;padding:0 4px 4px;
+}
+.status-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;flex:none}
+.status-stat{
+  background:var(--surface);border:1px solid var(--line);border-radius:14px;
+  padding:10px 12px;display:flex;flex-direction:column;gap:1px;min-width:0;
+}
+.status-stat b{font-family:var(--mono);font-size:20px;font-weight:700;line-height:1.25;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.status-stat span{font-size:12px;color:var(--muted);white-space:nowrap}
+.last-msg{
+  display:flex;align-items:flex-start;gap:8px;min-width:0;
+  background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px;
+}
+.last-msg>span{font-size:12px;font-weight:700;color:var(--muted);white-space:nowrap;padding-top:1px}
+.last-msg code{font-family:var(--mono);font-size:12px;color:var(--text);overflow-wrap:anywhere;line-height:1.5;max-height:64px;overflow:auto;min-width:0}
+.log-list{
+  margin:0;background:var(--surface);border:1px solid var(--line);border-radius:12px;
+  padding:10px 12px;font-family:var(--mono);font-size:12px;line-height:1.6;color:var(--muted);
+  flex:1 1 auto;min-height:80px;max-height:200px;overflow:auto;white-space:pre-wrap;word-break:break-all;
+}
+.log-list .up{color:var(--text)}
+.log-list .srv{color:var(--accent)}
+
+/* ---------------- 右侧栏 ---------------- */
+.side-rail{
+  flex:0 0 var(--rail-w);
+  width:var(--rail-w);
+  height:100%;
+  display:flex;flex-direction:column;align-items:center;justify-content:space-between;
+  padding:calc(10px + env(safe-area-inset-top)) 0 calc(10px + env(safe-area-inset-bottom));
+  background:linear-gradient(180deg,#17131E 0%,#100D15 100%);
+  border-left:1px solid var(--line);
+  overflow-y:auto;overflow-x:hidden;
+  scrollbar-width:none;
+  z-index:5;
+}
+.side-rail::-webkit-scrollbar{display:none}
+.rail-top,.rail-bottom{display:flex;flex-direction:column;align-items:center;gap:8px;width:100%;flex:none}
+.rail-dot{
+  width:10px;height:10px;border-radius:50%;background:#635B72;flex:none;
+  box-shadow:0 0 0 4px rgba(255,255,255,.035);
+  transition:background .2s ease,box-shadow .2s ease;
+}
+.rail-dot.on{background:var(--success);box-shadow:0 0 0 4px rgba(87,214,139,.16),0 0 14px rgba(87,214,139,.65)}
+.rail-dot.off{background:var(--danger);box-shadow:0 0 0 4px rgba(255,140,130,.14)}
+.rail-page{
+  font-size:12px;font-weight:700;color:var(--muted);letter-spacing:.08em;
+  white-space:nowrap;line-height:1.2;margin-bottom:2px;
+}
+.rail-btn{
+  width:48px;height:48px;border-radius:14px;
+  display:grid;place-items:center;
+  color:var(--muted);background:transparent;border:1px solid transparent;
+  transition:background .16s ease,color .16s ease,transform .1s ease;
+}
+.rail-btn:hover{background:var(--surface-2);color:var(--text)}
+.rail-btn:active{transform:scale(.94)}
+.rail-btn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.rail-btn.commit{background:var(--accent);color:var(--on-accent);box-shadow:0 6px 18px rgba(255,179,71,.22);font-size:20px;font-weight:800;line-height:1}
+.rail-btn.commit:hover{filter:brightness(1.04);background:var(--accent)}
+.rail-btn.clear{font-size:19px;line-height:1}
+.rail-btn.done{background:var(--success);color:#05240F;box-shadow:0 6px 18px rgba(87,214,139,.25)}
+.rail-bottom{width:100%;gap:6px;padding-top:8px;border-top:1px solid var(--line)}
+.rail-meter{
+  width:100%;display:flex;flex-direction:column;align-items:center;gap:1px;
+  padding:6px 2px;border-radius:10px;
+}
+button.rail-meter:hover{background:var(--surface-2)}
+.rail-meter span{font-size:12px;color:var(--muted);line-height:1.2;white-space:nowrap}
+.rail-meter b{
+  font-family:var(--mono);font-size:14px;font-weight:700;line-height:1.3;
+  color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap;
+  transition:color .12s ease;
+}
+.rail-meter b.pulse{color:var(--accent)}
+
+/* ---------------- 横屏适配 ---------------- */
+@media (orientation:landscape) and (max-height:520px){
+  :root{--rail-w:72px}
+  .rhythm-panel{padding:6px 8px calc(6px + env(safe-area-inset-bottom));gap:6px}
+  .rhythm-top{gap:6px}
+  .seq-shell{flex:1 1 auto;max-height:none;min-height:0}
+  .pads{flex:0 0 auto;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(2,46px);gap:5px}
+  .pad{min-height:46px;padding:5px 8px;border-radius:10px}
+  .pad b{font-size:12px}
+  .pad i{display:none}
+  .sensor-panel.active{display:grid;grid-template-columns:120px minmax(0,1fr) 140px;grid-template-rows:auto 1fr;gap:8px;align-items:start;overflow:hidden}
+  .sensor-panel .axis-row{grid-column:1;grid-row:1 / span 2;grid-template-columns:1fr;grid-template-rows:repeat(3,minmax(0,1fr));width:auto;height:100%}
+  .sensor-panel .meter-block{grid-column:2;grid-row:1;width:100%;align-self:start}
+  .sensor-panel .motion-line{display:none}
+  .tilt-stage{grid-column:2;grid-row:2;min-height:0;min-width:0;display:grid;place-items:center;padding:0}
+  .tilt-ring{width:min(28vw,160px)}
+  .sensor-actions{grid-column:3;grid-row:1 / span 2;align-self:end;width:140px;padding:0}
+  .status-panel{padding:10px 12px}
+  .log-list{max-height:none;min-height:40px}
+}
+@media (max-width:520px){
+  .seq-ruler{display:none}
+  .seq-labels{padding-top:0}
+  #seqRows{margin-top:0}
+}
+@media (max-width:370px){
+  :root{--rail-w:64px}
+  .rail-btn{width:46px;height:46px}
+}
+
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+}
+</style>
+</head>
+<body>
+<div class="app-shell" id="appShell">
+  <main class="stage" id="stage">
+    <!-- 旋律：全屏 MIDI 键盘 -->
+    <section class="tab-panel melody-panel active" data-tab="melody" aria-label="旋律动机">
+      <div class="piano-viewport" id="pianoViewport">
+        <div class="piano" id="piano" aria-label="MIDI 键盘 C3 到 B4"></div>
+      </div>
+      <div hidden>
+        <select id="melodyQuant">
+          <option value="1/16" selected>1/16</option>
+          <option value="1/8T">1/8T</option>
+        </select>
+        <input type="checkbox" id="glideToggle">
+        <button id="clearMelody" type="button">清空旋律</button>
+        <span id="velChip">力度 <strong>96</strong></span>
+        <b id="melCount">0</b><b id="melRange">—</b><b id="melContour">—</b>
+      </div>
+    </section>
+
+    <!-- 律动 -->
+    <section class="tab-panel rhythm-panel" data-tab="rhythm" aria-label="律动动机">
+      <div class="rhythm-top">
+        <button class="transport-btn play" id="playBtn" type="button" aria-label="播放律动">
+          <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+        </button>
+        <button class="transport-btn stop-btn" id="stopBtn" type="button" aria-label="停止律动">
+          <svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+        </button>
+        <label class="bpm-field" for="bpmInput">BPM
+          <input type="number" id="bpmInput" value="112" min="60" max="180" step="1" inputmode="numeric">
+        </label>
+        <div class="seg" id="barsSeg" role="group" aria-label="循环小节数">
+          <button type="button" data-bars="1" class="on">1</button>
+          <button type="button" data-bars="2">2</button>
+        </div>
+        <label class="rec-toggle"><input type="checkbox" id="recToggle"><span class="rec-dot" aria-hidden="true"></span>REC</label>
+      </div>
+      <div class="seq-shell">
+        <div class="seq-labels" id="seqLabels"></div>
+        <div class="seq-scroll" id="seqScroll">
+          <div class="seq-inner" id="seqInner">
+            <div class="seq-ruler" id="seqRuler"></div>
+            <div id="seqRows"></div>
+          </div>
+        </div>
+      </div>
+      <div class="pads" id="pads"></div>
+      <div hidden>
+        <button id="clearRhythm" type="button">清空律动</button>
+        <b id="rhythmHits">0</b><b id="rhythmBars">1 小节</b><b id="rhythmBpm">112</b>
+      </div>
+    </section>
+
+    <!-- 姿态 -->
+    <section class="tab-panel sensor-panel" data-tab="sensor" aria-label="姿态控制">
+      <div class="axis-row">
+        <div class="axis"><span>X · γ</span><b id="sx">0.0</b><i>左右倾斜 °</i></div>
+        <div class="axis"><span>Y · β</span><b id="sy">0.0</b><i>前后倾斜 °</i></div>
+        <div class="axis"><span>Z · α</span><b id="sz">0.0</b><i>罗盘方向 °</i></div>
+      </div>
+      <div class="meter-block">
+        <div class="meter-row"><span>密度</span><div class="meter"><i id="densityBar"></i></div><b id="densityVal">0.50</b></div>
+        <div class="meter-row"><span>张力</span><div class="meter"><i id="tensionBar"></i></div><b id="tensionVal">0.30</b></div>
+      </div>
+      <div class="motion-line" id="motionLine">加速度 X 0.00 · Y 0.00 · Z 9.78</div>
+      <div class="tilt-stage" aria-hidden="true">
+        <div class="tilt-ring">
+          <span class="ring-inner"></span>
+          <span class="tilt-bubble" id="tiltBubble"></span>
+        </div>
+      </div>
+      <div class="sensor-actions">
+        <button class="wide-btn" id="sensorPerm" type="button">启用传感器</button>
+      </div>
+      <label hidden><input type="checkbox" id="sensorToggle"></label>
+    </section>
+
+    <!-- 连接 -->
+    <section class="tab-panel status-panel" data-tab="status" aria-label="连接状态">
+      <div class="conn" id="connPill" role="status" aria-live="polite">
+        <span class="dot" aria-hidden="true"></span>
+        <span id="connText">连接中</span>
+      </div>
+      <div class="ws-url" id="wsUrl">ws://127.0.0.1:5401</div>
+      <div class="status-grid">
+        <div class="status-stat"><b id="sendCount">0</b><span>已发送</span></div>
+        <div class="status-stat"><b id="ackCount">0</b><span>服务端回执</span></div>
+        <div class="status-stat"><b id="latency">—</b><span>延迟</span></div>
+      </div>
+      <button class="wide-btn" id="reconnectBtn" type="button">重新连接</button>
+      <div class="last-msg"><span>最后发送</span><code id="lastMsg">等待第一条消息…</code></div>
+      <pre class="log-list" id="logList">等待第一条消息…</pre>
+      <button id="clearLog" type="button" hidden>清空日志</button>
+    </section>
+  </main>
+
+  <aside class="side-rail" id="sideRail" aria-label="控制侧栏">
+    <div class="rail-top">
+      <span class="rail-dot" id="railDot" title="连接状态"></span>
+      <span class="rail-page" id="railPage">旋律</span>
+      <button class="rail-btn" id="railMenu" type="button" aria-label="切换页面" title="切换页面：旋律 / 律动 / 姿态 / 连接">
+        <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+      <button class="rail-btn commit" id="railCommit" type="button" aria-label="确认动机" title="确认动机">✓</button>
+      <button class="rail-btn clear" id="railClear" type="button" aria-label="清空当前页" title="清空当前页">⌫</button>
+    </div>
+    <div class="rail-bottom">
+      <div class="rail-meter"><span>力度</span><b id="railVel">96</b></div>
+      <button class="rail-meter" id="railQuant" type="button" title="点击切换量化">
+        <span>量化</span><b id="railQuantVal">1/16</b>
+      </button>
+    </div>
+  </aside>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  /* ======================= 基础工具 ======================= */
+  const $ = (id) => document.getElementById(id);
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, Number(v)));
+  const noteNames = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+  const noteName = (p) => noteNames[((p % 12) + 12) % 12] + (Math.floor(p / 12) - 1);
+  const fmt = (v, digits = 1) => Number(v).toFixed(digits);
+
+  const WS_PORT = 5401;
+  const wsHost = location.hostname || "127.0.0.1";
+  const wsScheme = location.protocol === "https:" ? "wss" : "ws";
+  const WS_URL = `${wsScheme}://${wsHost}:${WS_PORT}`;
+  const API_BASE = location.port === String(WS_PORT)
+    ? ""
+    : `${location.protocol === "https:" ? "https" : "http"}://${wsHost}:${WS_PORT}`;
+
+  $("wsUrl").textContent = WS_URL;
+
+  /* ======================= 页面切换 ======================= */
+  const TAB_ORDER = ["melody", "rhythm", "sensor", "status"];
+  const TAB_LABEL = { melody: "旋律", rhythm: "律动", sensor: "姿态", status: "连接" };
+  let currentTab = "melody";
+
+  function showTab(name) {
+    if (!TAB_ORDER.includes(name)) name = "melody";
+    currentTab = name;
+    document.querySelectorAll(".tab-panel").forEach((panel) => {
+      panel.classList.toggle("active", panel.dataset.tab === name);
+    });
+    const page = $("railPage");
+    if (page) page.textContent = TAB_LABEL[name];
+    if (history.replaceState) history.replaceState(null, "", "#" + name);
+    if (name === "melody") requestAnimationFrame(() => fitPiano());
+    if (name === "sensor") requestAnimationFrame(() => renderSensor());
+  }
+
+  /* ======================= WebSocket ======================= */
+  let ws = null;
+  let reconnectTimer = null;
+  let reconnectAttempts = 0;
+  let sendCount = 0;
+  let ackCount = 0;
+  let latencyMs = null;
+  let pingTimer = null;
+  const outbox = [];
+  const logLines = [];
+
+  const connPill = $("connPill");
+  const connText = $("connText");
+  const sendCountEl = $("sendCount");
+  const ackCountEl = $("ackCount");
+  const latencyEl = $("latency");
+  const railDot = $("railDot");
+
+  function setConn(state, text) {
+    connPill.classList.remove("on", "off");
+    if (state === "on") connPill.classList.add("on");
+    if (state === "off") connPill.classList.add("off");
+    connText.textContent = text;
+    if (railDot) {
+      railDot.classList.toggle("on", state === "on");
+      railDot.classList.toggle("off", state === "off");
+      railDot.title = text;
+    }
+  }
+
+  function shortJson(obj) {
+    try {
+      const text = JSON.stringify(obj);
+      return text.length > 150 ? text.slice(0, 147) + "…" : text;
+    } catch (e) {
+      return String(obj);
+    }
+  }
+
+  function addLog(obj, direction = "up") {
+    const time = new Date().toLocaleTimeString("zh-CN", { hour12: false });
+    const prefix = direction === "srv" ? "↓" : "↑";
+    logLines.unshift(`<span class="${direction}">${time} ${prefix} ${escapeHtml(shortJson(obj))}</span>`);
+    if (logLines.length > 6) logLines.length = 6;
+    const list = $("logList");
+    if (list) list.innerHTML = logLines.join("\n");
+    const last = $("lastMsg");
+    if (last) last.textContent = shortJson(obj);
+  }
+
+  function escapeHtml(text) {
+    return String(text).replace(/[&<>"']/g, (c) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[c]));
+  }
+
+  function send(obj, options = {}) {
+    const message = Object.assign({ ts: Date.now() }, obj);
+    if (!options.quiet) addLog(message, "up");
+    sendCount += 1;
+    if (sendCountEl) sendCountEl.textContent = String(sendCount);
+    const text = JSON.stringify(message);
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(text);
+    } else if (outbox.length < 64) {
+      outbox.push(text);
+    }
+  }
+
+  function flushOutbox() {
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    while (outbox.length) {
+      const text = outbox.shift();
+      try { ws.send(text); } catch (e) { break; }
+    }
+  }
+
+  function connect() {
+    if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
+    clearTimeout(reconnectTimer);
+    setConn("connecting", "连接中");
+    try {
+      ws = new WebSocket(WS_URL);
+    } catch (error) {
+      setConn("off", "地址无效");
+      scheduleReconnect();
+      return;
+    }
+    ws.onopen = () => {
+      reconnectAttempts = 0;
+      setConn("on", "已连接");
+      send({ type: "hello", client: "jazzamb-mobile", version: "1.0", ua: navigator.userAgent }, { quiet: true });
+      flushOutbox();
+      fetchMotif();
+      clearInterval(pingTimer);
+      pingTimer = setInterval(() => {
+        if (ws && ws.readyState === WebSocket.OPEN) send({ type: "ping", ts: Date.now() }, { quiet: true });
+      }, 10000);
+    };
+    ws.onmessage = (event) => {
+      let msg;
+      try { msg = JSON.parse(event.data); } catch (e) { return; }
+      if (msg.type === "pong") {
+        latencyMs = Math.max(0, Date.now() - Number(msg.ts || Date.now()));
+        if (latencyEl) latencyEl.textContent = `${latencyMs}ms`;
+      } else if (msg.type === "state") {
+        if (msg.stats && Number.isFinite(Number(msg.stats.messages))) {
+          ackCount = Number(msg.stats.messages);
+          if (ackCountEl) ackCountEl.textContent = String(ackCount);
+        }
+      } else if (msg.type === "error") {
+        addLog(msg, "srv");
+      }
+    };
+    ws.onclose = () => {
+      setConn("off", "已断开");
+      clearInterval(pingTimer);
+      scheduleReconnect();
+    };
+    ws.onerror = () => {
+      setConn("off", "连接失败");
+    };
+  }
+
+  function scheduleReconnect() {
+    clearTimeout(reconnectTimer);
+    reconnectAttempts += 1;
+    const delay = Math.min(8000, 500 * Math.pow(2, Math.min(4, reconnectAttempts - 1)));
+    reconnectTimer = setTimeout(connect, delay);
+  }
+
+  $("reconnectBtn").addEventListener("click", () => {
+    reconnectAttempts = 0;
+    if (ws) { try { ws.close(); } catch (e) {} }
+    connect();
+  });
+
+  /* ======================= 服务端水合 ======================= */
+  function fetchMotif() {
+    fetch(`${API_BASE}/motifs`, { cache: "no-store" })
+      .then((response) => response.ok ? response.json() : null)
+      .then((data) => { if (data) hydrateFromServer(data); })
+      .catch(() => {});
+  }
+
+  function hydrateFromServer(data) {
+    if (data.bpm) {
+      state.bpm = clamp(data.bpm, 60, 180);
+      $("bpmInput").value = String(state.bpm);
+    }
+    const melody = data.melody || {};
+    if (Array.isArray(melody.pitch_sequence) && melody.pitch_sequence.length) {
+      localMelody = melody.pitch_sequence.slice(-64).map(Number);
+      updateMelodyStats(melody);
+    }
+    const rhythm = data.rhythm || {};
+    if (rhythm.tracks && typeof rhythm.tracks === "object") {
+      ["kick", "snare", "hat", "open_hat"].forEach((key) => {
+        const steps = Array.isArray(rhythm.tracks[key]) ? rhythm.tracks[key] : [];
+        state.grid[key] = new Set(steps.map(Number).filter((n) => Number.isFinite(n)));
+      });
+      if (rhythm.bars) {
+        state.bars = clamp(rhythm.bars, 1, 2);
+        updateBarsButtons();
+      }
+      buildSequencer();
+    }
+  }
+
+  /* ======================= Web Audio 即时发声 ======================= */
+  let previewCtx = null;
+  function playPreviewNote(note, velocity) {
+    try {
+      if (!previewCtx) previewCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (previewCtx.state === "suspended") previewCtx.resume();
+      const freq = 440 * Math.pow(2, (note - 69) / 12);
+      const now = previewCtx.currentTime;
+      const osc = previewCtx.createOscillator();
+      const gain = previewCtx.createGain();
+      osc.type = "triangle";
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(Math.max(0.05, (velocity / 127) * 0.28), now + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.45);
+      osc.connect(gain);
+      gain.connect(previewCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.5);
+    } catch (e) { /* AudioContext 不可用则静默 */ }
+  }
+
+  /* ======================= 旋律：钢琴 ======================= */
+  const WHITE_NOTES = [48, 50, 52, 53, 55, 57, 59, 60, 62, 64, 65, 67, 69, 71];
+  const BLACK_NOTES = [49, 51, 54, 56, 58, 61, 63, 66, 68, 70];
+  const piano = $("piano");
+  const activePointers = new Map();
+  let localMelody = [];
+  let melodyTakeStarted = false;
+
+  function buildPiano() {
+    piano.innerHTML = "";
+    WHITE_NOTES.forEach((note) => {
+      const key = document.createElement("button");
+      key.type = "button";
+      key.className = "piano-key key-white";
+      key.dataset.note = String(note);
+      key.dataset.name = noteName(note);
+      key.setAttribute("aria-label", `${noteName(note)} 白键`);
+      key.textContent = noteName(note);
+      piano.appendChild(key);
+    });
+    BLACK_NOTES.forEach((note) => {
+      const key = document.createElement("button");
+      key.type = "button";
+      key.className = "piano-key key-black";
+      key.dataset.note = String(note);
+      key.dataset.name = noteName(note);
+      key.setAttribute("aria-label", `${noteName(note)} 黑键`);
+      key.textContent = noteName(note);
+      const whiteIndex = WHITE_NOTES.findIndex((n) => n > note) - 1;
+      const leftPercent = ((whiteIndex + 1) / WHITE_NOTES.length) * 100;
+      key.style.left = `calc(${leftPercent}% - (100% / ${WHITE_NOTES.length} * 0.31))`;
+      piano.appendChild(key);
+    });
+  }
+
+  function velocityFromPointer(event, element) {
+    const rect = element.getBoundingClientRect();
+    const rotated = piano.classList.contains("rotated");
+    const ratio = rotated
+      ? clamp((rect.right - event.clientX) / Math.max(1, rect.width), 0, 1)
+      : clamp((event.clientY - rect.top) / Math.max(1, rect.height), 0, 1);
+    return Math.round(clamp(40 + ratio * 75 + (Math.random() * 4 - 2), 40, 115));
+  }
+
+  function keyAtPoint(x, y) {
+    const element = document.elementFromPoint(x, y);
+    return element ? element.closest(".piano-key") : null;
+  }
+
+  function setVelocityDisplay(velocity) {
+    const railVel = $("railVel");
+    if (railVel) {
+      railVel.textContent = String(velocity);
+      railVel.classList.add("pulse");
+      setTimeout(() => railVel.classList.remove("pulse"), 140);
+    }
+    const chip = $("velChip");
+    if (chip) chip.innerHTML = `力度 <strong>${velocity}</strong>`;
+  }
+
+  function pressKey(element, pointerId, event) {
+    const note = Number(element.dataset.note);
+    const velocity = velocityFromPointer(event, element);
+    // 每个页面会话的第一次弹奏 = 一次新的 take：先清空旧旋律再开始记录。
+    if (!melodyTakeStarted) {
+      melodyTakeStarted = true;
+      localMelody = [];
+      send({
+        type: "transport", action: "start", target: "melody",
+        bpm: state.bpm, quantize: $("melodyQuant").value
+      }, { quiet: true });
+      updateMelodyStats();
+    }
+    activePointers.set(pointerId, { note, element });
+    element.classList.add("active");
+    playPreviewNote(note, velocity);
+    setVelocityDisplay(velocity);
+    if (localMelody.length >= 64) localMelody.shift();
+    localMelody.push(note);
+    updateMelodyStats();
+    send({
+      type: "note_on",
+      note,
+      velocity,
+      channel: 1,
+      source: "keyboard",
+      quantize: $("melodyQuant").value
+    });
+  }
+
+  function releasePointer(pointerId) {
+    const entry = activePointers.get(pointerId);
+    if (!entry) return;
+    activePointers.delete(pointerId);
+    entry.element.classList.remove("active");
+    send({
+      type: "note_off",
+      note: entry.note,
+      velocity: 0,
+      channel: 1,
+      source: "keyboard",
+      quantize: $("melodyQuant").value
+    }, { quiet: true });
+  }
+
+  function releaseAllPointers() {
+    Array.from(activePointers.keys()).forEach(releasePointer);
+  }
+
+  piano.addEventListener("pointerdown", (event) => {
+    const key = event.target.closest(".piano-key");
+    if (!key) return;
+    event.preventDefault();
+    try { key.setPointerCapture(event.pointerId); } catch (e) {}
+    pressKey(key, event.pointerId, event);
+  });
+
+  window.addEventListener("pointermove", (event) => {
+    if (!$("glideToggle").checked) return;
+    const entry = activePointers.get(event.pointerId);
+    if (!entry) return;
+    const key = keyAtPoint(event.clientX, event.clientY);
+    if (key && key !== entry.element && key.dataset.note) {
+      const note = Number(key.dataset.note);
+      const velocity = velocityFromPointer(event, key);
+      entry.element.classList.remove("active");
+      entry.note = note;
+      entry.element = key;
+      key.classList.add("active");
+      setVelocityDisplay(velocity);
+      send({
+        type: "note_on",
+        note,
+        velocity,
+        channel: 1,
+        source: "keyboard",
+        quantize: $("melodyQuant").value
+      });
+    }
+  }, { passive: true });
+
+  window.addEventListener("pointerup", (event) => releasePointer(event.pointerId));
+  window.addEventListener("pointercancel", (event) => releasePointer(event.pointerId));
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) releaseAllPointers();
+  });
+
+  function contourOf(pitches) {
+    if (pitches.length < 3) return "wave";
+    const first = pitches[0];
+    const last = pitches[pitches.length - 1];
+    const peak = pitches.indexOf(Math.max(...pitches));
+    const valley = pitches.indexOf(Math.min(...pitches));
+    if (last - first >= 3 && peak >= pitches.length - 2) return "asc";
+    if (first - last >= 3 && valley >= pitches.length - 2) return "desc";
+    if (peak > 0 && peak < pitches.length - 1 && Math.max(...pitches) - Math.min(first, last) >= 2) return "arch";
+    return "wave";
+  }
+
+  const contourLabels = { asc: "上行", desc: "下行", arch: "拱形", wave: "波浪" };
+
+  function updateMelodyStats(snapshot) {
+    const pitches = snapshot && Array.isArray(snapshot.pitch_sequence)
+      ? snapshot.pitch_sequence.map(Number)
+      : localMelody.slice();
+    const count = snapshot && Number.isFinite(Number(snapshot.note_count))
+      ? Number(snapshot.note_count)
+      : pitches.length;
+    const countEl = $("melCount");
+    if (countEl) countEl.textContent = String(count);
+    const rangeEl = $("melRange");
+    const contourEl = $("melContour");
+    if (pitches.length) {
+      const low = Math.min(...pitches);
+      const high = Math.max(...pitches);
+      if (rangeEl) rangeEl.textContent = `${noteName(low)}–${noteName(high)}`;
+      if (contourEl) contourEl.textContent = contourLabels[contourOf(pitches)] || "波浪";
+    } else {
+      if (rangeEl) rangeEl.textContent = "—";
+      if (contourEl) contourEl.textContent = "—";
+    }
+  }
+
+  function clearMelodyData() {
+    localMelody = [];
+    melodyTakeStarted = false;
+    updateMelodyStats();
+    send({ type: "transport", action: "clear", target: "melody" });
+  }
+
+  $("clearMelody").addEventListener("click", clearMelodyData);
+
+  /* ======================= 律动：序列 + 打击垫 ======================= */
+  const TRACKS = [
+    { id: "kick", label: "Kick", note: 36, color: "#FFB86B" },
+    { id: "snare", label: "Snare", note: 38, color: "#FF8A9B" },
+    { id: "hat", label: "Hat", note: 42, color: "#8FD9C4" },
+    { id: "open_hat", label: "Open Hat", note: 46, color: "#B3A4FF" }
+  ];
+
+  const PADS = [
+    { note: 36, label: "Kick", short: "底鼓", track: "kick" },
+    { note: 38, label: "Snare", short: "军鼓", track: "snare" },
+    { note: 42, label: "Cl.Hat", short: "闭镲", track: "hat" },
+    { note: 46, label: "Op.Hat", short: "开镲", track: "open_hat" },
+    { note: 41, label: "Low", short: "低鼓", color: "#FFB86B" },
+    { note: 45, label: "Mid", short: "中鼓", color: "#FFB86B" },
+    { note: 47, label: "Hi-Mid", short: "中高", color: "#FFB86B" },
+    { note: 50, label: "High", short: "高鼓", color: "#FFB86B" },
+    { note: 39, label: "Clap", short: "拍手", color: "#FF8A9B" },
+    { note: 37, label: "Rim", short: "鼓边", color: "#FF8A9B" },
+    { note: 56, label: "Cowbell", short: "牛铃", color: "#FF8A9B" },
+    { note: 54, label: "Tamb.", short: "铃鼓", color: "#FF8A9B" },
+    { note: 49, label: "Crash", short: "强镲", color: "#B3A4FF" },
+    { note: 51, label: "Ride", short: "吊镲", color: "#B3A4FF" },
+    { note: 53, label: "Bell", short: "镲铃", color: "#B3A4FF" },
+    { note: 55, label: "Splash", short: "水镲", color: "#B3A4FF" }
+  ];
+
+  const state = {
+    bpm: 112,
+    bars: 1,
+    grid: {
+      kick: new Set([0, 4, 8, 12]),
+      snare: new Set([4, 12]),
+      hat: new Set([0, 2, 4, 6, 8, 10, 12, 14]),
+      open_hat: new Set([14])
+    },
+    playing: false,
+    timer: null,
+    startTime: 0,
+    lastStep: -1,
+    currentStep: -1,
+    rec: false
+  };
+
+  const totalSteps = () => state.bars * 16;
+
+  function trackByNote(note) {
+    return TRACKS.find((track) => track.note === Number(note)) || null;
+  }
+
+  function buildSequencer() {
+    const steps = totalSteps();
+    $("seqInner").style.setProperty("--steps", String(steps));
+
+    const labels = $("seqLabels");
+    labels.innerHTML = "";
+    TRACKS.forEach((track) => {
+      const row = document.createElement("div");
+      row.className = "seq-label";
+      row.style.setProperty("--track-color", track.color);
+      row.innerHTML = `<i></i>${track.label}`;
+      labels.appendChild(row);
+    });
+
+    const ruler = $("seqRuler");
+    ruler.innerHTML = "";
+    for (let step = 0; step < steps; step += 1) {
+      const item = document.createElement("span");
+      item.textContent = String(step + 1);
+      if (step % 4 === 0) item.classList.add("beat");
+      ruler.appendChild(item);
+    }
+
+    const rows = $("seqRows");
+    rows.innerHTML = "";
+    TRACKS.forEach((track) => {
+      const row = document.createElement("div");
+      row.className = "seq-row";
+      row.style.setProperty("--track-color", track.color);
+      for (let step = 0; step < steps; step += 1) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "step-btn";
+        button.dataset.track = track.id;
+        button.dataset.step = String(step);
+        button.setAttribute("aria-label", `${track.label} 第 ${step + 1} 步`);
+        if (state.grid[track.id] && state.grid[track.id].has(step)) button.classList.add("on");
+        if (step % 4 === 0) button.classList.add("beat-start");
+        button.addEventListener("click", () => toggleStep(track, step));
+        row.appendChild(button);
+      }
+      rows.appendChild(row);
+    });
+    updateRhythmStats();
+  }
+
+  function toggleStep(track, step) {
+    const set = state.grid[track.id];
+    if (!set) return;
+    if (set.has(step)) {
+      set.delete(step);
+      send({
+        type: "note_off", note: track.note, velocity: 0, channel: 10,
+        step, bars: state.bars, remove: true, source: "sequencer"
+      });
+    } else {
+      set.add(step);
+      send({
+        type: "note_on", note: track.note, velocity: 104, channel: 10,
+        step, bars: state.bars, source: "sequencer"
+      });
+      send({
+        type: "note_off", note: track.note, velocity: 0, channel: 10,
+        step, bars: state.bars, source: "sequencer"
+      }, { quiet: true });
+    }
+    renderSequencer();
+  }
+
+  function renderSequencer() {
+    document.querySelectorAll(".step-btn").forEach((button) => {
+      const track = button.dataset.track;
+      const step = Number(button.dataset.step);
+      button.classList.toggle("on", Boolean(state.grid[track] && state.grid[track].has(step)));
+    });
+    updateRhythmStats();
+  }
+
+  function buildPads() {
+    const pads = $("pads");
+    pads.innerHTML = "";
+    PADS.forEach((pad, index) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "pad";
+      button.dataset.note = String(pad.note);
+      button.style.setProperty("--pad-color", pad.color || ["#FFB86B", "#FF8A9B", "#8FD9C4", "#B3A4FF"][index % 4]);
+      button.innerHTML = `<b>${pad.label}</b><i>${pad.short}</i>`;
+      button.setAttribute("aria-label", `${pad.label} ${pad.short}，MIDI ${pad.note}`);
+      pads.appendChild(button);
+    });
+  }
+
+  function triggerPad(element, event) {
+    const note = Number(element.dataset.note);
+    const rect = element.getBoundingClientRect();
+    const ratio = clamp((event.clientY - rect.top) / Math.max(1, rect.height), 0, 1);
+    const velocity = Math.round(clamp(52 + ratio * 66, 52, 118));
+    element.classList.add("active");
+    setTimeout(() => element.classList.remove("active"), 120);
+
+    const step = state.playing ? state.currentStep : 0;
+    send({
+      type: "note_on", note, velocity, channel: 10,
+      beat: state.playing ? (step * 0.25) : 0,
+      step, bars: state.bars, source: "pad"
+    });
+    setTimeout(() => {
+      send({
+        type: "note_off", note, velocity: 0, channel: 10,
+        step, bars: state.bars, source: "pad"
+      }, { quiet: true });
+    }, 70);
+
+    if (state.rec && state.playing) {
+      const track = trackByNote(note);
+      if (track) {
+        state.grid[track.id].add(step);
+        renderSequencer();
+      }
+    }
+  }
+
+  $("pads").addEventListener("pointerdown", (event) => {
+    const pad = event.target.closest(".pad");
+    if (!pad) return;
+    event.preventDefault();
+    try { pad.setPointerCapture(event.pointerId); } catch (e) {}
+    triggerPad(pad, event);
+  });
+
+  function updateRhythmStats() {
+    let hits = 0;
+    Object.values(state.grid).forEach((set) => { hits += set.size; });
+    const hitsEl = $("rhythmHits");
+    if (hitsEl) hitsEl.textContent = String(hits);
+    const barsEl = $("rhythmBars");
+    if (barsEl) barsEl.textContent = `${state.bars} 小节`;
+    const bpmEl = $("rhythmBpm");
+    if (bpmEl) bpmEl.textContent = String(state.bpm);
+  }
+
+  function updateBarsButtons() {
+    document.querySelectorAll("#barsSeg button").forEach((button) => {
+      button.classList.toggle("on", Number(button.dataset.bars) === state.bars);
+    });
+  }
+
+  $("barsSeg").addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-bars]");
+    if (!button) return;
+    const nextBars = Number(button.dataset.bars);
+    if (nextBars === state.bars) return;
+    state.bars = nextBars;
+    const newSteps = totalSteps();
+    Object.keys(state.grid).forEach((key) => {
+      state.grid[key] = new Set(Array.from(state.grid[key]).filter((step) => step < newSteps));
+    });
+    updateBarsButtons();
+    buildSequencer();
+    if (state.playing) restartSequencer();
+    send({
+      type: "transport", action: "start", target: "rhythm",
+      bpm: state.bpm, bars: state.bars, quantize: "1/16"
+    }, { quiet: true });
+  });
+
+  $("bpmInput").addEventListener("change", () => {
+    state.bpm = Math.round(clamp($("bpmInput").value, 60, 180));
+    $("bpmInput").value = String(state.bpm);
+    updateRhythmStats();
+    if (state.playing) restartSequencer();
+    send({
+      type: "transport", action: "start", target: "rhythm",
+      bpm: state.bpm, bars: state.bars, quantize: "1/16"
+    }, { quiet: true });
+  });
+
+  $("recToggle").addEventListener("change", () => {
+    state.rec = $("recToggle").checked;
+  });
+
+  function startSequencer() {
+    if (state.playing) return;
+    state.playing = true;
+    state.lastStep = -1;
+    state.currentStep = 0;
+    state.startTime = performance.now();
+    send({
+      type: "transport", action: "start", target: "rhythm",
+      bpm: state.bpm, bars: state.bars, quantize: "1/16"
+    });
+    state.timer = setInterval(sequencerTick, 25);
+    sequencerTick();
+  }
+
+  function stopSequencer() {
+    if (!state.playing) return;
+    state.playing = false;
+    clearInterval(state.timer);
+    state.timer = null;
+    state.currentStep = -1;
+    send({ type: "transport", action: "stop", target: "rhythm" }, { quiet: true });
+    updatePlayhead(-1);
+  }
+
+  function restartSequencer() {
+    stopSequencer();
+    startSequencer();
+  }
+
+  function sequencerTick() {
+    if (!state.playing) return;
+    const stepDuration = 60000 / state.bpm / 4;
+    const elapsed = performance.now() - state.startTime;
+    const step = Math.floor(elapsed / stepDuration) % totalSteps();
+    if (step !== state.lastStep) {
+      state.lastStep = step;
+      state.currentStep = step;
+      triggerSequencerStep(step);
+      updatePlayhead(step);
+    }
+  }
+
+  function triggerSequencerStep(step) {
+    TRACKS.forEach((track) => {
+      if (!state.grid[track.id] || !state.grid[track.id].has(step)) return;
+      send({
+        type: "note_on", note: track.note, velocity: 104, channel: 10,
+        step, bars: state.bars, source: "sequencer"
+      });
+      send({
+        type: "note_off", note: track.note, velocity: 0, channel: 10,
+        step, bars: state.bars, source: "sequencer"
+      }, { quiet: true });
+      const cell = document.querySelector(`.step-btn[data-track="${track.id}"][data-step="${step}"]`);
+      if (cell) {
+        cell.classList.add("hit");
+        setTimeout(() => cell.classList.remove("hit"), 180);
+      }
+    });
+  }
+
+  function updatePlayhead(step) {
+    document.querySelectorAll(".step-btn.current").forEach((el) => el.classList.remove("current"));
+    if (step < 0) return;
+    document.querySelectorAll(`.step-btn[data-step="${step}"]`).forEach((el) => el.classList.add("current"));
+  }
+
+  $("playBtn").addEventListener("click", startSequencer);
+  $("stopBtn").addEventListener("click", stopSequencer);
+
+  function clearRhythmData() {
+    Object.keys(state.grid).forEach((key) => state.grid[key].clear());
+    renderSequencer();
+    send({ type: "transport", action: "clear", target: "rhythm" });
+  }
+
+  $("clearRhythm").addEventListener("click", clearRhythmData);
+
+  /* ======================= 传感器 ======================= */
+  const sensorState = {
+    enabled: false,
+    alpha: 0, beta: 0, gamma: 0,
+    ax: 0, ay: 0, az: 9.78,
+    gx: 0, gy: 0, gz: 0,
+    lastSend: 0,
+    lastCc: 0,
+    bound: false
+  };
+
+  function sensorDensity() {
+    return clamp(0.5 + sensorState.gamma / 45 * 0.35, 0.15, 0.95);
+  }
+
+  function sensorTension() {
+    return clamp(0.3 + sensorState.beta / 45 * 0.35, 0.05, 0.95);
+  }
+
+  function renderSensor() {
+    $("sx").textContent = fmt(sensorState.gamma, 1);
+    $("sy").textContent = fmt(sensorState.beta, 1);
+    $("sz").textContent = fmt(sensorState.alpha, 1);
+    $("motionLine").textContent = `加速度 X ${fmt(sensorState.ax, 2)} · Y ${fmt(sensorState.ay, 2)} · Z ${fmt(sensorState.az, 2)}`;
+    const density = sensorDensity();
+    const tension = sensorTension();
+    $("densityBar").style.width = `${Math.round(density * 100)}%`;
+    $("tensionBar").style.width = `${Math.round(tension * 100)}%`;
+    $("densityVal").textContent = fmt(density, 2);
+    $("tensionVal").textContent = fmt(tension, 2);
+    const bubble = $("tiltBubble");
+    if (bubble) {
+      const ring = bubble.parentElement;
+      const radius = Math.max(60, ring.clientWidth / 2);
+      const dist = radius * 0.58;
+      const bx = clamp(sensorState.gamma / 45, -1, 1) * dist;
+      const by = clamp(sensorState.beta / 45, -1, 1) * dist;
+      bubble.style.transform = `translate(calc(-50% + ${bx.toFixed(1)}px), calc(-50% + ${by.toFixed(1)}px))`;
+    }
+  }
+
+  function onOrientation(event) {
+    sensorState.alpha = Number(event.alpha || 0);
+    sensorState.beta = Number(event.beta || 0);
+    sensorState.gamma = Number(event.gamma || 0);
+    renderSensor();
+    maybeSendSensor();
+  }
+
+  function onMotion(event) {
+    const acceleration = event.accelerationIncludingGravity || event.acceleration || {};
+    const rotation = event.rotationRate || {};
+    sensorState.ax = Number(acceleration.x || 0);
+    sensorState.ay = Number(acceleration.y || 0);
+    sensorState.az = Number(acceleration.z || 9.78);
+    sensorState.gx = Number(rotation.alpha || 0);
+    sensorState.gy = Number(rotation.beta || 0);
+    sensorState.gz = Number(rotation.gamma || 0);
+    renderSensor();
+    maybeSendSensor();
+  }
+
+  function maybeSendSensor() {
+    if (!sensorState.enabled) return;
+    const now = Date.now();
+    if (now - sensorState.lastSend < 100) return;
+    sensorState.lastSend = now;
+    const density = sensorDensity();
+    const tension = sensorTension();
+    send({
+      type: "sensor",
+      alpha: sensorState.alpha, beta: sensorState.beta, gamma: sensorState.gamma,
+      ax: sensorState.ax, ay: sensorState.ay, az: sensorState.az,
+      gx: sensorState.gx, gy: sensorState.gy, gz: sensorState.gz,
+      mapped: { density, tension }
+    }, { quiet: true });
+    if (now - sensorState.lastCc > 450) {
+      sensorState.lastCc = now;
+      send({ type: "cc", controller: 1, value: Math.round(density * 127), channel: 1 }, { quiet: true });
+      send({ type: "cc", controller: 2, value: Math.round(tension * 127), channel: 1 }, { quiet: true });
+    }
+  }
+
+  function bindSensorEvents() {
+    if (sensorState.bound) return;
+    window.addEventListener("deviceorientation", onOrientation, true);
+    window.addEventListener("devicemotion", onMotion, true);
+    sensorState.bound = true;
+  }
+
+  function unbindSensorEvents() {
+    window.removeEventListener("deviceorientation", onOrientation, true);
+    window.removeEventListener("devicemotion", onMotion, true);
+    sensorState.bound = false;
+  }
+
+  async function requestSensorPermission() {
+    try {
+      if (typeof DeviceOrientationEvent !== "undefined"
+        && typeof DeviceOrientationEvent.requestPermission === "function") {
+        const result = await DeviceOrientationEvent.requestPermission();
+        if (result !== "granted") {
+          setSensorToggle(false);
+          addLog({ type: "sensor", error: "permission denied" }, "srv");
+          return false;
+        }
+      }
+      bindSensorEvents();
+      sensorState.enabled = true;
+      renderSensor();
+      return true;
+    } catch (error) {
+      addLog({ type: "sensor", error: String(error && error.message || error) }, "srv");
+      return false;
+    }
+  }
+
+  function syncSensorButton() {
+    const button = $("sensorPerm");
+    if (!button) return;
+    button.textContent = sensorState.enabled ? "传感器已启用" : "启用传感器";
+    button.classList.toggle("on", sensorState.enabled);
+  }
+
+  function setSensorToggle(on) {
+    $("sensorToggle").checked = Boolean(on);
+    sensorState.enabled = Boolean(on);
+    if (!on) unbindSensorEvents();
+    syncSensorButton();
+  }
+
+  $("sensorToggle").addEventListener("change", async () => {
+    if ($("sensorToggle").checked) {
+      const ok = await requestSensorPermission();
+      if (!ok) setSensorToggle(false);
+    } else {
+      setSensorToggle(false);
+    }
+  });
+
+  $("sensorPerm").addEventListener("click", async () => {
+    if (sensorState.enabled) {
+      setSensorToggle(false);
+      return;
+    }
+    const ok = await requestSensorPermission();
+    setSensorToggle(ok);
+    if (!ok) addLog({ type: "sensor", hint: "需要动作与方向访问权限" }, "srv");
+  });
+
+  function resetSensorView() {
+    sensorState.alpha = 0;
+    sensorState.beta = 0;
+    sensorState.gamma = 0;
+    sensorState.ax = 0;
+    sensorState.ay = 0;
+    sensorState.az = 9.78;
+    renderSensor();
+  }
+
+  /* ======================= 侧栏：切换 / 确认 / 清空 / 力度 / 量化 ======================= */
+  (function initRail() {
+    const menuBtn = $("railMenu");
+    const commitBtn = $("railCommit");
+    const clearBtn = $("railClear");
+    const quantBtn = $("railQuant");
+    const quantVal = $("railQuantVal");
+    const quantSelect = $("melodyQuant");
+
+    let tabIndex = Math.max(0, TAB_ORDER.indexOf(currentTab));
+
+    if (menuBtn) {
+      menuBtn.addEventListener("click", () => {
+        tabIndex = (TAB_ORDER.indexOf(currentTab) + 1) % TAB_ORDER.length;
+        showTab(TAB_ORDER[tabIndex]);
+      });
+    }
+
+    if (commitBtn) {
+      commitBtn.addEventListener("click", () => {
+        const payload = { type: "commit", target: currentTab };
+        if (currentTab === "melody") {
+          payload.note_count = localMelody.length;
+          payload.quantize = quantSelect.value;
+        } else if (currentTab === "rhythm") {
+          payload.bpm = state.bpm;
+          payload.bars = state.bars;
+          payload.hits = Object.values(state.grid).reduce((sum, set) => sum + set.size, 0);
+        } else if (currentTab === "sensor") {
+          payload.mapped = { density: sensorDensity(), tension: sensorTension() };
+        }
+        send(payload);
+        commitBtn.classList.add("done");
+        commitBtn.textContent = "✓";
+        setTimeout(() => commitBtn.classList.remove("done"), 500);
+        if (navigator.vibrate) navigator.vibrate(8);
+      });
+    }
+
+    if (clearBtn) {
+      clearBtn.addEventListener("click", () => {
+        if (currentTab === "melody") clearMelodyData();
+        else if (currentTab === "rhythm") clearRhythmData();
+        else if (currentTab === "sensor") resetSensorView();
+        else $("clearLog").click();
+        clearBtn.classList.add("done");
+        setTimeout(() => clearBtn.classList.remove("done"), 320);
+      });
+    }
+
+    if (quantBtn && quantSelect) {
+      quantBtn.addEventListener("click", () => {
+        const next = quantSelect.value === "1/16" ? "1/8T" : "1/16";
+        quantSelect.value = next;
+        if (quantVal) quantVal.textContent = next;
+        send({ type: "quantize", target: "melody", value: next }, { quiet: true });
+      });
+      if (quantVal) quantVal.textContent = quantSelect.value;
+    }
+  })();
+
+  /* ======================= 尺寸：JS 精确计算 ======================= */
+  const pianoViewport = $("pianoViewport");
+
+  function fitPiano() {
+    if (!pianoViewport || !piano || !pianoViewport.offsetParent) return;
+    const w = Math.round(pianoViewport.clientWidth);
+    const h = Math.round(pianoViewport.clientHeight);
+    if (!w || !h) return;
+    const portrait = h > w;
+    if (portrait) {
+      piano.style.width = h + "px";
+      piano.style.height = w + "px";
+      piano.style.left = "50%";
+      piano.style.top = "50%";
+      piano.style.transform = "translate(-50%, -50%) rotate(90deg)";
+      piano.classList.add("rotated");
+    } else {
+      piano.style.width = w + "px";
+      piano.style.height = h + "px";
+      piano.style.left = "0";
+      piano.style.top = "0";
+      piano.style.transform = "none";
+      piano.classList.remove("rotated");
+    }
+  }
+
+  function layoutViewport() {
+    const root = document.documentElement;
+    const vw = Math.round(root.clientWidth || window.innerWidth || 0);
+    const vh = Math.round(root.clientHeight || window.innerHeight || 0);
+    if (vw > 0) root.style.setProperty("--app-w", vw + "px");
+    if (vh > 0) root.style.setProperty("--app-h", vh + "px");
+    fitPiano();
+    requestAnimationFrame(fitPiano);
+  }
+
+  window.addEventListener("resize", () => {
+    releaseAllPointers();
+    layoutViewport();
+  }, { passive: true });
+
+  window.addEventListener("orientationchange", () => {
+    releaseAllPointers();
+    layoutViewport();
+    setTimeout(layoutViewport, 120);
+    setTimeout(layoutViewport, 360);
+  });
+
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", layoutViewport, { passive: true });
+    window.visualViewport.addEventListener("scroll", layoutViewport, { passive: true });
+  }
+
+  if (window.ResizeObserver && pianoViewport) {
+    const observer = new ResizeObserver(() => fitPiano());
+    observer.observe(pianoViewport);
+  }
+
+  window.addEventListener("pageshow", layoutViewport);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) layoutViewport();
+  });
+
+  /* ======================= 启动 ======================= */
+  buildPiano();
+  buildPads();
+  buildSequencer();
+  renderSensor();
+  syncSensorButton();
+  updateMelodyStats();
+  const hashTab = (location.hash || "").replace("#", "");
+  showTab(TAB_ORDER.includes(hashTab) ? hashTab : "melody");
+  fitPiano();
+  layoutViewport();
+  setTimeout(layoutViewport, 60);
+  setTimeout(layoutViewport, 300);
+
+  $("clearLog").addEventListener("click", () => {
+    logLines.length = 0;
+    $("logList").textContent = "等待第一条消息…";
+    $("lastMsg").textContent = "等待第一条消息…";
+  });
+
+  connect();
+})();
+</script>
+</body>
+</html>

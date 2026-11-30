@@ -175,6 +175,14 @@ def _pick_cell(style: str, rng: random.Random, n_max: int = 6) -> Tuple[float, .
     return rng.choice(cells)
 
 
+def _theme_cell(theme: MotifTheme, n_max: int) -> Optional[Tuple[float, ...]]:
+    """用户动机自带的节奏 cell（来自 motif_bank）；没有则返回 None。"""
+    rhythm = getattr(theme, "rhythm", ()) or ()
+    if len(rhythm) >= 3:
+        return tuple(float(x) for x in rhythm[:max(3, int(n_max))])
+    return None
+
+
 def _with_pitch(note: NoteEvent, pitch: int) -> NoteEvent:
     return NoteEvent(
         beat=note.beat,
@@ -362,7 +370,7 @@ def _make_breath_phrase(theme: MotifTheme, params: MusicalParams, chords: Sequen
         n_notes = 5
     else:
         n_notes = 6
-    cell = _pick_cell(style, rng, n_max=max(n_notes, 5))
+    cell = _theme_cell(theme, n_notes) or _pick_cell(style, rng, n_max=max(n_notes, 5))
 
     line = _render_cell(theme, style, scale, chord, start_beat, cell, n_notes,
                         rng, prev_pitch, mode=mode, high=high, register_hint=register_hint)
@@ -405,7 +413,7 @@ def _make_spotlight_phrase(theme: MotifTheme, params: MusicalParams, chords: Seq
     scale = scale_pitches(style, LEAD_SOFT_LOW, high)
     chord = chords[min(len(chords) - 1, int(start_beat // 4))]
 
-    cell = _pick_cell(style, rng, n_max=5)
+    cell = _theme_cell(theme, 5) or _pick_cell(style, rng, n_max=5)
     line = _render_cell(theme, style, scale, chord, start_beat, cell, 5,
                         rng, prev_pitch, mode="theme", high=high, register_hint=register_hint)
     notes = list(line)
@@ -744,6 +752,18 @@ def _polish_melody(notes: Sequence[NoteEvent], bars: int, params: MusicalParams,
 # --------------------------------------------------------------------------- #
 def generate_lead(params: MusicalParams, bars: int, seed: Optional[int] = None,
                   spotlight_bias: float = 0.0) -> List[NoteEvent]:
+    # 传感器调制：用户动作 → 旋律密度/张力（不改全局 params，仅本次生成）
+    try:
+        from jazzamb.engine.motif_bank import get_sensor_modulation
+        _mod = get_sensor_modulation() or {}
+    except Exception:
+        _mod = {}
+    if _mod:
+        import dataclasses as _dc
+        _d = float(_mod.get("density", 0.5))
+        _t = float(_mod.get("tension", 0.3))
+        params = _dc.replace(params, density=max(0.15, min(0.9, 0.25 + 0.6 * _d)),
+                             tension=max(0.1, min(0.9, 0.2 + 0.6 * _t)))
     """生成带长连贯动机、轮廓弧线、高光窗口与艺术化护栏的 lead 事件流。"""
     if bars <= 0:
         return []
@@ -767,6 +787,14 @@ def generate_lead(params: MusicalParams, bars: int, seed: Optional[int] = None,
     p_eff = dataclasses.replace(params, airiness=eff_airiness) if abs(eff_airiness - params.airiness) > 1e-9 else params
 
     theme_a = _pick_theme(params.style, rng)
+    # 用户通过手机演奏的旋律动机优先作为主题 A；没有则保持原主题库行为。
+    try:
+        from jazzamb.engine.motif_bank import get_motif_theme
+        _user_theme = get_motif_theme(style=params.style)
+        if _user_theme is not None:
+            theme_a = _user_theme
+    except Exception:
+        pass
     theme_b = _pick_theme(params.style, rng)
     plan = ("A", "A'", "B", "A''")
 

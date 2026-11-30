@@ -991,6 +991,16 @@ def index():
     return render_template("index.html", version=APP_VERSION)
 
 
+@app.get("/mobile")
+def mobile():
+    """移动端动机输入页：MIDI 键盘 + 打击垫 + 传感器。
+
+    页面本身通过 WebSocket 连接 5401 的 motif_server；这里只负责把静态
+    模板发出去，不改变原有调试台任何逻辑。
+    """
+    return render_template("mobile.html")
+
+
 @app.get("/api/status")
 @_api_wrap
 def api_status():

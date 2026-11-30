@@ -1,0 +1,810 @@
+# -*- coding: utf-8 -*-
+"""JazzAmbient 动机输入服务（motif_server）。
+
+一个进程同时提供：
+- WebSocket  ws://0.0.0.0:5401        —— 手机页面发 note_on / note_off / cc / sensor
+- HTTP       http://0.0.0.0:5401/mobile —— 移动端演奏页面（无需 Flask）
+- HTTP       http://0.0.0.0:5401/motifs —— 当前动机 JSON（只读）
+- HTTP       http://0.0.0.0:5401/health —— 健康检查
+
+设计要点：
+- 独立于 serve.py（5400）运行，互不影响；
+- 单进程 asyncio，所有状态变更串行；
+- 写盘使用 tmp + os.replace 原子替换，读者永远看到完整 JSON；
+- 量化支持 1/16、1/8T、1/16T；鼓固定 16 分步进；
+- note_off 丢失时 4 秒自动收尾，避免挂音。
+
+用法：
+    python motif_server.py --port 5401 --host 0.0.0.0
+"""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import logging
+import os
+import socket
+import sys
+import time
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Set, Tuple
+from urllib.parse import urlsplit
+
+from websockets.asyncio.server import ServerConnection, serve
+from websockets.datastructures import Headers
+from websockets.exceptions import ConnectionClosed
+from websockets.http11 import Request, Response
+
+ROOT = Path(__file__).resolve().parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+try:
+    for _s in (sys.stdout, sys.stderr):
+        _s.reconfigure(encoding="utf-8", line_buffering=True)
+except Exception:
+    pass
+
+PROTOCOL_VERSION = "1.0"
+SCHEMA_VERSION = 2
+DEFAULT_MOTIF_FILE = ROOT / "data" / "motifs" / "current.json"
+MOBILE_TEMPLATE = ROOT / "web" / "templates" / "mobile.html"
+
+# General MIDI 鼓音色 → 轨道名
+DRUM_TRACK_MAP: Dict[int, str] = {
+    35: "kick", 36: "kick",
+    37: "rim", 38: "snare", 39: "clap", 40: "snare",
+    41: "tom", 42: "hat", 43: "tom", 44: "hat", 45: "tom",
+    46: "open_hat", 47: "tom", 48: "tom", 49: "crash", 50: "tom",
+    51: "ride", 52: "crash", 53: "ride", 54: "perc", 55: "crash",
+    56: "perc", 57: "crash", 58: "perc", 59: "perc",
+}
+MAIN_TRACKS = ("kick", "snare", "hat", "open_hat", "clap", "rim")
+
+CLIENTS: Set[ServerConnection] = set()
+LOG = logging.getLogger("motif")
+
+
+def now_ms() -> float:
+    return time.time() * 1000.0
+
+
+def iso_now() -> str:
+    return datetime.now().astimezone().isoformat(timespec="milliseconds")
+
+
+def clamp(value: float, low: float, high: float) -> float:
+    return max(low, min(high, float(value)))
+
+
+def safe_int(value: Any, default: int) -> int:
+    try:
+        return int(round(float(value)))
+    except (TypeError, ValueError):
+        return default
+
+
+def safe_float(value: Any, default: float) -> float:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def classify_contour(pitches: List[int]) -> str:
+    """按首尾差与峰值位置粗分轮廓：asc / desc / arch / wave。"""
+    if len(pitches) < 3:
+        return "wave"
+    first, last = int(pitches[0]), int(pitches[-1])
+    peak_idx = max(range(len(pitches)), key=lambda i: pitches[i])
+    valley_idx = min(range(len(pitches)), key=lambda i: pitches[i])
+    if last - first >= 3 and peak_idx >= len(pitches) - 2:
+        return "asc"
+    if first - last >= 3 and valley_idx >= len(pitches) - 2:
+        return "desc"
+    if 0 < peak_idx < len(pitches) - 1 and pitches[peak_idx] - min(first, last) >= 2:
+        return "arch"
+    return "wave"
+
+
+def quant_step(name: str) -> float:
+    return {"1/16": 0.25, "1/8T": 1.0 / 3.0, "1/16T": 1.0 / 6.0}.get(str(name), 0.25)
+
+
+def track_of(note: int) -> str:
+    return DRUM_TRACK_MAP.get(int(note), "perc")
+
+
+# ---------------------------------------------------------------------------
+# 状态存储
+# ---------------------------------------------------------------------------
+class MotifStore:
+    """动机状态机：内存为准，写盘为快照。"""
+
+    def __init__(self, path: Path):
+        self.path = Path(path)
+        self.bpm = 112
+        self.quantize = "1/16"
+        self.bars = 1
+        self.transport_t0_ms: Optional[float] = None
+        self.active_notes: Dict[Tuple[int, int], Dict[str, Any]] = {}
+        self.melody_notes: List[Dict[str, Any]] = []
+        self.rhythm_events: Dict[Tuple[int, int], Dict[str, Any]] = {}
+        self.cc: Dict[str, int] = {}
+        self.sensor: Dict[str, Any] = {}
+        self.started_at = iso_now()
+        self.cleared_at = ""
+        self.stats: Dict[str, Any] = {
+            "messages": 0,
+            "clients": 0,
+            "melody_notes": 0,
+            "rhythm_hits": 0,
+            "started_at": self.started_at,
+        }
+        self.dirty = False
+        self.version = 0
+        self.last_write_at = 0.0
+        self.data: Dict[str, Any] = self._empty()
+        self._load_existing()
+
+    # ---------------- 初始化 / 空结构 ----------------
+    def _empty(self) -> Dict[str, Any]:
+        return {
+            "schema": SCHEMA_VERSION,
+            "updated_at": iso_now(),
+            "source": "jazzamb-mobile",
+            "bpm": 112,
+            "quantize": "1/16",
+            "melody": {
+                "notes": [],
+                "pitch_sequence": [],
+                "intervals": [],
+                "rhythm": [],
+                "contour": "wave",
+                "note_count": 0,
+                "bars": 0,
+                "range": [0, 0],
+                "velocity_mean": 0,
+            },
+            "rhythm": {
+                "bpm": 112,
+                "bars": 1,
+                "steps_per_bar": 16,
+                "events": [],
+                "tracks": {"kick": [], "snare": [], "hat": [], "open_hat": []},
+                "step_pattern": [],
+                "note_count": 0,
+            },
+            "cc": {},
+            "sensor": {},
+            "stats": dict(self.stats),
+            "last_message": {},
+        }
+
+    def _load_existing(self) -> None:
+        """启动时恢复上一次的动机（若文件合法）。"""
+        try:
+            raw = self.path.read_text(encoding="utf-8")
+            data = json.loads(raw)
+        except (OSError, ValueError):
+            self._rebuild()
+            return
+        if not isinstance(data, dict):
+            self._rebuild()
+            return
+        try:
+            self.bpm = max(40, min(220, safe_int(data.get("bpm"), 112)))
+            self.quantize = str(data.get("quantize") or "1/16")
+            melody = data.get("melody") or {}
+            for note in melody.get("notes") or []:
+                if not isinstance(note, dict):
+                    continue
+                self.melody_notes.append({
+                    "pitch": safe_int(note.get("pitch"), 60),
+                    "velocity": max(1, min(127, safe_int(note.get("velocity"), 90))),
+                    "start_beat": round(max(0.0, safe_float(note.get("start_beat"), 0.0)), 4),
+                    "duration_beats": round(max(0.05, safe_float(note.get("duration_beats"), 0.25)), 4),
+                    "channel": safe_int(note.get("channel"), 1),
+                    "source": str(note.get("source") or "restore"),
+                })
+            rhythm = data.get("rhythm") or {}
+            self.bars = max(1, min(4, safe_int(rhythm.get("bars"), 1)))
+            for ev in rhythm.get("events") or []:
+                if not isinstance(ev, dict):
+                    continue
+                note = safe_int(ev.get("note"), 36)
+                step = max(0, safe_int(ev.get("step"), 0))
+                self.rhythm_events[(note, step)] = {
+                    "note": note,
+                    "step": step,
+                    "velocity": max(1, min(127, safe_int(ev.get("velocity"), 100))),
+                    "track": str(ev.get("track") or track_of(note)),
+                }
+            cc = data.get("cc") or {}
+            if isinstance(cc, dict):
+                self.cc = {str(k): max(0, min(127, safe_int(v, 0))) for k, v in cc.items()}
+            sensor = data.get("sensor") or {}
+            if isinstance(sensor, dict):
+                self.sensor = dict(sensor)
+            LOG.info("已恢复历史动机: melody=%d rhythm=%d", len(self.melody_notes), len(self.rhythm_events))
+        except Exception as exc:
+            LOG.warning("历史动机解析失败，按空状态启动: %s", exc)
+            self.melody_notes.clear()
+            self.rhythm_events.clear()
+        self._rebuild()
+
+    # ---------------- 消息入口 ----------------
+    def handle(self, msg: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        if not isinstance(msg, dict):
+            return {"type": "error", "message": "消息必须是 JSON 对象"}
+        mtype = str(msg.get("type") or "").strip().lower()
+        self.stats["messages"] += 1
+        self.data["last_message"] = {
+            "type": mtype,
+            "ts": safe_int(msg.get("ts"), int(now_ms())),
+            "at": iso_now(),
+        }
+        try:
+            if mtype == "ping":
+                return {"type": "pong", "ts": msg.get("ts"), "server_ts": int(now_ms())}
+            if mtype == "hello":
+                return None
+            if mtype == "note_on":
+                self._note_on(msg)
+            elif mtype == "note_off":
+                self._note_off(msg)
+            elif mtype == "cc":
+                self._cc(msg)
+            elif mtype == "sensor":
+                self._sensor(msg)
+            elif mtype == "transport":
+                self._transport(msg)
+            elif mtype == "panic":
+                self._panic()
+            else:
+                return {"type": "error", "message": f"未知消息类型: {mtype}"}
+        except (TypeError, ValueError) as exc:
+            return {"type": "error", "message": "字段校验失败", "detail": str(exc)}
+        self._touch()
+        return None
+
+    def _touch(self) -> None:
+        self.dirty = True
+        self.version += 1
+        self._rebuild()
+
+    # ---------------- 旋律 ----------------
+    def _note_on(self, msg: Dict[str, Any]) -> None:
+        note = safe_int(msg.get("note"), -1)
+        if not 0 <= note <= 127:
+            raise ValueError(f"note 必须在 0-127: {msg.get('note')!r}")
+        velocity = max(1, min(127, safe_int(msg.get("velocity"), 96)))
+        channel = safe_int(msg.get("channel"), 1)
+        if channel == 10:
+            self._drum_hit(msg, note, velocity)
+            return
+        if channel not in (1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16):
+            channel = 1
+        q = quant_step(str(msg.get("quantize") or self.quantize))
+        raw = self._beat_from_msg(msg)
+        start = max(0.0, round(raw / q) * q)
+        key = (channel, note)
+        if key in self.active_notes:
+            self._close_note(key, msg, force_end=start)
+        self.active_notes[key] = {
+            "pitch": note,
+            "velocity": velocity,
+            "start_beat": round(start, 4),
+            "channel": channel,
+            "ts": safe_float(msg.get("ts"), now_ms()),
+            "source": str(msg.get("source") or "keyboard"),
+        }
+
+    def _note_off(self, msg: Dict[str, Any]) -> None:
+        note = safe_int(msg.get("note"), -1)
+        channel = safe_int(msg.get("channel"), 1)
+        if channel == 10:
+            if msg.get("remove"):
+                step = self._step_from_msg(msg)
+                self.rhythm_events.pop((note, step), None)
+                self._rebuild_bars()
+            return
+        key = (channel, note)
+        if key not in self.active_notes:
+            return
+        self._close_note(key, msg)
+
+    def _close_note(self, key: Tuple[int, int], msg: Dict[str, Any],
+                    force_end: Optional[float] = None) -> None:
+        act = self.active_notes.pop(key, None)
+        if not act:
+            return
+        q = quant_step(str(msg.get("quantize") or self.quantize))
+        if force_end is not None:
+            end = float(force_end)
+        else:
+            end = self._beat_from_msg(msg)
+        dur = max(q, round((end - act["start_beat"]) / q) * q)
+        dur = min(8.0, max(0.05, dur))
+        self.melody_notes.append({
+            "pitch": int(act["pitch"]),
+            "velocity": int(act["velocity"]),
+            "start_beat": round(float(act["start_beat"]), 4),
+            "duration_beats": round(float(dur), 4),
+            "channel": int(act["channel"]),
+            "source": act.get("source", "keyboard"),
+        })
+        if len(self.melody_notes) > 512:
+            self.melody_notes = self.melody_notes[-512:]
+
+    def _beat_from_msg(self, msg: Dict[str, Any]) -> float:
+        if "beat" in msg and msg.get("beat") is not None:
+            return max(0.0, safe_float(msg.get("beat"), 0.0))
+        ts = safe_float(msg.get("ts"), now_ms())
+        # 客户端时间戳与当前传输起点差太远（换设备 / 换页面 / 旧会话），
+        # 说明这是一个新的 take，重新以当前消息为起点，避免算出天文数字的 beat。
+        if self.transport_t0_ms is None or abs(ts - self.transport_t0_ms) > 3600_000:
+            self.transport_t0_ms = ts
+        return max(0.0, (ts - self.transport_t0_ms) * self.bpm / 60000.0)
+
+    # ---------------- 鼓 ----------------
+    def _step_from_msg(self, msg: Dict[str, Any]) -> int:
+        bars = max(1, min(4, safe_int(msg.get("bars"), self.bars or 1)))
+        total = bars * 16
+        if msg.get("step") is not None:
+            step = safe_int(msg.get("step"), 0)
+        else:
+            beat = self._beat_from_msg(msg)
+            step = int(round(beat / 0.25))
+        return int(step % total)
+
+    def _drum_hit(self, msg: Dict[str, Any], note: int, velocity: int) -> None:
+        step = self._step_from_msg(msg)
+        key = (note, step)
+        self.rhythm_events[key] = {
+            "note": note,
+            "step": step,
+            "velocity": velocity,
+            "track": track_of(note),
+        }
+        if len(self.rhythm_events) > 512:
+            # 保留最近的 512 个鼓点
+            ordered = sorted(self.rhythm_events.values(), key=lambda x: (x["step"], x["note"]))[-512:]
+            self.rhythm_events = {(e["note"], e["step"]): e for e in ordered}
+        self._rebuild_bars()
+
+    def _rebuild_bars(self) -> None:
+        if not self.rhythm_events:
+            self.bars = max(1, self.bars)
+            return
+        max_step = max(e["step"] for e in self.rhythm_events.values())
+        self.bars = max(1, min(4, max_step // 16 + 1))
+
+    # ---------------- CC / 传感器 ----------------
+    def _cc(self, msg: Dict[str, Any]) -> None:
+        controller = safe_int(msg.get("controller"), -1)
+        if not 0 <= controller <= 127:
+            raise ValueError("controller 必须在 0-127")
+        value = max(0, min(127, safe_int(msg.get("value"), 0)))
+        self.cc[str(controller)] = value
+        if controller == 1:
+            self.sensor["density"] = round(value / 127.0, 3)
+        elif controller == 2:
+            self.sensor["tension"] = round(value / 127.0, 3)
+        self.sensor["updated_at"] = iso_now()
+
+    def _sensor(self, msg: Dict[str, Any]) -> None:
+        for key in ("alpha", "beta", "gamma", "ax", "ay", "az", "gx", "gy", "gz"):
+            if key in msg:
+                self.sensor[key] = round(safe_float(msg.get(key), 0.0), 3)
+        mapped = msg.get("mapped") or {}
+        if isinstance(mapped, dict):
+            if "density" in mapped:
+                self.sensor["density"] = round(clamp(safe_float(mapped.get("density"), 0.5), 0.0, 1.0), 3)
+            if "tension" in mapped:
+                self.sensor["tension"] = round(clamp(safe_float(mapped.get("tension"), 0.3), 0.0, 1.0), 3)
+        self.sensor["updated_at"] = iso_now()
+
+    # ---------------- 传输 ----------------
+    def _transport(self, msg: Dict[str, Any]) -> None:
+        action = str(msg.get("action") or "").lower()
+        target = str(msg.get("target") or "all").lower()
+        if action == "start":
+            if "bpm" in msg:
+                self.bpm = max(40, min(220, safe_int(msg.get("bpm"), self.bpm)))
+            if "quantize" in msg:
+                qname = str(msg.get("quantize") or "1/16")
+                if qname in ("1/16", "1/8T", "1/16T"):
+                    self.quantize = qname
+            if target in ("melody", "all"):
+                self.melody_notes.clear()
+                self.active_notes.clear()
+                self.transport_t0_ms = safe_float(msg.get("ts"), now_ms())
+            if target in ("rhythm", "all"):
+                self.bars = max(1, min(4, safe_int(msg.get("bars"), self.bars or 1)))
+                if target == "all":
+                    self.rhythm_events.clear()
+            return
+        if action == "stop":
+            self._flush_active(short=True)
+            return
+        if action == "clear":
+            if target in ("melody", "all"):
+                self.melody_notes.clear()
+                self.active_notes.clear()
+            if target in ("rhythm", "all"):
+                self.rhythm_events.clear()
+                self.bars = 1
+            self.cleared_at = iso_now()
+            return
+        raise ValueError(f"未知 transport.action: {action}")
+
+    def _panic(self) -> None:
+        self.active_notes.clear()
+        self.melody_notes.clear()
+        self.rhythm_events.clear()
+        self.bars = 1
+        self.cc.clear()
+        self.sensor.clear()
+        self.cleared_at = iso_now()
+
+    # ---------------- 自动收尾 ----------------
+    def _flush_active(self, short: bool = False) -> int:
+        if not self.active_notes:
+            return 0
+        count = 0
+        for key in list(self.active_notes.keys()):
+            act = self.active_notes[key]
+            q = quant_step(self.quantize)
+            self.melody_notes.append({
+                "pitch": int(act["pitch"]),
+                "velocity": int(act["velocity"]),
+                "start_beat": round(float(act["start_beat"]), 4),
+                "duration_beats": round(q if short else max(q, q * 2), 4),
+                "channel": int(act["channel"]),
+                "source": act.get("source", "auto"),
+            })
+            del self.active_notes[key]
+            count += 1
+        if count:
+            self._touch()
+        return count
+
+    def flush_stale(self, max_age_ms: float = 4000.0) -> int:
+        if not self.active_notes:
+            return 0
+        cutoff = now_ms() - max_age_ms
+        stale = [k for k, v in self.active_notes.items() if safe_float(v.get("ts"), 0) < cutoff]
+        if not stale:
+            return 0
+        count = 0
+        q = quant_step(self.quantize)
+        for key in stale:
+            act = self.active_notes.pop(key, None)
+            if not act:
+                continue
+            self.melody_notes.append({
+                "pitch": int(act["pitch"]),
+                "velocity": int(act["velocity"]),
+                "start_beat": round(float(act["start_beat"]), 4),
+                "duration_beats": round(q, 4),
+                "channel": int(act["channel"]),
+                "source": act.get("source", "auto"),
+            })
+            count += 1
+        if count:
+            self._touch()
+        return count
+
+    # ---------------- 派生数据 ----------------
+    def _rebuild(self) -> None:
+        melody_notes = sorted(self.melody_notes, key=lambda n: (n["start_beat"], n["pitch"]))
+        pitches = [int(n["pitch"]) for n in melody_notes]
+        intervals = [int(pitches[i + 1] - pitches[i]) for i in range(len(pitches) - 1)]
+        base = melody_notes[0]["start_beat"] if melody_notes else 0.0
+        rhythm = [round(n["start_beat"] - base, 4) for n in melody_notes]
+        max_end = max((n["start_beat"] + n["duration_beats"] for n in melody_notes), default=0.0)
+        bars = int(max_end // 4) + (1 if max_end % 4 > 1e-9 else 0) if melody_notes else 0
+
+        rhythm_events = sorted(self.rhythm_events.values(), key=lambda e: (e["step"], e["note"]))
+        tracks: Dict[str, List[int]] = {name: [] for name in MAIN_TRACKS}
+        for ev in rhythm_events:
+            name = ev.get("track") or track_of(ev["note"])
+            tracks.setdefault(name, [])
+            if ev["step"] not in tracks[name]:
+                tracks[name].append(ev["step"])
+        for name in list(tracks.keys()):
+            tracks[name] = sorted(tracks[name])
+
+        total_steps = max(1, self.bars * 16)
+        step_pattern: List[List[int]] = []
+        for step in range(total_steps):
+            row = []
+            for name in ("kick", "snare", "hat", "open_hat"):
+                row.append(1 if step in tracks.get(name, []) else 0)
+            step_pattern.append(row)
+
+        self.stats["melody_notes"] = len(melody_notes)
+        self.stats["rhythm_hits"] = len(rhythm_events)
+
+        self.data = {
+            "schema": SCHEMA_VERSION,
+            "updated_at": iso_now(),
+            "source": "jazzamb-mobile",
+            "bpm": int(self.bpm),
+            "quantize": self.quantize,
+            "melody": {
+                "notes": melody_notes,
+                "pitch_sequence": pitches,
+                "intervals": intervals,
+                "rhythm": rhythm,
+                "contour": classify_contour(pitches),
+                "note_count": len(pitches),
+                "bars": bars,
+                "range": [min(pitches), max(pitches)] if pitches else [0, 0],
+                "velocity_mean": round(sum(n["velocity"] for n in melody_notes) / len(melody_notes), 1)
+                if melody_notes else 0,
+            },
+            "rhythm": {
+                "bpm": int(self.bpm),
+                "bars": int(self.bars),
+                "steps_per_bar": 16,
+                "events": rhythm_events,
+                "tracks": tracks,
+                "step_pattern": step_pattern,
+                "note_count": len(rhythm_events),
+            },
+            "cc": dict(sorted(self.cc.items(), key=lambda kv: int(kv[0]))),
+            "sensor": dict(self.sensor),
+            "stats": dict(self.stats, clients=len(CLIENTS), cleared_at=self.cleared_at),
+            "last_message": self.data.get("last_message", {}) if isinstance(self.data, dict) else {},
+        }
+
+    def snapshot(self) -> Dict[str, Any]:
+        # 保证 HTTP 拿到的是一份不会在序列化过程中被改动的副本
+        try:
+            return json.loads(json.dumps(self.data, ensure_ascii=False))
+        except Exception:
+            return self.data
+
+    def write_now(self) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_suffix(".json.tmp")
+        payload = json.dumps(self.data, ensure_ascii=False, indent=2)
+        tmp.write_text(payload, encoding="utf-8")
+        os.replace(str(tmp), str(self.path))
+        self.dirty = False
+        self.last_write_at = time.time()
+
+
+# ---------------------------------------------------------------------------
+# HTTP（与 WebSocket 共用 5401 端口）
+# ---------------------------------------------------------------------------
+def _http_response(status: int, reason: str, body: bytes,
+                   content_type: str = "text/plain; charset=utf-8",
+                   extra: Optional[Dict[str, str]] = None) -> Response:
+    headers = Headers()
+    headers["Content-Type"] = content_type
+    headers["Content-Length"] = str(len(body))
+    headers["Cache-Control"] = "no-store"
+    headers["Access-Control-Allow-Origin"] = "*"
+    if extra:
+        for key, value in extra.items():
+            headers[key] = value
+    return Response(status, reason, headers, body)
+
+
+def make_process_request(store: MotifStore):
+    """构造 websockets 的 process_request 回调：处理普通 HTTP GET。"""
+
+    def process_request(connection: ServerConnection, request: Request):
+        # WebSocket 升级请求交给 websockets 自己处理；只有普通 HTTP GET 由这里响应。
+        upgrade = str(request.headers.get("Upgrade", "")).lower()
+        if upgrade == "websocket":
+            return None
+        path = urlsplit(request.path).path or "/"
+        if path in ("/", "/index.html"):
+            return _http_response(302, "Found", b"", extra={"Location": "/mobile"})
+        if path in ("/mobile", "/mobile.html"):
+            try:
+                body = MOBILE_TEMPLATE.read_bytes()
+            except OSError:
+                return _http_response(404, "Not Found", "mobile.html 不存在".encode("utf-8"))
+            return _http_response(200, "OK", body, "text/html; charset=utf-8")
+        if path == "/motifs":
+            body = json.dumps(store.snapshot(), ensure_ascii=False, indent=2).encode("utf-8")
+            return _http_response(200, "OK", body, "application/json; charset=utf-8")
+        if path == "/health":
+            body = json.dumps({
+                "ok": True,
+                "service": "jazzamb-motif",
+                "protocol": PROTOCOL_VERSION,
+                "schema": SCHEMA_VERSION,
+                "clients": len(CLIENTS),
+                "melody_notes": len(store.melody_notes),
+                "rhythm_hits": len(store.rhythm_events),
+                "uptime_sec": round(time.time() - store._started_epoch, 1)
+                if hasattr(store, "_started_epoch") else 0,
+                "motif_file": str(store.path),
+            }, ensure_ascii=False).encode("utf-8")
+            return _http_response(200, "OK", body, "application/json; charset=utf-8")
+        if path == "/favicon.ico":
+            return _http_response(204, "No Content", b"", "image/x-icon")
+        return _http_response(404, "Not Found", f"未知路径: {path}".encode("utf-8"))
+
+    return process_request
+
+
+# ---------------------------------------------------------------------------
+# WebSocket
+# ---------------------------------------------------------------------------
+async def handler(ws: ServerConnection, store: MotifStore) -> None:
+    CLIENTS.add(ws)
+    store.stats["clients"] = len(CLIENTS)
+    store.version += 1
+    remote = getattr(ws, "remote_address", None)
+    LOG.info("客户端连接: %s（当前 %d）", remote, len(CLIENTS))
+    try:
+        await ws.send(json.dumps({
+            "type": "hello",
+            "server": "jazzamb-motif",
+            "version": PROTOCOL_VERSION,
+            "schema": SCHEMA_VERSION,
+            "motif_url": "/motifs",
+            "stats": dict(store.stats),
+        }, ensure_ascii=False))
+        async for raw in ws:
+            if isinstance(raw, (bytes, bytearray)):
+                raw = raw.decode("utf-8", "replace")
+            try:
+                msg = json.loads(raw)
+            except ValueError as exc:
+                await ws.send(json.dumps({"type": "error", "message": "JSON 解析失败",
+                                          "detail": str(exc)}, ensure_ascii=False))
+                continue
+            reply = store.handle(msg)
+            if reply:
+                await ws.send(json.dumps(reply, ensure_ascii=False))
+    except ConnectionClosed:
+        pass
+    except Exception as exc:  # pragma: no cover - 单客户端异常不影响服务
+        LOG.warning("客户端处理异常: %s", exc)
+    finally:
+        CLIENTS.discard(ws)
+        store.stats["clients"] = len(CLIENTS)
+        store.version += 1
+        store._flush_active(short=True)
+        LOG.info("客户端断开: %s（剩余 %d）", remote, len(CLIENTS))
+
+
+async def writer_loop(store: MotifStore) -> None:
+    """0.2 秒防抖写盘。"""
+    while True:
+        await asyncio.sleep(0.2)
+        try:
+            if store.dirty:
+                store.write_now()
+        except Exception as exc:
+            LOG.error("写盘失败: %s", exc)
+
+
+async def broadcast_loop(store: MotifStore) -> None:
+    """状态广播（≤ 5 Hz），页面用它更新「服务端回执」与统计。"""
+    last_version = -1
+    while True:
+        await asyncio.sleep(0.25)
+        if store.version == last_version:
+            continue
+        last_version = store.version
+        if not CLIENTS:
+            continue
+        payload = json.dumps({
+            "type": "state",
+            "stats": dict(store.stats, clients=len(CLIENTS)),
+            "melody_notes": len(store.melody_notes),
+            "rhythm_hits": len(store.rhythm_events),
+            "updated_at": store.data.get("updated_at"),
+        }, ensure_ascii=False)
+        # 并发广播；单个客户端失败不影响其他客户端
+        await asyncio.gather(*(_safe_send(ws, payload) for ws in list(CLIENTS)))
+
+
+async def _safe_send(ws: ServerConnection, payload: str) -> None:
+    try:
+        await ws.send(payload)
+    except Exception:
+        pass
+
+
+async def stale_loop(store: MotifStore) -> None:
+    """4 秒未收到 note_off 的挂音自动收尾。"""
+    while True:
+        await asyncio.sleep(0.5)
+        try:
+            store.flush_stale(4000)
+        except Exception as exc:
+            LOG.warning("flush_stale 失败: %s", exc)
+
+
+# ---------------------------------------------------------------------------
+# 启动
+# ---------------------------------------------------------------------------
+def local_ip() -> str:
+    """取本机局域网 IP（用于打印手机访问地址）。"""
+    try:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            sock.connect(("8.8.8.8", 80))
+            return sock.getsockname()[0]
+        finally:
+            sock.close()
+    except OSError:
+        return "127.0.0.1"
+
+
+async def run(args: argparse.Namespace) -> None:
+    store = MotifStore(Path(args.motif_file))
+    store._started_epoch = time.time()
+    ip = local_ip()
+    LOG.info("=" * 62)
+    LOG.info("JazzAmbient 动机输入服务 v%s", PROTOCOL_VERSION)
+    LOG.info("WebSocket : ws://%s:%d", args.host if args.host != "0.0.0.0" else ip, args.port)
+    LOG.info("手机页面  : http://%s:%d/mobile", ip, args.port)
+    LOG.info("只读接口  : http://127.0.0.1:%d/motifs", args.port)
+    LOG.info("数据文件  : %s", store.path)
+    LOG.info("=" * 62)
+
+    async with serve(
+        lambda ws: handler(ws, store),
+        args.host,
+        args.port,
+        process_request=make_process_request(store),
+        ping_interval=20,
+        ping_timeout=20,
+        max_size=1024 * 1024,
+        compression=None,
+    ):
+        tasks = [
+            asyncio.create_task(writer_loop(store)),
+            asyncio.create_task(broadcast_loop(store)),
+            asyncio.create_task(stale_loop(store)),
+        ]
+        try:
+            await asyncio.Future()  # 一直运行，直到 Ctrl+C
+        finally:
+            for task in tasks:
+                task.cancel()
+            store.write_now()
+            LOG.info("服务已停止，最终动机已写盘: %s", store.path)
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="JazzAmbient 动机输入服务")
+    parser.add_argument("--host", default="0.0.0.0", help="监听地址（默认 0.0.0.0）")
+    parser.add_argument("--port", type=int, default=5401, help="监听端口（默认 5401）")
+    parser.add_argument("--motif-file", default=str(DEFAULT_MOTIF_FILE),
+                        help="动机 JSON 输出路径")
+    parser.add_argument("--log-level", default="INFO", choices=["DEBUG", "INFO", "WARNING", "ERROR"])
+    return parser.parse_args()
+
+
+def main() -> None:
+    args = parse_args()
+    logging.basicConfig(
+        level=getattr(logging, args.log_level.upper(), logging.INFO),
+        format="%(asctime)s [%(levelname)s] %(message)s",
+        datefmt="%H:%M:%S",
+    )
+    # 普通 HTTP GET（/mobile、/motifs）会被 websockets 记成 “connection rejected”，
+    # 这里压到 WARNING，避免日志刷屏；WebSocket 握手错误仍会显示。
+    logging.getLogger("websockets.server").setLevel(logging.WARNING)
+    try:
+        asyncio.run(run(args))
+    except KeyboardInterrupt:
+        print("\n[motif] 已中断")
+
+
+if __name__ == "__main__":
+    main()

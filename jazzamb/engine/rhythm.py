@@ -427,6 +427,16 @@ def generate_rhythm_harmony(params: MusicalParams, bars: int,
     if bars <= 0:
         return []
 
+    # 传感器调制（用户动作 → 节奏收放）：density 0..1 缩放整体密度
+    try:
+        from jazzamb.engine.motif_bank import get_sensor_modulation
+        _sensor_mod = get_sensor_modulation() or {}
+    except Exception:
+        _sensor_mod = {}
+    if _sensor_mod:
+        _sd = max(0.0, min(1.0, float(_sensor_mod.get("density", 0.5))))
+        density_scale = max(0.2, min(1.0, 0.15 + 0.85 * _sd))
+
     total_beats = bars * 4.0
     events: List[NoteEvent] = []
     chords = progression_for(params.style, bars)
@@ -434,7 +444,28 @@ def generate_rhythm_harmony(params: MusicalParams, bars: int,
     # 这里反归一到 0..1 作为鼓型档位选择依据。
     energy = max(0.0, min(1.0, (float(params.density) - 0.2) / 0.6))
 
-    if params.style == "us_swing":
+    # 用户通过手机打击垫 / 步进序列录制的律动优先。
+    # 没有 current.json 或没有 rhythm 时 user_groove 为 None，完全保持原逻辑。
+    user_groove = None
+    try:
+        from jazzamb.engine.motif_bank import get_rhythm_pattern
+        user_groove = get_rhythm_pattern()
+    except Exception:
+        user_groove = None
+
+    if user_groove is not None:
+        from jazzamb.engine.motif_bank import render_bass_events, render_drum_events
+        events.extend(render_drum_events(params, bars, user_groove))
+        events.extend(render_bass_events(params, bars, user_groove))
+        pattern_label = "bossa" if energy < 0.65 else "four-on-the-floor"
+        if params.style == "us_swing":
+            for bar, chord in enumerate(chords):
+                _us_comp(events, bar, chord, total_beats)
+        else:
+            for bar, chord in enumerate(chords):
+                _jp_comp(events, bar, chord, pattern_label, energy, total_beats)
+                _jp_pad(events, bar, chord, float(params.warmth), total_beats)
+    elif params.style == "us_swing":
         for bar, chord in enumerate(chords):
             _us_drum_pattern(events, bar, total_beats)
             if improv and bar % 2 == 1:
