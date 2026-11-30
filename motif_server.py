@@ -21,13 +21,15 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import ipaddress
 import json
 import logging
 import os
 import socket
+import ssl as ssl_module
 import sys
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 from urllib.parse import urlsplit
@@ -51,6 +53,8 @@ PROTOCOL_VERSION = "1.0"
 SCHEMA_VERSION = 2
 DEFAULT_MOTIF_FILE = ROOT / "data" / "motifs" / "current.json"
 MOBILE_TEMPLATE = ROOT / "web" / "templates" / "mobile.html"
+DEFAULT_SSL_CERT = ROOT / "data" / "certs" / "motif-cert.pem"
+DEFAULT_SSL_KEY = ROOT / "data" / "certs" / "motif-key.pem"
 
 # General MIDI 鼓音色 → 轨道名
 DRUM_TRACK_MAP: Dict[int, str] = {
@@ -263,6 +267,10 @@ class MotifStore:
                 self._transport(msg)
             elif mtype == "panic":
                 self._panic()
+            elif mtype == "commit":
+                # 用户按「确认」：收尾当前按住的音，写入 committed_at（触发引擎重建）
+                self._flush_active()
+                self._committed_at = iso_now()
             else:
                 return {"type": "error", "message": f"未知消息类型: {mtype}"}
         except (TypeError, ValueError) as exc:
@@ -531,6 +539,7 @@ class MotifStore:
 
         self.data = {
             "schema": SCHEMA_VERSION,
+            "committed_at": getattr(self, "_committed_at", None),
             "updated_at": iso_now(),
             "source": "jazzamb-mobile",
             "bpm": int(self.bpm),
@@ -622,6 +631,7 @@ def make_process_request(store: MotifStore):
                 "service": "jazzamb-motif",
                 "protocol": PROTOCOL_VERSION,
                 "schema": SCHEMA_VERSION,
+                "ssl": bool(getattr(store, "ssl_enabled", False)),
                 "clients": len(CLIENTS),
                 "melody_notes": len(store.melody_notes),
                 "rhythm_hits": len(store.rhythm_events),
@@ -744,16 +754,82 @@ def local_ip() -> str:
         return "127.0.0.1"
 
 
+def generate_self_signed_cert(cert_path: Path, key_path: Path, ip: str) -> None:
+    """生成带 localhost/127.0.0.1/本机 IP SAN 的自签证书（需要 cryptography）。"""
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from cryptography.x509.oid import NameOID
+
+    cert_path.parent.mkdir(parents=True, exist_ok=True)
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    subject = issuer = x509.Name([
+        x509.NameAttribute(NameOID.COMMON_NAME, "JazzAmbient Motif (self-signed)"),
+        x509.NameAttribute(NameOID.ORGANIZATION_NAME, "JazzAmbient"),
+    ])
+    alt_names = [x509.DNSName("localhost")]
+    for value in ("127.0.0.1", ip):
+        try:
+            alt_names.append(x509.IPAddress(ipaddress.ip_address(value)))
+        except ValueError:
+            pass
+    now = datetime.now()
+    cert = (
+        x509.CertificateBuilder()
+        .subject_name(subject)
+        .issuer_name(issuer)
+        .public_key(key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now - timedelta(minutes=5))
+        .not_valid_after(now + timedelta(days=825))
+        .add_extension(x509.SubjectAlternativeName(alt_names), critical=False)
+        .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
+        .sign(key, hashes.SHA256())
+    )
+    key_path.write_bytes(key.private_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PrivateFormat.TraditionalOpenSSL,
+        encryption_algorithm=serialization.NoEncryption(),
+    ))
+    cert_path.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
+    LOG.info("已生成自签证书: %s（手机首次访问需在浏览器里选择继续/信任）", cert_path)
+
+
+def build_ssl_context(args: argparse.Namespace) -> ssl_module.SSLContext:
+    """为 --ssl 模式准备证书与 TLS 上下文。"""
+    cert_path = Path(args.ssl_cert).expanduser() if args.ssl_cert else DEFAULT_SSL_CERT
+    key_path = Path(args.ssl_key).expanduser() if args.ssl_key else DEFAULT_SSL_KEY
+    if args.ssl_cert and not args.ssl_key:
+        key_path = cert_path.with_name(cert_path.stem + "-key.pem")
+    if not cert_path.exists() or not key_path.exists():
+        try:
+            generate_self_signed_cert(cert_path, key_path, local_ip())
+        except ImportError as exc:  # pragma: no cover - 环境缺 cryptography
+            raise SystemExit(
+                "启用 --ssl 需要 cryptography 生成自签证书，或用 --ssl-cert/--ssl-key 指定已有证书。"
+            ) from exc
+    context = ssl_module.SSLContext(ssl_module.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl_module.TLSVersion.TLSv1_2
+    context.load_cert_chain(str(cert_path), str(key_path))
+    return context
+
+
 async def run(args: argparse.Namespace) -> None:
     store = MotifStore(Path(args.motif_file))
     store._started_epoch = time.time()
     ip = local_ip()
+    ssl_context = build_ssl_context(args) if args.ssl else None
+    store.ssl_enabled = bool(ssl_context)
+    scheme = "https" if ssl_context else "http"
+    ws_scheme = "wss" if ssl_context else "ws"
     LOG.info("=" * 62)
     LOG.info("JazzAmbient 动机输入服务 v%s", PROTOCOL_VERSION)
-    LOG.info("WebSocket : ws://%s:%d", args.host if args.host != "0.0.0.0" else ip, args.port)
-    LOG.info("手机页面  : http://%s:%d/mobile", ip, args.port)
-    LOG.info("只读接口  : http://127.0.0.1:%d/motifs", args.port)
+    LOG.info("WebSocket : %s://%s:%d", ws_scheme, args.host if args.host != "0.0.0.0" else ip, args.port)
+    LOG.info("手机页面  : %s://%s:%d/mobile", scheme, ip, args.port)
+    LOG.info("只读接口  : %s://127.0.0.1:%d/motifs", scheme, args.port)
     LOG.info("数据文件  : %s", store.path)
+    if ssl_context:
+        LOG.info("HTTPS     : 已启用（自签证书，手机首次访问需点「继续访问」）")
     LOG.info("=" * 62)
 
     async with serve(
@@ -765,6 +841,7 @@ async def run(args: argparse.Namespace) -> None:
         ping_timeout=20,
         max_size=1024 * 1024,
         compression=None,
+        ssl=ssl_context,
     ):
         tasks = [
             asyncio.create_task(writer_loop(store)),
@@ -786,6 +863,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--port", type=int, default=5401, help="监听端口（默认 5401）")
     parser.add_argument("--motif-file", default=str(DEFAULT_MOTIF_FILE),
                         help="动机 JSON 输出路径")
+    parser.add_argument("--ssl", action="store_true",
+                        help="启用 HTTPS/WSS（自签证书；手机传感器需要安全上下文）")
+    parser.add_argument("--ssl-cert", default="",
+                        help=f"证书 PEM 路径（默认 {DEFAULT_SSL_CERT}，不存在则自动生成）")
+    parser.add_argument("--ssl-key", default="",
+                        help=f"私钥 PEM 路径（默认 {DEFAULT_SSL_KEY}，不存在则自动生成）")
     parser.add_argument("--log-level", default="INFO", choices=["DEBUG", "INFO", "WARNING", "ERROR"])
     return parser.parse_args()
 

@@ -255,10 +255,27 @@ svg{display:block}
 /* ---------------- 姿态 ---------------- */
 .sensor-panel{
   background:var(--bg);
-  padding:calc(16px + env(safe-area-inset-top)) 12px calc(14px + env(safe-area-inset-bottom));
+  padding:max(52px, calc(16px + env(safe-area-inset-top))) 12px calc(14px + env(safe-area-inset-bottom));
   gap:10px;
   overflow-y:auto;
 }
+.sensor-status{
+  display:flex;align-items:flex-start;gap:8px;flex:none;
+  padding:8px 10px;border-radius:10px;
+  background:var(--surface);border:1px solid var(--line);
+  font-size:12px;line-height:1.45;color:var(--muted);
+  white-space:pre-line;
+}
+.sensor-status .sensor-dot{
+  width:8px;height:8px;border-radius:50%;background:#7A7186;flex:none;margin-top:4px;
+  transition:background .2s ease,box-shadow .2s ease;
+}
+.sensor-status.ok{color:var(--success);border-color:color-mix(in srgb,var(--success) 34%,var(--line))}
+.sensor-status.ok .sensor-dot{background:var(--success);box-shadow:0 0 10px rgba(87,214,139,.65)}
+.sensor-status.warn{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 30%,var(--line))}
+.sensor-status.warn .sensor-dot{background:var(--accent);box-shadow:0 0 10px rgba(255,196,107,.5)}
+.sensor-status.bad{color:var(--danger);border-color:color-mix(in srgb,var(--danger) 34%,var(--line))}
+.sensor-status.bad .sensor-dot{background:var(--danger)}
 .axis-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;flex:none}
 .axis{
   background:var(--surface);border:1px solid var(--line);border-radius:14px;
@@ -281,25 +298,54 @@ svg{display:block}
   padding:12px;font-family:var(--mono);font-size:12px;color:var(--muted);
   line-height:1.5;overflow-wrap:anywhere;flex:none;
 }
-.tilt-stage{flex:1 1 auto;min-height:140px;display:grid;place-items:center;padding:4px 0}
-.tilt-ring{
-  position:relative;width:min(72vw,300px);aspect-ratio:1;border-radius:50%;
-  border:1px solid var(--line);
-  background:radial-gradient(circle at 50% 42%,#211C29 0%,#131017 68%);
-  box-shadow:inset 0 0 36px rgba(0,0,0,.55),0 8px 30px rgba(0,0,0,.28);
+.touchpad{
+  position:relative;flex:1 1 auto;min-height:230px;
+  border-radius:18px;border:1px solid var(--line);
+  background:
+    radial-gradient(circle at 50% 45%,rgba(255,196,107,.10) 0%,rgba(255,196,107,0) 62%),
+    linear-gradient(180deg,#1A1622 0%,#100D15 100%);
+  box-shadow:inset 0 0 46px rgba(0,0,0,.55),0 12px 30px rgba(0,0,0,.24);
+  touch-action:none;user-select:none;-webkit-user-select:none;
+  overflow:hidden;cursor:grab;
 }
-.tilt-ring::before,.tilt-ring::after{content:'';position:absolute;background:color-mix(in srgb,var(--line) 88%,transparent)}
-.tilt-ring::before{left:50%;top:8%;bottom:8%;width:1px}
-.tilt-ring::after{top:50%;left:8%;right:8%;height:1px}
-.tilt-ring .ring-inner{position:absolute;inset:22%;border-radius:50%;border:1px dashed color-mix(in srgb,var(--line) 70%,transparent)}
-.tilt-bubble{
-  position:absolute;left:50%;top:50%;width:30px;height:30px;border-radius:50%;
+.touchpad.active{
+  cursor:grabbing;border-color:color-mix(in srgb,var(--accent) 58%,var(--line));
+  box-shadow:inset 0 0 52px rgba(255,196,107,.09),0 12px 30px rgba(0,0,0,.24);
+}
+.touchpad::before,.touchpad::after{
+  content:'';position:absolute;background:color-mix(in srgb,var(--line) 90%,transparent);pointer-events:none;
+}
+.touchpad::before{left:50%;top:7%;bottom:7%;width:1px}
+.touchpad::after{top:50%;left:7%;right:7%;height:1px}
+.tp-label{
+  position:absolute;z-index:2;font-size:12px;font-weight:700;letter-spacing:.06em;
+  color:var(--muted);pointer-events:none;white-space:nowrap;
+}
+.tp-top{top:10px;left:50%;transform:translateX(-50%)}
+.tp-bottom{bottom:10px;left:50%;transform:translateX(-50%)}
+.tp-left{left:10px;top:50%;transform:translateY(-50%)}
+.tp-right{right:10px;top:50%;transform:translateY(-50%)}
+.tp-dot{
+  position:absolute;left:50%;top:50%;width:34px;height:34px;border-radius:50%;z-index:3;
   background:radial-gradient(circle at 34% 28%,#FFE8BB 0%,var(--accent) 52%,#D08A1C 100%);
-  box-shadow:0 0 20px rgba(255,196,107,.5),0 5px 12px rgba(0,0,0,.45);
+  box-shadow:0 0 24px rgba(255,196,107,.55),0 6px 14px rgba(0,0,0,.45);
   transform:translate(-50%,-50%);
-  transition:transform .12s linear;
+  transition:left .06s linear,top .06s linear,opacity .15s ease;
+  pointer-events:none;
 }
-.sensor-actions{margin-top:auto;padding-top:8px;flex:none}
+.tp-dot.release{opacity:.72}
+.tp-hint{
+  position:absolute;left:50%;top:calc(50% + 34px);transform:translateX(-50%);
+  z-index:2;font-size:12px;color:var(--muted);white-space:nowrap;pointer-events:none;
+  transition:opacity .18s ease;
+}
+.tp-hint.hide{opacity:0}
+.tp-readout{
+  position:absolute;left:50%;bottom:30px;transform:translateX(-50%);
+  z-index:2;font-family:var(--mono);font-size:12px;color:var(--muted);
+  white-space:nowrap;pointer-events:none;font-variant-numeric:tabular-nums;
+}
+.sensor-actions{margin-top:auto;padding-top:2px;flex:none;display:flex;flex-direction:column;gap:6px}
 .wide-btn{
   width:100%;min-height:48px;border-radius:14px;
   background:var(--accent);color:var(--on-accent);
@@ -309,6 +355,8 @@ svg{display:block}
 .wide-btn:active{transform:scale(.98)}
 .wide-btn:hover{filter:brightness(1.04)}
 .wide-btn.on{background:var(--surface-2);color:var(--success);border:1px solid color-mix(in srgb,var(--success) 40%,var(--line))}
+.wide-btn.waiting{background:var(--surface-2);color:var(--accent);border:1px solid color-mix(in srgb,var(--accent) 35%,var(--line))}
+.wide-btn:disabled{opacity:.72}
 
 /* ---------------- 连接 ---------------- */
 .status-panel{
@@ -416,13 +464,17 @@ button.rail-meter:hover{background:var(--surface-2)}
   .pad{min-height:46px;padding:5px 8px;border-radius:10px}
   .pad b{font-size:12px}
   .pad i{display:none}
-  .sensor-panel.active{display:grid;grid-template-columns:120px minmax(0,1fr) 140px;grid-template-rows:auto 1fr;gap:8px;align-items:start;overflow:hidden}
-  .sensor-panel .axis-row{grid-column:1;grid-row:1 / span 2;grid-template-columns:1fr;grid-template-rows:repeat(3,minmax(0,1fr));width:auto;height:100%}
-  .sensor-panel .meter-block{grid-column:2;grid-row:1;width:100%;align-self:start}
+  .sensor-panel{padding:10px 12px;gap:8px;overflow:hidden}
+  .sensor-panel.active{display:grid;grid-template-columns:120px minmax(0,1fr) 150px;grid-template-rows:auto minmax(0,1fr);gap:8px;align-items:stretch;overflow:hidden}
+  .sensor-panel .sensor-status{grid-column:1 / -1;grid-row:1;padding:5px 10px;align-items:center;min-height:0;white-space:normal}
+  .sensor-panel .sensor-status .sensor-dot{margin-top:0}
+  .sensor-panel .axis-row{grid-column:1;grid-row:2;grid-template-columns:1fr;grid-template-rows:repeat(3,minmax(0,1fr));width:auto;height:auto;min-height:0}
+  .sensor-panel .axis{padding:8px 10px;display:flex;flex-direction:column;justify-content:center}
+  .sensor-panel .meter-block{grid-column:3;grid-row:2;width:auto;align-self:start;padding:10px;gap:8px}
   .sensor-panel .motion-line{display:none}
-  .tilt-stage{grid-column:2;grid-row:2;min-height:0;min-width:0;display:grid;place-items:center;padding:0}
-  .tilt-ring{width:min(28vw,160px)}
-  .sensor-actions{grid-column:3;grid-row:1 / span 2;align-self:end;width:140px;padding:0}
+  .sensor-panel .touchpad{grid-column:2;grid-row:2;min-height:0;height:100%}
+  .sensor-panel .sensor-actions{grid-column:3;grid-row:2;align-self:end;width:auto;padding:0}
+  .sensor-panel .wide-btn{min-height:44px;font-size:13px}
   .status-panel{padding:10px 12px}
   .log-list{max-height:none;min-height:40px}
 }
@@ -497,6 +549,10 @@ button.rail-meter:hover{background:var(--surface-2)}
 
     <!-- 姿态 -->
     <section class="tab-panel sensor-panel" data-tab="sensor" aria-label="姿态控制">
+      <div class="sensor-status" id="sensorStatus" role="status" aria-live="polite">
+        <span class="sensor-dot" aria-hidden="true"></span>
+        <span id="sensorStatusText">触摸板就绪 · 拖动即可控制</span>
+      </div>
       <div class="axis-row">
         <div class="axis"><span>X · γ</span><b id="sx">0.0</b><i>左右倾斜 °</i></div>
         <div class="axis"><span>Y · β</span><b id="sy">0.0</b><i>前后倾斜 °</i></div>
@@ -504,17 +560,21 @@ button.rail-meter:hover{background:var(--surface-2)}
       </div>
       <div class="meter-block">
         <div class="meter-row"><span>密度</span><div class="meter"><i id="densityBar"></i></div><b id="densityVal">0.50</b></div>
-        <div class="meter-row"><span>张力</span><div class="meter"><i id="tensionBar"></i></div><b id="tensionVal">0.30</b></div>
+        <div class="meter-row"><span>张力</span><div class="meter"><i id="tensionBar"></i></div><b id="tensionVal">0.50</b></div>
+      </div>
+      <div class="touchpad" id="touchpad" role="group" tabindex="0"
+           aria-label="姿态触摸板：上下滑动调密度，左右滑动调张力，也可用方向键微调">
+        <span class="tp-label tp-top">密度 −</span>
+        <span class="tp-label tp-bottom">密度 +</span>
+        <span class="tp-label tp-left">张力 +</span>
+        <span class="tp-label tp-right">张力 −</span>
+        <div class="tp-dot release" id="touchDot" aria-hidden="true"></div>
+        <div class="tp-hint" id="touchHint">按住拖动 · 上下密度 / 左右张力</div>
+        <div class="tp-readout" id="touchReadout">x 0.00 · y 0.00 · v 0.00</div>
       </div>
       <div class="motion-line" id="motionLine">加速度 X 0.00 · Y 0.00 · Z 9.78</div>
-      <div class="tilt-stage" aria-hidden="true">
-        <div class="tilt-ring">
-          <span class="ring-inner"></span>
-          <span class="tilt-bubble" id="tiltBubble"></span>
-        </div>
-      </div>
       <div class="sensor-actions">
-        <button class="wide-btn" id="sensorPerm" type="button">启用传感器</button>
+        <button class="wide-btn" id="sensorPerm" type="button">启用真实传感器</button>
       </div>
       <label hidden><input type="checkbox" id="sensorToggle"></label>
     </section>
@@ -568,7 +628,10 @@ button.rail-meter:hover{background:var(--surface-2)}
   const noteName = (p) => noteNames[((p % 12) + 12) % 12] + (Math.floor(p / 12) - 1);
   const fmt = (v, digits = 1) => Number(v).toFixed(digits);
 
-  const WS_PORT = 5401;
+  /* 页面由 motif_server 自己提供时用当前端口（支持 --port / --ssl 自定义端口）；
+     由 5400 的 WebUI 提供时仍回落到 5401。 */
+  const pagePort = Number(location.port || 0);
+  const WS_PORT = pagePort && pagePort !== 5400 ? pagePort : 5401;
   const wsHost = location.hostname || "127.0.0.1";
   const wsScheme = location.protocol === "https:" ? "wss" : "ws";
   const WS_URL = `${wsScheme}://${wsHost}:${WS_PORT}`;
@@ -1290,76 +1353,83 @@ button.rail-meter:hover{background:var(--surface-2)}
   $("clearRhythm").addEventListener("click", clearRhythmData);
 
   /* ======================= 传感器 ======================= */
+  /* 传感器分两条路径：
+     A. 触摸板（主路径）：HTTP 局域网也可用，不依赖任何权限，直接映射 density/tension。
+     B. DeviceOrientation/DeviceMotion（增强）：只在安全上下文（HTTPS / localhost）可用；
+        iOS 13+ 还需在用户手势里调用 requestPermission()。HTTP 下浏览器根本不派发事件，
+        因此绝不能把「已绑定」当成「已启用」，必须收到第一帧真实数据才算启用。 */
+  const sensorSupport = {
+    secure: Boolean(window.isSecureContext),
+    orientation: typeof DeviceOrientationEvent !== "undefined",
+    motion: typeof DeviceMotionEvent !== "undefined"
+  };
+  const SENSOR_HTTP_HINT = "当前 HTTP 连接\n手机传感器不可用（浏览器限制）\n请使用下方触摸板控制";
+
   const sensorState = {
-    enabled: false,
+    enabled: false,             // 真实传感器是否已收到第一帧数据
+    permission: "idle",         // idle | requesting | granted | denied | insecure | unsupported | timeout
+    source: "none",             // none | device | touch
     alpha: 0, beta: 0, gamma: 0,
     ax: 0, ay: 0, az: 9.78,
     gx: 0, gy: 0, gz: 0,
+    density: 0.5, tension: 0.5,
     lastSend: 0,
     lastCc: 0,
-    bound: false
+    bound: false,
+    watchdog: 0,
+    touch: {
+      active: false,
+      id: null,
+      x: 0, y: 0, speed: 0,
+      lastX: 0, lastY: 0, lastTime: 0
+    }
   };
 
   function sensorDensity() {
-    return clamp(0.5 + sensorState.gamma / 45 * 0.35, 0.15, 0.95);
+    return clamp(0.5 + sensorState.gamma / 45 * 0.35, 0.05, 0.95);
   }
 
   function sensorTension() {
-    return clamp(0.3 + sensorState.beta / 45 * 0.35, 0.05, 0.95);
+    return clamp(0.5 - sensorState.beta / 45 * 0.35, 0.05, 0.95);
+  }
+
+  function setSensorStatus(kind, text) {
+    const box = $("sensorStatus");
+    if (!box) return;
+    box.classList.remove("ok", "warn", "bad");
+    if (kind) box.classList.add(kind);
+    const label = $("sensorStatusText");
+    if (label) label.textContent = text;
   }
 
   function renderSensor() {
     $("sx").textContent = fmt(sensorState.gamma, 1);
     $("sy").textContent = fmt(sensorState.beta, 1);
     $("sz").textContent = fmt(sensorState.alpha, 1);
-    $("motionLine").textContent = `加速度 X ${fmt(sensorState.ax, 2)} · Y ${fmt(sensorState.ay, 2)} · Z ${fmt(sensorState.az, 2)}`;
-    const density = sensorDensity();
-    const tension = sensorTension();
+    if (sensorState.source === "touch") {
+      $("motionLine").textContent = `触摸速度 X ${fmt(sensorState.ax, 2)} · Y ${fmt(sensorState.ay, 2)} · 速率 ${fmt(sensorState.touch.speed, 2)}`;
+    } else {
+      $("motionLine").textContent = `加速度 X ${fmt(sensorState.ax, 2)} · Y ${fmt(sensorState.ay, 2)} · Z ${fmt(sensorState.az, 2)}`;
+    }
+    const density = clamp(sensorState.density, 0, 1);
+    const tension = clamp(sensorState.tension, 0, 1);
     $("densityBar").style.width = `${Math.round(density * 100)}%`;
     $("tensionBar").style.width = `${Math.round(tension * 100)}%`;
     $("densityVal").textContent = fmt(density, 2);
     $("tensionVal").textContent = fmt(tension, 2);
-    const bubble = $("tiltBubble");
-    if (bubble) {
-      const ring = bubble.parentElement;
-      const radius = Math.max(60, ring.clientWidth / 2);
-      const dist = radius * 0.58;
-      const bx = clamp(sensorState.gamma / 45, -1, 1) * dist;
-      const by = clamp(sensorState.beta / 45, -1, 1) * dist;
-      bubble.style.transform = `translate(calc(-50% + ${bx.toFixed(1)}px), calc(-50% + ${by.toFixed(1)}px))`;
-    }
   }
 
-  function onOrientation(event) {
-    sensorState.alpha = Number(event.alpha || 0);
-    sensorState.beta = Number(event.beta || 0);
-    sensorState.gamma = Number(event.gamma || 0);
-    renderSensor();
-    maybeSendSensor();
-  }
-
-  function onMotion(event) {
-    const acceleration = event.accelerationIncludingGravity || event.acceleration || {};
-    const rotation = event.rotationRate || {};
-    sensorState.ax = Number(acceleration.x || 0);
-    sensorState.ay = Number(acceleration.y || 0);
-    sensorState.az = Number(acceleration.z || 9.78);
-    sensorState.gx = Number(rotation.alpha || 0);
-    sensorState.gy = Number(rotation.beta || 0);
-    sensorState.gz = Number(rotation.gamma || 0);
-    renderSensor();
-    maybeSendSensor();
-  }
-
-  function maybeSendSensor() {
-    if (!sensorState.enabled) return;
+  function emitSensor(force = false) {
     const now = Date.now();
-    if (now - sensorState.lastSend < 100) return;
+    if (!force && now - sensorState.lastSend < 60) return;
+    if (sensorState.source === "none") return;
     sensorState.lastSend = now;
-    const density = sensorDensity();
-    const tension = sensorTension();
+    const density = clamp(sensorState.density, 0, 1);
+    const tension = clamp(sensorState.tension, 0, 1);
+    /* touch 路径把手指移动速度归一化后放在 ax/ay，设备路径则保持真实加速度。 */
     send({
       type: "sensor",
+      source: sensorState.source === "touch" ? "touchpad" : "device",
       alpha: sensorState.alpha, beta: sensorState.beta, gamma: sensorState.gamma,
       ax: sensorState.ax, ay: sensorState.ay, az: sensorState.az,
       gx: sensorState.gx, gy: sensorState.gy, gz: sensorState.gz,
@@ -1370,6 +1440,201 @@ button.rail-meter:hover{background:var(--surface-2)}
       send({ type: "cc", controller: 1, value: Math.round(density * 127), channel: 1 }, { quiet: true });
       send({ type: "cc", controller: 2, value: Math.round(tension * 127), channel: 1 }, { quiet: true });
     }
+  }
+
+  /* ---------------- A. 触摸板主路径 ---------------- */
+  const touchpad = $("touchpad");
+
+  function touchPoint(clientX, clientY) {
+    const rect = touchpad.getBoundingClientRect();
+    const x = clamp((clientX - (rect.left + rect.width / 2)) / Math.max(1, rect.width / 2), -1, 1);
+    const y = clamp((clientY - (rect.top + rect.height / 2)) / Math.max(1, rect.height / 2), -1, 1);
+    return { x, y };
+  }
+
+  function applyTouchPosition(x, y, speed) {
+    const touch = sensorState.touch;
+    touch.x = x;
+    touch.y = y;
+    touch.speed = speed;
+    sensorState.density = clamp(0.5 + y * 0.4, 0, 1);
+    sensorState.tension = clamp(0.5 - x * 0.4, 0, 1);
+    const dot = $("touchDot");
+    if (dot) {
+      dot.style.left = `${(50 + x * 50).toFixed(2)}%`;
+      dot.style.top = `${(50 + y * 50).toFixed(2)}%`;
+      dot.classList.toggle("release", !touch.active);
+    }
+    const readout = $("touchReadout");
+    if (readout) readout.textContent = `x ${fmt(x, 2)} · y ${fmt(y, 2)} · v ${fmt(speed, 2)}`;
+    renderSensor();
+  }
+
+  function beginTouch(clientX, clientY, id) {
+    const touch = sensorState.touch;
+    touch.active = true;
+    touch.id = id;
+    touch.lastX = clientX;
+    touch.lastY = clientY;
+    touch.lastTime = performance.now();
+    touch.speed = 0;
+    sensorState.source = "touch";
+    sensorState.ax = 0;
+    sensorState.ay = 0;
+    touchpad.classList.add("active");
+    const hint = $("touchHint");
+    if (hint) hint.classList.add("hide");
+    const point = touchPoint(clientX, clientY);
+    applyTouchPosition(point.x, point.y, 0);
+    emitSensor(true);
+  }
+
+  function moveTouch(clientX, clientY) {
+    const touch = sensorState.touch;
+    if (!touch.active) return;
+    const now = performance.now();
+    const dt = Math.max(8, now - touch.lastTime);
+    const vx = (clientX - touch.lastX) / dt * 1000;
+    const vy = (clientY - touch.lastY) / dt * 1000;
+    const rect = touchpad.getBoundingClientRect();
+    const unit = Math.max(80, Math.min(rect.width, rect.height));
+    touch.speed = Math.hypot(vx, vy) / unit;
+    touch.lastX = clientX;
+    touch.lastY = clientY;
+    touch.lastTime = now;
+    sensorState.ax = Number(clamp(vx / unit * 2, -1, 1).toFixed(3));
+    sensorState.ay = Number(clamp(vy / unit * 2, -1, 1).toFixed(3));
+    const point = touchPoint(clientX, clientY);
+    applyTouchPosition(point.x, point.y, touch.speed);
+    emitSensor();
+  }
+
+  function endTouch() {
+    const touch = sensorState.touch;
+    if (!touch.active) return;
+    touch.active = false;
+    touch.id = null;
+    touch.speed = 0;
+    touchpad.classList.remove("active");
+    const hint = $("touchHint");
+    if (hint) hint.classList.remove("hide");
+    const dot = $("touchDot");
+    if (dot) dot.classList.add("release");
+    emitSensor(true);
+  }
+
+  touchpad.addEventListener("touchstart", (event) => {
+    const touch = event.changedTouches && event.changedTouches[0];
+    if (!touch) return;
+    event.preventDefault();
+    beginTouch(touch.clientX, touch.clientY, touch.identifier);
+  }, { passive: false });
+
+  touchpad.addEventListener("touchmove", (event) => {
+    if (!sensorState.touch.active) return;
+    const list = Array.from(event.changedTouches || []);
+    const touch = list.find((item) => item.identifier === sensorState.touch.id) || list[0];
+    if (!touch) return;
+    event.preventDefault();
+    moveTouch(touch.clientX, touch.clientY);
+  }, { passive: false });
+
+  touchpad.addEventListener("touchend", (event) => {
+    event.preventDefault();
+    endTouch();
+  }, { passive: false });
+
+  touchpad.addEventListener("touchcancel", (event) => {
+    event.preventDefault();
+    endTouch();
+  }, { passive: false });
+
+  /* 桌面/手写笔用 Pointer Events 兜底；真实触摸交给上面的 touch 处理器，避免双触发。 */
+  touchpad.addEventListener("pointerdown", (event) => {
+    if (event.pointerType === "touch") return;
+    event.preventDefault();
+    try { touchpad.setPointerCapture(event.pointerId); } catch (e) {}
+    beginTouch(event.clientX, event.clientY, event.pointerId);
+  });
+
+  touchpad.addEventListener("pointermove", (event) => {
+    if (event.pointerType === "touch" || !sensorState.touch.active) return;
+    moveTouch(event.clientX, event.clientY);
+  });
+
+  ["pointerup", "pointercancel"].forEach((name) => {
+    touchpad.addEventListener(name, (event) => {
+      if (event.pointerType === "touch") return;
+      endTouch();
+    });
+  });
+
+  touchpad.addEventListener("keydown", (event) => {
+    const step = event.shiftKey ? 0.02 : 0.1;
+    let x = sensorState.touch.x;
+    let y = sensorState.touch.y;
+    if (event.key === "ArrowLeft") x -= step;
+    else if (event.key === "ArrowRight") x += step;
+    else if (event.key === "ArrowUp") y -= step;
+    else if (event.key === "ArrowDown") y += step;
+    else return;
+    event.preventDefault();
+    sensorState.source = "touch";
+    applyTouchPosition(clamp(x, -1, 1), clamp(y, -1, 1), 0);
+    emitSensor(true);
+  });
+
+  /* ---------------- B. DeviceOrientation 增强 ---------------- */
+  function markSensorLive(sample) {
+    if (sensorState.enabled) return true;
+    if (sensorState.permission !== "granted") return false;
+    /* 部分桌面浏览器/模拟器会派发全 0 的占位事件。只有拿到「有数值的一帧」
+       才算真正启用，避免再次出现「已启用但没数据」的假状态。 */
+    const meaningful = (sample || []).some((value) => {
+      const n = Number(value);
+      return Number.isFinite(n) && Math.abs(n) > 0.001;
+    });
+    if (!meaningful) return false;
+    clearTimeout(sensorState.watchdog);
+    sensorState.enabled = true;
+    sensorState.source = "device";
+    setSensorStatus("ok", "真实传感器已启用 · 倾斜手机即可控制");
+    syncSensorButton();
+    return true;
+  }
+
+  function onOrientation(event) {
+    if (event.alpha == null && event.beta == null && event.gamma == null) return;
+    if (!markSensorLive([event.alpha, event.beta, event.gamma])) return;
+    sensorState.alpha = Number(event.alpha || 0);
+    sensorState.beta = Number(event.beta || 0);
+    sensorState.gamma = Number(event.gamma || 0);
+    if (sensorState.touch.active) return;
+    sensorState.source = "device";
+    sensorState.density = sensorDensity();
+    sensorState.tension = sensorTension();
+    renderSensor();
+    emitSensor();
+  }
+
+  function onMotion(event) {
+    const acceleration = event.accelerationIncludingGravity || event.acceleration;
+    const rotation = event.rotationRate || {};
+    if (!acceleration && !event.rotationRate) return;
+    if (acceleration) {
+      sensorState.ax = Number(acceleration.x ?? 0);
+      sensorState.ay = Number(acceleration.y ?? 0);
+      sensorState.az = Number(acceleration.z ?? 9.78);
+    }
+    sensorState.gx = Number(rotation.alpha || 0);
+    sensorState.gy = Number(rotation.beta || 0);
+    sensorState.gz = Number(rotation.gamma || 0);
+    if (!markSensorLive([sensorState.ax, sensorState.ay, sensorState.az,
+                         sensorState.gx, sensorState.gy, sensorState.gz])) return;
+    if (sensorState.touch.active) return;
+    sensorState.source = "device";
+    renderSensor();
+    emitSensor();
   }
 
   function bindSensorEvents() {
@@ -1386,22 +1651,53 @@ button.rail-meter:hover{background:var(--surface-2)}
   }
 
   async function requestSensorPermission() {
+    if (!sensorSupport.secure) {
+      sensorState.permission = "insecure";
+      setSensorStatus("warn", SENSOR_HTTP_HINT);
+      syncSensorButton();
+      return false;
+    }
+    if (!sensorSupport.orientation && !sensorSupport.motion) {
+      sensorState.permission = "unsupported";
+      setSensorStatus("warn", "当前设备不支持姿态传感器；请使用下方触摸板控制");
+      syncSensorButton();
+      return false;
+    }
+    sensorState.permission = "requesting";
+    syncSensorButton();
+    setSensorStatus("warn", "正在请求传感器权限…");
     try {
-      if (typeof DeviceOrientationEvent !== "undefined"
-        && typeof DeviceOrientationEvent.requestPermission === "function") {
-        const result = await DeviceOrientationEvent.requestPermission();
-        if (result !== "granted") {
-          setSensorToggle(false);
-          addLog({ type: "sensor", error: "permission denied" }, "srv");
-          return false;
-        }
+      const requests = [];
+      if (sensorSupport.orientation && typeof DeviceOrientationEvent.requestPermission === "function") {
+        requests.push(DeviceOrientationEvent.requestPermission());
+      }
+      if (sensorSupport.motion && typeof DeviceMotionEvent.requestPermission === "function") {
+        requests.push(DeviceMotionEvent.requestPermission());
+      }
+      const results = await Promise.all(requests);
+      if (results.some((result) => result !== "granted")) {
+        sensorState.permission = "denied";
+        setSensorStatus("bad", "传感器权限被拒绝；请使用下方触摸板控制");
+        syncSensorButton();
+        return false;
       }
       bindSensorEvents();
-      sensorState.enabled = true;
-      renderSensor();
+      sensorState.permission = "granted";
+      setSensorStatus("warn", "等待传感器数据…（2 秒内无数据请使用触摸板）");
+      syncSensorButton();
+      clearTimeout(sensorState.watchdog);
+      sensorState.watchdog = setTimeout(() => {
+        if (sensorState.enabled) return;
+        unbindSensorEvents();
+        sensorState.permission = "timeout";
+        setSensorStatus("bad", "未收到传感器数据：浏览器或设备未派发姿态事件，请用下方触摸板控制");
+        syncSensorButton();
+      }, 2000);
       return true;
     } catch (error) {
-      addLog({ type: "sensor", error: String(error && error.message || error) }, "srv");
+      sensorState.permission = "denied";
+      setSensorStatus("bad", `传感器启用失败：${String(error && error.message || error)}；请用触摸板控制`);
+      syncSensorButton();
       return false;
     }
   }
@@ -1409,35 +1705,96 @@ button.rail-meter:hover{background:var(--surface-2)}
   function syncSensorButton() {
     const button = $("sensorPerm");
     if (!button) return;
-    button.textContent = sensorState.enabled ? "传感器已启用" : "启用传感器";
-    button.classList.toggle("on", sensorState.enabled);
+    button.classList.remove("on", "waiting");
+    button.disabled = false;
+    if (!sensorSupport.secure) {
+      button.textContent = "HTTP 下传感器不可用";
+      button.disabled = true;
+      button.classList.add("waiting");
+      return;
+    }
+    if (!sensorSupport.orientation && !sensorSupport.motion) {
+      button.textContent = "设备不支持传感器";
+      button.disabled = true;
+      return;
+    }
+    if (sensorState.enabled) {
+      button.textContent = "真实传感器已启用 · 点击关闭";
+      button.classList.add("on");
+      return;
+    }
+    switch (sensorState.permission) {
+      case "requesting":
+        button.textContent = "请求权限…";
+        button.disabled = true;
+        break;
+      case "granted":
+        button.textContent = "等待传感器数据…";
+        button.disabled = true;
+        button.classList.add("waiting");
+        break;
+      case "denied":
+      case "timeout":
+        button.textContent = "重试启用真实传感器";
+        break;
+      default:
+        button.textContent = "启用真实传感器";
+    }
   }
 
   function setSensorToggle(on) {
-    $("sensorToggle").checked = Boolean(on);
+    const toggle = $("sensorToggle");
+    if (toggle) toggle.checked = Boolean(on);
     sensorState.enabled = Boolean(on);
-    if (!on) unbindSensorEvents();
+    if (!on) {
+      clearTimeout(sensorState.watchdog);
+      unbindSensorEvents();
+      sensorState.permission = sensorSupport.secure ? "idle" : "insecure";
+      if (sensorState.source === "device") sensorState.source = "none";
+      if (!sensorSupport.secure) {
+        setSensorStatus("warn", SENSOR_HTTP_HINT);
+      } else {
+        setSensorStatus("", "真实传感器已关闭 · 触摸板仍可用");
+      }
+    }
     syncSensorButton();
   }
 
-  $("sensorToggle").addEventListener("change", async () => {
-    if ($("sensorToggle").checked) {
-      const ok = await requestSensorPermission();
-      if (!ok) setSensorToggle(false);
-    } else {
-      setSensorToggle(false);
-    }
-  });
+  const sensorToggleEl = $("sensorToggle");
+  if (sensorToggleEl) {
+    sensorToggleEl.addEventListener("change", async () => {
+      if (sensorToggleEl.checked) {
+        await requestSensorPermission();
+      } else {
+        setSensorToggle(false);
+      }
+    });
+  }
 
   $("sensorPerm").addEventListener("click", async () => {
     if (sensorState.enabled) {
       setSensorToggle(false);
       return;
     }
-    const ok = await requestSensorPermission();
-    setSensorToggle(ok);
-    if (!ok) addLog({ type: "sensor", hint: "需要动作与方向访问权限" }, "srv");
+    if (!sensorSupport.secure) {
+      setSensorStatus("warn", SENSOR_HTTP_HINT);
+      return;
+    }
+    await requestSensorPermission();
   });
+
+  function initSensorUi() {
+    if (!sensorSupport.secure) {
+      sensorState.permission = "insecure";
+      setSensorStatus("warn", SENSOR_HTTP_HINT);
+    } else if (!sensorSupport.orientation && !sensorSupport.motion) {
+      sensorState.permission = "unsupported";
+      setSensorStatus("warn", "当前设备不支持姿态传感器；请使用下方触摸板控制");
+    } else {
+      setSensorStatus("", "触摸板就绪；也可点下方按钮启用手机姿态传感器");
+    }
+    syncSensorButton();
+  }
 
   function resetSensorView() {
     sensorState.alpha = 0;
@@ -1446,6 +1803,20 @@ button.rail-meter:hover{background:var(--surface-2)}
     sensorState.ax = 0;
     sensorState.ay = 0;
     sensorState.az = 9.78;
+    sensorState.density = 0.5;
+    sensorState.tension = 0.5;
+    sensorState.touch.x = 0;
+    sensorState.touch.y = 0;
+    sensorState.touch.speed = 0;
+    sensorState.source = "none";
+    const dot = $("touchDot");
+    if (dot) {
+      dot.style.left = "50%";
+      dot.style.top = "50%";
+      dot.classList.add("release");
+    }
+    const readout = $("touchReadout");
+    if (readout) readout.textContent = "x 0.00 · y 0.00 · v 0.00";
     renderSensor();
   }
 
@@ -1578,7 +1949,7 @@ button.rail-meter:hover{background:var(--surface-2)}
   buildPads();
   buildSequencer();
   renderSensor();
-  syncSensorButton();
+  initSensorUi();
   updateMelodyStats();
   const hashTab = (location.hash || "").replace("#", "");
   showTab(TAB_ORDER.includes(hashTab) ? hashTab : "melody");

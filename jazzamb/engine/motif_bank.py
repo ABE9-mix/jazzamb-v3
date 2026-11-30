@@ -196,11 +196,17 @@ def load_current(path: Optional[Path] = None) -> Optional[Dict[str, Any]]:
 
 
 def motif_digest(path: Optional[Path] = None) -> str:
-    """返回 current.json 的短 SHA-1（可用于 seed 混合）。"""
+    """返回「已确认动机」的短摘要。
+
+    只有用户在手机端按「确认」(commit) 写入 committed_at 时才变化；
+    实时弹奏（note_on/note_off）不会改变它，避免每弹一个音就触发整曲重建。
+    """
     target = _file_path(path)
     try:
-        return hashlib.sha1(target.read_bytes()).hexdigest()[:8]
-    except OSError:
+        data = json.loads(target.read_text(encoding="utf-8"))
+        key = str(data.get("committed_at") or "none")
+        return hashlib.sha1(key.encode("utf-8")).hexdigest()[:8]
+    except Exception:
         return ""
 
 

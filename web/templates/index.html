@@ -403,6 +403,112 @@
   .metric span{font-size:12px;letter-spacing:.06em;color:var(--md-on-surface-variant);font-weight:600}
   .metric b{font-family:var(--mono);font-size:16px;font-weight:700;color:var(--md-primary);font-variant-numeric:tabular-nums}
 
+  /* ---------------- 手机遥控器 / Motif Remote ---------------- */
+  .motif-panel{padding:22px 28px;display:flex;flex-direction:column;gap:16px}
+  .motif-head{display:flex;align-items:flex-start;gap:12px}
+  .motif-heading{display:flex;flex-direction:column;gap:2px;min-width:0}
+  .motif-heading h2{font-size:20px;font-weight:700;letter-spacing:-.01em;line-height:1.25}
+  .motif-heading h2 .en{font-size:14px;font-weight:600;color:var(--md-on-surface-variant);letter-spacing:0}
+  .motif-heading p{font-size:12px;color:var(--md-on-surface-variant)}
+  .motif-status{
+    margin-left:auto;display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 14px;border-radius:999px;
+    background:var(--md-surface-container);border:1px solid var(--md-outline-variant);
+    font-size:14px;font-weight:700;color:var(--md-on-surface-variant);white-space:nowrap;flex:none;
+  }
+  .motif-status .dot{width:9px;height:9px}
+  .motif-status.on{
+    background:color-mix(in srgb,var(--md-success) 12%,transparent);
+    border-color:color-mix(in srgb,var(--md-success) 30%,transparent);color:var(--md-success);
+  }
+  .motif-status.offline{
+    background:color-mix(in srgb,var(--md-error) 9%,transparent);
+    border-color:color-mix(in srgb,var(--md-error) 26%,transparent);color:var(--md-error);
+  }
+  .motif-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+  .motif-card{
+    background:var(--md-surface-container);border:1px solid var(--md-outline-variant);border-radius:var(--radius-lg);
+    padding:14px 16px;display:flex;flex-direction:column;gap:10px;min-width:0;
+  }
+  .motif-card-head{display:flex;align-items:center;gap:8px;min-width:0}
+  .motif-ic{
+    width:28px;height:28px;border-radius:9px;display:grid;place-items:center;flex:none;
+    background:color-mix(in srgb,var(--md-primary) 12%,transparent);color:var(--md-primary);
+    font-size:14px;font-weight:800;line-height:1;
+  }
+  .motif-card-head b{font-size:14px;font-weight:700;white-space:nowrap}
+  .motif-tag{
+    margin-left:auto;font-family:var(--mono);font-size:12px;font-weight:700;color:var(--md-on-surface-variant);
+    background:var(--md-surface-container-lowest);border-radius:6px;padding:2px 8px;white-space:nowrap;flex:none;
+  }
+  .motif-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  .motif-metrics.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .motif-metric{
+    background:var(--md-surface-container-lowest);border-radius:10px;padding:7px 10px;
+    display:flex;flex-direction:column;gap:1px;min-width:0;
+  }
+  .motif-metric span{font-size:12px;color:var(--md-on-surface-variant);white-space:nowrap}
+  .motif-metric b{
+    font-family:var(--mono);font-size:16px;font-weight:700;color:var(--md-on-surface);
+    font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.35;
+  }
+  .motif-metric b.text{font-family:var(--font);font-size:14px}
+  .motif-foot{
+    display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-top:auto;
+    border-top:1px dashed var(--md-outline-variant);padding-top:8px;font-size:12px;color:var(--md-on-surface-variant);
+  }
+  .motif-foot b,.motif-foot time{font-family:var(--mono);font-size:12px;font-weight:700;color:var(--md-on-surface);white-space:nowrap}
+  .motif-tracks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  .motif-track{
+    display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:30px;
+    background:var(--md-surface-container-lowest);border-radius:8px;padding:4px 9px;
+    font-size:12px;color:var(--md-on-surface-variant);min-width:0;
+  }
+  .motif-track span{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .motif-track b{font-family:var(--mono);font-size:14px;color:var(--md-primary);white-space:nowrap;flex:none}
+  .motif-sensors{display:flex;flex-direction:column;gap:8px}
+  .motif-sensor-row{
+    display:grid;grid-template-columns:78px minmax(0,1fr) 40px;align-items:center;gap:8px;
+    font-size:12px;color:var(--md-on-surface-variant);
+  }
+  .motif-sensor-row > span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .motif-sensor-row b{font-family:var(--mono);font-size:14px;color:var(--md-on-surface);text-align:right;font-variant-numeric:tabular-nums}
+  .motif-bar{height:8px;border-radius:999px;background:var(--md-surface-container-highest);overflow:hidden}
+  .motif-bar i{display:block;height:100%;width:0%;border-radius:999px;background:linear-gradient(90deg,var(--md-primary),var(--md-tertiary));transition:width .3s ease}
+  .motif-xyz{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .motif-xyz span{
+    display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:0;min-height:44px;
+    background:var(--md-surface-container-lowest);border-radius:8px;padding:4px 9px;
+    font-size:12px;color:var(--md-on-surface-variant);min-width:0;
+  }
+  .motif-xyz em{font-style:normal;font-size:12px;line-height:1.25;white-space:nowrap}
+  .motif-xyz b{font-family:var(--mono);font-size:14px;color:var(--md-on-surface);font-variant-numeric:tabular-nums;line-height:1.25}
+  .motif-footer{
+    display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;
+    border-top:1px solid var(--md-outline-variant);padding-top:14px;
+  }
+  .motif-committed{display:flex;align-items:baseline;gap:8px;font-size:12px;color:var(--md-on-surface-variant);min-width:0;flex-wrap:wrap}
+  .motif-committed b{font-family:var(--mono);font-size:14px;font-weight:700;color:var(--md-on-surface)}
+  .motif-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .motif-btn{height:44px;min-height:44px;padding:0 18px;font-size:14px}
+  .motif-btn:disabled{opacity:.55;cursor:wait}
+  .motif-btn.clear{background:color-mix(in srgb,var(--md-error) 12%,transparent);color:var(--md-error)}
+  .motif-btn.clear:hover{background:color-mix(in srgb,var(--md-error) 18%,transparent)}
+  @media (max-width:1120px){
+    .motif-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .motif-card:last-child{grid-column:1/-1}
+  }
+  @media (max-width:780px){
+    .motif-grid{grid-template-columns:1fr}
+    .motif-card:last-child{grid-column:auto}
+  }
+  @media (max-width:620px){
+    .motif-panel{padding:18px 16px;border-radius:var(--radius-lg)}
+    .motif-head{flex-wrap:wrap}
+    .motif-status{margin-left:0;width:100%;justify-content:center}
+    .motif-actions{width:100%}
+    .motif-btn{flex:1 1 100%}
+  }
+
   /* ---------------- 三级：传感器 / 日志 ---------------- */
   .tertiary-grid{display:grid;grid-template-columns:minmax(0,1.18fr) minmax(0,.82fr);gap:16px;align-items:start}
   .tertiary-card{overflow:hidden;background:var(--md-surface-container-low)}
@@ -739,6 +845,74 @@
         </div>
       </div>
     </details>
+  </section>
+
+  <!-- ================= 手机遥控器 / Motif Remote ================= -->
+  <section class="card motif-panel" id="motif-panel" aria-labelledby="motif-title">
+    <div class="motif-head">
+      <div class="motif-heading">
+        <h2 id="motif-title">手机遥控器 <span class="en">/ Motif Remote</span></h2>
+        <p>手机端（5401）输入的动机 · 每 2 秒自动同步</p>
+      </div>
+      <span class="motif-status" id="motif-status" role="status" aria-live="polite">
+        <span class="dot" id="motif-dot"></span><b id="motif-clients">连接中…</b>
+      </span>
+    </div>
+
+    <div class="motif-grid">
+      <article class="motif-card" aria-labelledby="motif-melody-title">
+        <div class="motif-card-head">
+          <span class="motif-ic" aria-hidden="true">♪</span>
+          <b id="motif-melody-title">当前动机</b>
+          <span class="motif-tag" id="motif-bpm">-- BPM</span>
+        </div>
+        <div class="motif-metrics">
+          <div class="motif-metric"><span>音符数</span><b id="motif-notes">--</b></div>
+          <div class="motif-metric"><span>音域</span><b class="text" id="motif-range">--</b></div>
+          <div class="motif-metric"><span>轮廓</span><b class="text" id="motif-contour">--</b></div>
+        </div>
+        <div class="motif-foot"><span>最后更新</span><time id="motif-updated">--</time></div>
+      </article>
+
+      <article class="motif-card" aria-labelledby="motif-rhythm-title">
+        <div class="motif-card-head">
+          <span class="motif-ic" aria-hidden="true">◉</span>
+          <b id="motif-rhythm-title">律动</b>
+          <span class="motif-tag" id="motif-bars">-- 小节</span>
+        </div>
+        <div class="motif-metrics two">
+          <div class="motif-metric"><span>鼓点总数</span><b id="motif-hits">--</b></div>
+          <div class="motif-metric"><span>每小节步数</span><b id="motif-steps">--</b></div>
+        </div>
+        <div class="motif-tracks" id="motif-tracks"></div>
+      </article>
+
+      <article class="motif-card" aria-labelledby="motif-sensor-title">
+        <div class="motif-card-head">
+          <span class="motif-ic" aria-hidden="true">⌁</span>
+          <b id="motif-sensor-title">传感器</b>
+          <span class="motif-tag">映射密度 / 张力</span>
+        </div>
+        <div class="motif-sensors">
+          <div class="motif-sensor-row"><span>密度 density</span><div class="motif-bar"><i id="motif-density-bar"></i></div><b id="motif-density">--</b></div>
+          <div class="motif-sensor-row"><span>张力 tension</span><div class="motif-bar"><i id="motif-tension-bar"></i></div><b id="motif-tension">--</b></div>
+        </div>
+        <div class="motif-xyz">
+          <span title="alpha"><em>α alpha</em><b id="motif-alpha">--</b></span>
+          <span title="beta"><em>β beta</em><b id="motif-beta">--</b></span>
+          <span title="gamma"><em>γ gamma</em><b id="motif-gamma">--</b></span>
+        </div>
+      </article>
+    </div>
+
+    <div class="motif-footer">
+      <div class="motif-committed"><span>最后确认</span><b id="motif-committed">--</b></div>
+      <div class="motif-actions">
+        <button class="btn filled motif-btn" type="button" id="btn-motif-commit">✓ 确认动机（触发重建）</button>
+        <button class="btn motif-btn clear" type="button" id="btn-motif-clear">⌫ 清空动机</button>
+        <button class="btn outlined motif-btn" type="button" id="btn-motif-refresh">↻ 刷新</button>
+      </div>
+    </div>
   </section>
 
   <!-- ================= 三级：传感器模拟 / 日志 ================= -->
@@ -1181,6 +1355,110 @@ function renderSensors(s) {
   });
 }
 
+/* ---------------- 手机遥控器 / Motif Remote ---------------- */
+const CONTOUR_CN = { asc: "上行", desc: "下行", arch: "拱形", wave: "波浪" };
+const TRACK_CN = {
+  kick: "底鼓 kick", snare: "军鼓 snare", hat: "踩镲 hat", open_hat: "开镲 open_hat",
+  clap: "拍手 clap", rim: "边击 rim", tom: "嗵鼓 tom", perc: "打击 perc",
+};
+const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+
+function midiNoteName(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) return "--";
+  return NOTE_NAMES[((n % 12) + 12) % 12] + (Math.floor(n / 12) - 1);
+}
+
+function fmtMoment(iso) {
+  if (!iso) return "--";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return String(iso);
+  const pad = (v) => String(v).padStart(2, "0");
+  const clock = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  const diff = Math.max(0, Math.round((Date.now() - d.getTime()) / 1000));
+  let rel;
+  if (diff < 60) rel = `${diff} 秒前`;
+  else if (diff < 3600) rel = `${Math.floor(diff / 60)} 分钟前`;
+  else if (diff < 86400) rel = `${Math.floor(diff / 3600)} 小时前`;
+  else rel = `${Math.floor(diff / 86400)} 天前`;
+  return `${clock} · ${rel}`;
+}
+
+function setMotifText(id, text) {
+  const el = $("#" + id);
+  if (el) el.textContent = text;
+}
+
+function renderMotifTracks(tracks) {
+  const box = $("#motif-tracks");
+  if (!box) return;
+  const mainTracks = ["kick", "snare", "hat"];
+  box.innerHTML = "";
+  for (const key of mainTracks) {
+    const row = document.createElement("div");
+    row.className = "motif-track";
+    const label = document.createElement("span");
+    label.textContent = TRACK_CN[key] || key;
+    const value = document.createElement("b");
+    value.textContent = `${Number((tracks || {})[key]) || 0} 步`;
+    row.append(label, value);
+    box.append(row);
+  }
+}
+
+function renderMotif(m) {
+  const online = !!m.server_online;
+  const clients = Number(m.connected_clients || 0);
+  const statusEl = $("#motif-status");
+  if (statusEl) {
+    statusEl.classList.toggle("on", online && clients > 0);
+    statusEl.classList.toggle("offline", !online);
+  }
+  const dot = $("#motif-dot");
+  if (dot) dot.classList.toggle("on", online && clients > 0);
+  setMotifText("motif-clients", !online ? "motif 服务离线" : (clients > 0 ? `已连接 ${clients} 台` : "等待手机连接"));
+
+  const melody = m.melody || {};
+  const rhythm = m.rhythm || {};
+  const sensor = m.sensor || {};
+
+  setMotifText("motif-bpm", `${m.bpm || "--"} BPM`);
+  setMotifText("motif-notes", String(melody.notes ?? 0));
+  const range = Array.isArray(melody.pitch_range) ? melody.pitch_range : [0, 0];
+  const hasRange = Number(range[0]) > 0 && Number(range[1]) > 0;
+  setMotifText("motif-range", hasRange ? `${midiNoteName(range[0])}–${midiNoteName(range[1])}` : "--");
+  setMotifText("motif-contour", CONTOUR_CN[melody.contour] || melody.contour || "--");
+  setMotifText("motif-updated", fmtMoment(melody.updated_at || m.updated_at));
+
+  setMotifText("motif-hits", String(rhythm.hits ?? 0));
+  setMotifText("motif-bars", `${rhythm.bars ?? 0} 小节`);
+  setMotifText("motif-steps", String(rhythm.steps_per_bar ?? 16));
+  renderMotifTracks(rhythm.tracks || {});
+
+  const density = Math.max(0, Math.min(1, Number(sensor.density ?? 0)));
+  const tension = Math.max(0, Math.min(1, Number(sensor.tension ?? 0)));
+  setMotifText("motif-density", fmt(density, 2));
+  setMotifText("motif-tension", fmt(tension, 2));
+  const densityBar = $("#motif-density-bar");
+  const tensionBar = $("#motif-tension-bar");
+  if (densityBar) densityBar.style.width = `${Math.round(density * 100)}%`;
+  if (tensionBar) tensionBar.style.width = `${Math.round(tension * 100)}%`;
+  setMotifText("motif-alpha", fmt(sensor.alpha, 1));
+  setMotifText("motif-beta", fmt(sensor.beta, 1));
+  setMotifText("motif-gamma", fmt(sensor.gamma, 1));
+
+  setMotifText("motif-committed", fmtMoment(m.committed_at));
+}
+
+async function refreshMotif() {
+  try {
+    const m = await api("/api/motif/status");
+    renderMotif(m);
+  } catch (err) {
+    renderMotif({ server_online: false, connected_clients: 0 });
+  }
+}
+
 function renderLog(logs) {
   const box = $("#log-json");
   $("#log-count").textContent = `${logs.length} 条`;
@@ -1420,11 +1698,47 @@ $("#rackPlay").addEventListener("click", async () => {
   } catch (err) { toast("操作失败：" + err.message, "err"); }
 });
 
+/* ---------------- 手机遥控器按钮 ---------------- */
+$("#btn-motif-commit").addEventListener("click", async () => {
+  const btn = $("#btn-motif-commit");
+  btn.disabled = true;
+  try {
+    await api("/api/motif/commit", {});
+    toast("已发送确认 · 动机将触发整曲重建");
+    await refreshMotif();
+  } catch (err) {
+    toast("确认失败：" + err.message, "err");
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$("#btn-motif-clear").addEventListener("click", async () => {
+  const btn = $("#btn-motif-clear");
+  btn.disabled = true;
+  try {
+    await api("/api/motif/clear", {});
+    toast("手机端动机已清空");
+    await refreshMotif();
+  } catch (err) {
+    toast("清空失败：" + err.message, "err");
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$("#btn-motif-refresh").addEventListener("click", async () => {
+  await refreshMotif();
+  toast("手机动机状态已刷新");
+});
+
 /* ---------------- 启动 ---------------- */
 $$('input[type="range"]').forEach(setSliderFill);
 refresh().then(refreshLog);
+refreshMotif();
 setInterval(refresh, 1500);
 setInterval(refreshLog, 4000);
+setInterval(refreshMotif, 2000);
 </script>
 </body>
 </html>

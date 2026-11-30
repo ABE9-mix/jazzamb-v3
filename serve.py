@@ -7,9 +7,11 @@ WebUI：/api/status 返回 rack 通道状态 + arrangement 结构 + 当前小节
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
 import threading
+from typing import Callable, Optional
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -34,6 +36,157 @@ from jazzamb.engine.arrangement import build_arrangement, ArrangementGenerator
 
 OUT = ROOT / "data" / "segments" / "stems"
 OUT.mkdir(parents=True, exist_ok=True)
+
+# ---- 手机遥控器（motif_server，5401）----
+MOTIF_FILE = ROOT / "data" / "motifs" / "current.json"
+MOTIF_HTTP = "http://127.0.0.1:5401"
+MOTIF_WS = "ws://127.0.0.1:5401/ws"
+
+
+def _num(value, default: float = 0.0) -> float:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _int(value, default: int = 0) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _read_motif_file() -> dict:
+    """读取手机端写入的 current.json；文件缺失或正被原子替换时返回空字典。"""
+    try:
+        data = json.loads(MOTIF_FILE.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _fetch_motif_health(timeout: float = 1.5) -> dict:
+    """请求 5401 /health；motif_server 未启动时返回空字典。"""
+    try:
+        import urllib.request
+        with urllib.request.urlopen(MOTIF_HTTP + "/health", timeout=timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def motif_status_payload() -> dict:
+    """汇总 current.json + 5401 /health，供主 WebUI 的「手机遥控器」面板使用。"""
+    data = _read_motif_file()
+    health = _fetch_motif_health()
+    melody = data.get("melody") if isinstance(data.get("melody"), dict) else {}
+    rhythm = data.get("rhythm") if isinstance(data.get("rhythm"), dict) else {}
+    sensor = data.get("sensor") if isinstance(data.get("sensor"), dict) else {}
+    stats = data.get("stats") if isinstance(data.get("stats"), dict) else {}
+
+    raw_tracks = rhythm.get("tracks") if isinstance(rhythm.get("tracks"), dict) else {}
+    tracks = {}
+    for name, steps in raw_tracks.items():
+        if isinstance(steps, (list, tuple)):
+            tracks[str(name)] = len(steps)
+
+    events = rhythm.get("events") if isinstance(rhythm.get("events"), list) else []
+    hits = rhythm.get("note_count")
+    if hits is None:
+        hits = len(events)
+    notes = melody.get("note_count")
+    if notes is None:
+        notes = len(melody.get("notes") or [])
+    pitch_range = melody.get("range") if isinstance(melody.get("range"), list) else [0, 0]
+    if len(pitch_range) < 2:
+        pitch_range = [0, 0]
+
+    online = bool(health.get("ok"))
+    clients = health.get("clients") if online else 0
+
+    return {
+        "ok": True,
+        "server_online": online,
+        "connected_clients": max(0, _int(clients, 0)),
+        "bpm": _int(data.get("bpm"), 0),
+        "melody": {
+            "notes": max(0, _int(notes, 0)),
+            "pitch_range": [_int(pitch_range[0], 0), _int(pitch_range[1], 0)],
+            "contour": str(melody.get("contour") or "wave"),
+            "bars": max(0, _int(melody.get("bars"), 0)),
+            "updated_at": str(data.get("updated_at") or ""),
+        },
+        "rhythm": {
+            "hits": max(0, _int(hits, 0)),
+            "tracks": tracks,
+            "bars": max(0, _int(rhythm.get("bars"), 0)),
+            "steps_per_bar": _int(rhythm.get("steps_per_bar"), 16),
+        },
+        "sensor": {
+            "density": _num(sensor.get("density"), 0.0),
+            "tension": _num(sensor.get("tension"), 0.0),
+            "alpha": _num(sensor.get("alpha"), 0.0),
+            "beta": _num(sensor.get("beta"), 0.0),
+            "gamma": _num(sensor.get("gamma"), 0.0),
+        },
+        "committed_at": str(data.get("committed_at") or ""),
+        "updated_at": str(data.get("updated_at") or ""),
+        "stats": {"clients": max(0, _int(stats.get("clients"), 0))},
+    }
+
+
+def _motif_ws_send(message: dict, timeout: float = 3.0) -> None:
+    """向 5401 WebSocket 发送控制消息，并用顺序 ping/pong 确认它已被处理。"""
+    from websockets.sync.client import connect
+
+    with connect(MOTIF_WS, open_timeout=timeout, close_timeout=1.0) as ws:
+        ws.send(json.dumps(message, ensure_ascii=False))
+        ws.send(json.dumps({"type": "ping", "ts": int(time.time() * 1000)}, ensure_ascii=False))
+        deadline = time.time() + timeout
+        while True:
+            remain = deadline - time.time()
+            if remain <= 0:
+                raise TimeoutError("motif_server 未响应 ping")
+            try:
+                raw = ws.recv(timeout=remain)
+            except Exception as exc:
+                raise TimeoutError(f"motif_server 连接中断: {type(exc).__name__}") from exc
+            try:
+                reply = json.loads(raw)
+            except (TypeError, ValueError):
+                continue
+            if isinstance(reply, dict) and reply.get("type") == "pong":
+                return
+
+
+def register_motif_routes(webapp) -> None:
+    """把「手机遥控器」的三个代理接口注册到主 WebUI 的 Flask app。"""
+    from flask import jsonify as _json
+
+    @webapp.app.get("/api/motif/status")
+    def _api_motif_status():
+        try:
+            return _json(motif_status_payload())
+        except Exception as exc:
+            return _json(ok=False, error=f"{type(exc).__name__}: {exc}"), 500
+
+    @webapp.app.post("/api/motif/commit")
+    def _api_motif_commit():
+        try:
+            _motif_ws_send({"type": "commit"})
+            return _json(ok=True)
+        except Exception as exc:
+            return _json(ok=False, error=f"motif_server 不可用: {type(exc).__name__}: {exc}"), 503
+
+    @webapp.app.post("/api/motif/clear")
+    def _api_motif_clear():
+        try:
+            _motif_ws_send({"type": "panic"})
+            return _json(ok=True)
+        except Exception as exc:
+            return _json(ok=False, error=f"motif_server 不可用: {type(exc).__name__}: {exc}"), 503
 
 
 def params_from_state(state) -> MusicalParams:
@@ -152,6 +305,33 @@ def _build_stems(plan):
         if s.get("timbre_name"):
             timbre_map.setdefault(s["role"], s["timbre_name"])
     return stems, by_sec, timbre_map
+
+
+class MotifWatcher(threading.Thread):
+    """监听用户动机（data/motifs/current.json）变化，变化时触发整曲重建。"""
+
+    def __init__(self, on_change: Callable[[], None], interval: float = 1.0):
+        super().__init__(daemon=True)
+        self.on_change = on_change
+        self.interval = float(interval)
+        self._stop_event = threading.Event()
+        self.last_digest: Optional[str] = None
+
+    def run(self) -> None:
+        while not self._stop_event.is_set():
+            try:
+                from jazzamb.engine.motif_bank import motif_digest
+                d = motif_digest()
+                if self.last_digest is not None and d != self.last_digest:
+                    print(f"[serve] 动机变化 -> 重建整曲 (digest {self.last_digest} -> {d})", flush=True)
+                    self.on_change()
+                self.last_digest = d
+            except Exception as e:
+                print(f"[serve] MotifWatcher 错误: {type(e).__name__}: {e}", flush=True)
+            self._stop_event.wait(self.interval)
+
+    def stop(self) -> None:
+        self._stop_event.set()
 
 
 def rebuild_whole_track(runtime: ServeRuntime, params: MusicalParams) -> dict:
@@ -354,6 +534,9 @@ def main():
     import web.app as webapp
     state = webapp.state
 
+    # ---- 手机遥控器：/api/motif/status | commit | clear（代理 5401 motif_server）----
+    register_motif_routes(webapp)
+
     params = params_from_state(state)
     print(f"[serve] 多通道机架启动: {params.style} {params.bpm}BPM")
 
@@ -428,6 +611,9 @@ def main():
     )
     watcher.start()
 
+    motif_watcher = MotifWatcher(lambda: rebuild_whole_track(runtime, _current_params()), interval=1.0)
+    motif_watcher.start()
+
     if not args.no_audio:
         player.start()
         state.running = True
@@ -438,6 +624,7 @@ def main():
         webapp.app.run(host="127.0.0.1", port=args.port, debug=False, threaded=True)
     finally:
         watcher.stop()
+        motif_watcher.stop()
         player.stop()
 
 
