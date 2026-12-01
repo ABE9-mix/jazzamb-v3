@@ -136,6 +136,92 @@
   }
   .live-pill b{color:inherit;font-weight:700}
 
+  /* ---------------- 乐队合成状态条（引擎在准备什么 · 最高优先级提示） ----------------
+     三条铁律：① 一句话人话状态；②「准备中」必须写明「继续演奏」；③ 不超过 64px 高。 */
+  /* 状态条小字单行省略，避免长 reason（如 structural_changed: ...）撑破卡片 */
+  .band-status #bs-note,
+  .band-status .bs-note{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%;min-width:0}
+  .band-status .bs-sub{min-width:0;overflow:hidden}
+  .band-status{
+    display:flex;flex-direction:column;gap:4px;min-width:0;
+    padding:6px 14px 7px;border-radius:var(--radius-md);
+    background:var(--md-surface-container);
+    border:1px solid var(--md-outline-variant);border-left:5px solid var(--md-outline);
+    color:var(--md-on-surface-variant);
+    transition:background .3s ease,border-color .3s ease;
+  }
+  .bs-main{display:flex;align-items:center;gap:9px;min-width:0}
+  .bs-icon{
+    display:inline-block;width:18px;flex:none;text-align:center;
+    font-size:16px;line-height:1;color:var(--md-on-surface-variant);
+  }
+  .bs-say{
+    font-size:20px;font-weight:800;line-height:1.2;letter-spacing:-.015em;
+    color:var(--md-on-surface);white-space:nowrap;min-width:0;
+  }
+  .bs-params{
+    margin-left:auto;flex:none;display:inline-flex;align-items:center;gap:6px;
+    padding:3px 10px;border-radius:999px;white-space:nowrap;
+    font-size:12px;font-weight:700;color:var(--md-on-surface-variant);
+    background:color-mix(in srgb, var(--md-on-surface) 7%, transparent);
+  }
+  .bs-params b{font-family:var(--mono);font-variant-numeric:tabular-nums;font-weight:700;color:var(--md-on-surface)}
+  .bs-params[hidden]{display:none}
+  .bs-sub{
+    display:flex;align-items:center;gap:8px;min-width:0;min-height:16px;
+    font-size:12px;line-height:1.35;font-weight:600;color:var(--md-on-surface-variant);
+  }
+  .bs-prog{display:inline-flex;align-items:center;gap:8px;min-width:0;flex:none}
+  .bs-prog[hidden]{display:none}
+  .bs-bar{
+    width:96px;height:6px;border-radius:999px;flex:none;overflow:hidden;
+    background:color-mix(in srgb, var(--md-warning) 20%, var(--md-surface-container-highest));
+  }
+  .bs-bar i{display:block;height:100%;width:0%;border-radius:999px;background:var(--md-warning);transition:width .45s ease}
+  .bs-prog-text{font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .bs-note{white-space:nowrap;min-width:0}
+
+  /* 就绪 —— 绿：乐队在演奏 */
+  .band-status[data-state="ready"]{
+    background:color-mix(in srgb,var(--md-success) 11%,var(--md-surface-container));
+    border-color:color-mix(in srgb,var(--md-success) 32%,transparent);border-left-color:var(--md-success);
+  }
+  .band-status[data-state="ready"] .bs-icon{color:var(--md-success)}
+  .band-status[data-state="ready"] .bs-say{color:color-mix(in srgb,var(--md-success) 76%,var(--md-on-surface))}
+
+  /* 准备中 —— 琥珀：必须明说「继续演奏」 */
+  .band-status[data-state="rebuilding"],
+  .band-status[data-state="warming"]{
+    background:color-mix(in srgb,var(--md-warning) 13%,var(--md-surface-container));
+    border-color:color-mix(in srgb,var(--md-warning) 38%,transparent);border-left-color:var(--md-warning);
+  }
+  .band-status[data-state="rebuilding"] .bs-icon,
+  .band-status[data-state="warming"] .bs-icon{
+    color:var(--md-warning);animation:bs-turn 3.4s linear infinite;
+  }
+  .band-status[data-state="rebuilding"] .bs-say,
+  .band-status[data-state="warming"] .bs-say{
+    color:color-mix(in srgb,var(--md-warning) 82%,var(--md-on-surface));
+  }
+  .band-status[data-state="rebuilding"] .bs-prog-text,
+  .band-status[data-state="warming"] .bs-prog-text{color:color-mix(in srgb,var(--md-warning) 80%,var(--md-on-surface))}
+  @keyframes bs-turn{from{transform:rotate(0)}to{transform:rotate(360deg)}}
+
+  /* 暂停 —— 灰：用户自己按的，不需要安慰 */
+  .band-status[data-state="paused"]{
+    background:var(--md-surface-container-high);
+    border-color:var(--md-outline-variant);border-left-color:var(--md-outline);
+  }
+  .band-status[data-state="paused"] .bs-say{color:var(--md-on-surface-variant)}
+
+  /* 接口未就绪 / 连接失败 —— 虚线灰：不报错、不空白 */
+  .band-status[data-state="unknown"]{border-left-style:dashed}
+  .band-status[data-state="unknown"] .bs-say{color:var(--md-on-surface-variant);font-weight:700}
+
+  @media (prefers-reduced-motion:reduce){
+    .band-status .bs-icon{animation:none!important}
+  }
+
   /* ---------------- 当前生效参数条（目标 vs 实际） ---------------- */
   .active-strip{
     display:flex;align-items:center;gap:12px;flex-wrap:wrap;
@@ -719,6 +805,15 @@
     .status-pill.subtle{display:none}
     .hero-head{flex-direction:column;gap:10px}
     .hero-status{justify-content:flex-start}
+    .band-status{padding:7px 11px 8px;gap:4px;border-left-width:4px;position:relative;overflow:hidden}
+    .bs-main{gap:7px}
+    .bs-say{font-size:16px;letter-spacing:0}
+    .bs-params{display:none}
+    .bs-sub{gap:6px;min-height:15px;font-size:12px}
+    /* 窄屏：进度条改贴在状态条底边（整条宽度），不再和文字抢横向空间 */
+    .bs-bar{position:absolute;left:0;right:0;bottom:0;width:auto;height:3px;border-radius:0}
+    .bs-bar i{border-radius:0}
+    .bs-prog{gap:6px}
     .active-strip{padding:10px 12px;gap:8px;flex-direction:column;align-items:flex-start}
     .active-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;width:100%}
     .active-metric{justify-content:space-between;width:100%}
@@ -762,6 +857,24 @@
 
   <!-- ================= 一级：当前演奏（多通道机架） ================= -->
   <section class="card rack-hero panel-deck" aria-labelledby="rack-title">
+    <!-- 引擎合成状态：乐队在准备什么。放最显眼处，且绝不让人误会曲目断了 -->
+    <div class="band-status" id="band-status" data-state="unknown" role="status" aria-live="polite" aria-atomic="true">
+      <div class="bs-main">
+        <span class="bs-icon" id="bs-icon" aria-hidden="true">◌</span>
+        <span class="bs-say" id="bs-say">正在读取乐队状态…</span>
+        <span class="bs-params" id="bs-params" hidden
+              aria-label="当前生效参数"><span id="bs-style">--</span><b id="bs-bpm">--</b><span>BPM</span></span>
+      </div>
+      <div class="bs-sub">
+        <span class="bs-prog" id="bs-prog" hidden>
+          <span class="bs-bar" id="bs-bar" role="progressbar" aria-label="编曲声部进度"
+                aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="bs-bar-fill"></i></span>
+          <span class="bs-prog-text" id="bs-prog-text">--</span>
+        </span>
+        <span class="bs-note" id="bs-note">每 1.5 秒自动刷新</span>
+      </div>
+    </div>
+
     <div class="hero-head">
       <div class="hero-heading">
         <span class="eyebrow" id="hero-eyebrow">当前演奏</span>
@@ -1160,7 +1273,7 @@
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
-const state = { status: null, dragging: new Set(), timers: {}, logTimer: null, offline: false };
+const state = { status: null, synth: null, dragging: new Set(), timers: {}, logTimer: null, offline: false };
 
 function fmt(value, digits = 2) {
   const n = Number(value);
@@ -1203,6 +1316,210 @@ function renderHeader(s) {
   $("#mapper-mode").textContent = (s.engine && s.engine.mapper) || "fallback";
   $("#deck-mode").textContent = (s.engine && s.engine.deck) || "fallback";
 }
+
+/* ---------------- 乐队合成状态（引擎侧） ----------------
+   ★ 用户不懂乐理、只看听感：这里的每句话都在回答「现在能不能听、要不要等、会不会断」。
+   ready 绿 / rebuilding|warming 琥珀（必须写「继续演奏」）/ paused 灰 / 接口缺失 虚线灰。 */
+const SYNTH_SAY = {
+  ready: { icon: "●", long: "乐队就绪 · 正在演奏", short: "乐队就绪 · 正在演奏" },
+  rebuilding: {
+    icon: "◐",
+    long: "乐队准备中 · 当前曲目继续演奏，新编曲就绪后无缝接上",
+    short: "乐队准备中 · 曲目继续演奏",
+  },
+  warming: {
+    icon: "◐",
+    long: "乐队准备中 · 当前曲目继续演奏，新编曲就绪后无缝接上",
+    short: "乐队准备中 · 曲目继续演奏",
+  },
+  paused: { icon: "⏸", long: "已暂停", short: "已暂停" },
+};
+/* 接口暂时 404 / 连不上时的降级文案：不报错、不空白，照样安抚「演奏没停」 */
+const SYNTH_DEGRADED = {
+  missing: { icon: "◌", long: "状态接口尚未就绪 · 演奏不受影响，正在自动重试", short: "状态接口尚未就绪 · 演奏不受影响" },
+  error: { icon: "◌", long: "状态接口连接失败 · 演奏不受影响，正在重试", short: "状态接口连接失败 · 重试中" },
+};
+/* reason 翻成人话 */
+const SYNTH_REASON_CN = {
+  motif_changed: "你确认了新动机",
+  style_change: "切换了风格",
+  expressive_only: "微调参数",
+  mood_change: "调了情绪滑块",
+  bpm_change: "改了速度",
+  density_change: "改了密度",
+  energy_change: "改了能量",
+  sensor_shift: "环境变了",
+  sensor: "环境变化",
+  initial: "首次生成编曲",
+  startup: "引擎启动",
+  manual: "手动触发的重建",
+  stems: "调整了声部音量",
+  schedule: "定时换编曲",
+};
+
+/**
+ * 把 /api/synthesis/status 的 reason 翻成人话。
+ * 引擎给的 reason 常带前缀（如 `structural_changed: style us_swing->jp_club_jazz (冷却已过)`），
+ * 所以先按精确键查表，再按前缀归类，最后兜底原文。
+ */
+function synthReason(raw) {
+  const text = String(raw || "").trim();
+  if (!text) return "";
+  if (SYNTH_REASON_CN[text]) return SYNTH_REASON_CN[text];
+  const head = text.split(":")[0].trim();
+  if (head === "motif_changed") return SYNTH_REASON_CN.motif_changed;
+  if (head === "structural_changed") {
+    if (/style/.test(text)) return "切换了风格";
+    if (/bpm/.test(text)) return "改了速度";
+    return "编曲结构变了";
+  }
+  if (head === "expressive_jump") return "参数大幅调整";
+  if (head === "expressive_only") return SYNTH_REASON_CN.expressive_only;
+  if (SYNTH_REASON_CN[head]) return SYNTH_REASON_CN[head];
+  return text;
+}
+
+const synthMq = window.matchMedia("(max-width: 620px)");
+const SYNTH_ETA_HINT = "通常 2~4 分钟";
+
+function synthClock(iso) {
+  if (!iso) return "--";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) {
+    const raw = String(iso);
+    const m = raw.match(/T?(\d{2}:\d{2})/);
+    return m ? m[1] : raw;
+  }
+  const pad = (v) => String(v).padStart(2, "0");
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function synthParams() {
+  const s = state.synth || {};
+  if (s.params && typeof s.params === "object") return s.params;
+  const st = state.status || {};
+  const deck = st.deck || {};
+  return deck.active_params || st.active_params || null;
+}
+
+/* 只读 state，不发起请求；由 refreshSynth() / renderDeck() 触发 */
+function renderSynth() {
+  const box = $("#band-status");
+  if (!box || !state.synth) return;
+  const s = state.synth;
+  const compact = synthMq.matches;
+  const api = s.api || "ok";
+  const key = api === "ok" ? String(s.state || "").toLowerCase() : api;
+  const playing = !!(state.status && state.status.deck && state.status.deck.running);
+
+  let say;
+  if (api !== "ok") say = SYNTH_DEGRADED[api] || SYNTH_DEGRADED.error;
+  else say = SYNTH_SAY[key] || { icon: "◌", long: "状态未知 · 演奏不受影响", short: "状态未知 · 演奏不受影响" };
+
+  const busy = api === "ok" && (key === "rebuilding" || key === "warming");
+  let text = compact ? say.short : say.long;
+  const tone = api !== "ok" ? "unknown" : (SYNTH_SAY[key] ? key : "unknown");
+  // ready 但机架没在播：别写「正在演奏」（否则和下面的暂停按钮自相矛盾）
+  if (api === "ok" && key === "ready" && state.status && !playing) {
+    text = compact ? "乐队就绪 · 等你按下开始" : "乐队就绪 · 等你按下「开始」";
+  }
+  // 正在重建但机架是停的：这时说「继续演奏」就是骗人，改成「就绪后接上」
+  if (busy && state.status && !playing) {
+    text = compact ? "乐队准备中 · 就绪后无缝接上" : "乐队准备中 · 新编曲就绪后无缝接上";
+  }
+
+  /* 进度条：只在准备中显示 */
+  const total = Number(s.stems_total || 0);
+  const done = Number(s.stems_done || 0);
+  let progText = "";
+  if (busy) {
+    const parts = [];
+    if (total > 0) parts.push(compact ? `${done}/${total}` : `${done}/${total} 声部`);
+    const elapsed = Number(s.elapsed_sec);
+    if (Number.isFinite(elapsed) && elapsed > 0) parts.push(`${Math.round(elapsed)}s`);
+    parts.push(SYNTH_ETA_HINT);
+    progText = parts.join(" · ");
+  }
+
+  /* 次要小字：原因 + 上次就绪 + 冷却 */
+  const reason = s.reason ? synthReason(s.reason) : "";
+  const last = s.last_ready_at ? `上次就绪 ${synthClock(s.last_ready_at)}` : "";
+  const cool = Number(s.cooldown_remaining_sec);
+  const coolText = Number.isFinite(cool) && cool >= 1 ? `冷却 ${Math.round(cool)}s` : "";
+  const noteParts = [];
+  if (reason) noteParts.push(reason);
+  if (last && (!compact || !busy)) noteParts.push(last);
+  if (coolText && (!compact || !busy)) noteParts.push(coolText);
+  if (s.pending && !busy) noteParts.push("重建已排队");
+  let noteText = noteParts.join(" · ");
+  if (noteText && busy) noteText = `· ${noteText}`;
+  if (!noteText) noteText = api === "ok" ? "每 1.5 秒自动刷新" : "每 1.5 秒自动重试";
+
+  /* 当前生效参数：风格中文 + BPM，跟 active-strip 同源 */
+  const p = synthParams();
+  const styleTxt = p && p.style ? styleName(p.style) : "";
+  const bpmTxt = p && p.bpm != null && Number.isFinite(Number(p.bpm)) ? String(Math.round(Number(p.bpm))) : "";
+
+  const sig = [tone, text, progText, noteText, styleTxt, bpmTxt].join("|");
+  if (box.dataset.sig === sig) return;
+  box.dataset.sig = sig;
+
+  box.dataset.state = tone;
+  $("#bs-icon").textContent = say.icon;
+  $("#bs-say").textContent = text;
+
+  const prog = $("#bs-prog");
+  prog.hidden = !busy;
+  if (busy) {
+    const pct = total > 0 ? Math.max(0, Math.min(100, Math.round((done / total) * 100))) : 0;
+    $("#bs-prog-text").textContent = progText;
+    $("#bs-bar-fill").style.width = `${pct}%`;
+    const bar = $("#bs-bar");
+    bar.setAttribute("aria-valuenow", String(pct));
+    bar.setAttribute("aria-valuetext", total > 0 ? `${done}/${total} 声部已完成` : progText);
+  }
+  $("#bs-note").textContent = noteText;
+
+  const paramsEl = $("#bs-params");
+  if (styleTxt || bpmTxt) {
+    paramsEl.hidden = false;
+    $("#bs-style").textContent = styleTxt || "--";
+    $("#bs-bpm").textContent = bpmTxt || "--";
+  } else {
+    paramsEl.hidden = true;
+  }
+
+  box.title = [
+    api === "ok" ? `state=${s.state || "-"}` : `接口=${api}`,
+    s.reason ? `reason=${s.reason}` : "",
+    s.version != null ? `v${s.version}` : "",
+    total > 0 ? `${done}/${total} 声部` : "",
+    s.message ? String(s.message) : "",
+  ].filter(Boolean).join(" · ");
+}
+
+/* 接口可能还没交付（404）：降级成「状态接口尚未就绪」，不抛错、不空白 */
+async function refreshSynth() {
+  let payload = null;
+  let api = "ok";
+  try {
+    const res = await fetch("/api/synthesis/status", { headers: { Accept: "application/json" }, cache: "no-store" });
+    if (res.status === 404) {
+      api = "missing";
+    } else if (!res.ok) {
+      api = "error";
+    } else {
+      payload = await res.json();
+      if (!payload || typeof payload !== "object" || payload.ok === false) { api = "error"; payload = null; }
+    }
+  } catch (err) {
+    api = "error";
+  }
+  state.synth = Object.assign({}, payload || {}, { api });
+  renderSynth();
+}
+
+if (synthMq.addEventListener) synthMq.addEventListener("change", renderSynth);
 
 function renderMood(s) {
   $$("#style-chips .choice").forEach(btn => btn.classList.toggle("selected", btn.dataset.style === s.style));
@@ -1464,6 +1781,8 @@ function renderDeck(s) {
   } else {
     $("#switch-note").textContent = "Crossfader 可手动混音；自动模式跟随活动 Deck，小节切换时 A→0 / B→1。";
   }
+  // 播放状态变了（停止/暂停/开始）→ 状态条文案跟着改，避免「就绪·正在演奏」与暂停按钮打架
+  renderSynth();
 }
 
 function renderSensors(s) {
@@ -2014,8 +2333,10 @@ $("#btn-motif-refresh").addEventListener("click", async () => {
 /* ---------------- 启动 ---------------- */
 $$('input[type="range"]').forEach(setSliderFill);
 refresh().then(refreshLog);
+refreshSynth();
 refreshMotif();
 setInterval(refresh, 1500);
+setInterval(refreshSynth, 1500);   /* 合成状态更急：和主状态同频，1.5s */
 setInterval(refreshLog, 4000);
 setInterval(refreshMotif, 2000);
 </script>

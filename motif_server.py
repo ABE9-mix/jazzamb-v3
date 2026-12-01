@@ -255,6 +255,7 @@ class MotifStore:
             LOG.warning("历史动机解析失败，按空状态启动: %s", exc)
             self.melody_notes.clear()
             self.rhythm_events.clear()
+        self._load_committed()
         self._rebuild()
 
     # ---------------- 消息入口 ----------------
@@ -295,6 +296,7 @@ class MotifStore:
                 # 用户按「确认」：收尾当前按住的音，写入 committed_at（触发引擎重建）
                 self._flush_active()
                 self._committed_at = iso_now()
+                self._persist_committed()
             else:
                 return {"type": "error", "message": f"未知消息类型: {mtype}"}
         except (TypeError, ValueError) as exc:
@@ -557,6 +559,33 @@ class MotifStore:
         self.cleared_at = iso_now()
 
     # ---------------- 自动收尾 ----------------
+    # ---------------- 确认时间持久化 ----------------
+    # 服务重启后 committed_at 若丢失，引擎会误判成「动机变了」而重复整曲重建
+    # （一次 2 分钟）。所以把确认时间单独存一份侧车文件。
+    COMMITTED_SIDECAR = "committed_at.json"
+
+    def _persist_committed(self) -> None:
+        try:
+            sidecar = Path(MOTIF_FILE).parent / self.COMMITTED_SIDECAR
+            sidecar.parent.mkdir(parents=True, exist_ok=True)
+            sidecar.write_text(
+                json.dumps({"committed_at": self._committed_at or ""}, ensure_ascii=False),
+                encoding="utf-8",
+            )
+        except Exception as exc:
+            LOG.warning("确认时间落盘失败: %s", exc)
+
+    def _load_committed(self) -> None:
+        try:
+            sidecar = Path(MOTIF_FILE).parent / self.COMMITTED_SIDECAR
+            if sidecar.exists():
+                data = json.loads(sidecar.read_text(encoding="utf-8"))
+                stamp = str(data.get("committed_at") or "").strip()
+                if stamp:
+                    self._committed_at = stamp
+        except Exception as exc:
+            LOG.warning("确认时间读取失败: %s", exc)
+
     def _flush_active(self, short: bool = False) -> int:
         if not self.active_notes:
             return 0

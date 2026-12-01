@@ -9,12 +9,14 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import socket
 import sys
 import threading
-from typing import Callable, Optional
+from typing import Callable, Optional, Union
 import time
 from concurrent.futures import ThreadPoolExecutor
+from collections import deque
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -33,10 +35,27 @@ from jazzamb.contracts import MusicalParams
 from jazzamb.core.stem_rack import StemRack, ROLES, read_wav
 from jazzamb.core.conductor import Conductor
 from jazzamb.core.param_watcher import ParamWatcher
+# ---- [seamless] 版本化播放：旧版继续演，新版就绪后在小节线原子切换 ----
+from jazzamb.core.continuous_player import ContinuousPlayback, PlaybackVersion
+# ---- [rebuild-gate] 重建策略：结构签名 / 表情签名 / 冷却 + 去抖闸门 ----
+from jazzamb.core.rebuild_policy import (
+    RebuildGate,
+    expressive_delta as _expressive_delta,
+    expressive_signature,
+    structural_diff,
+    structural_signature,
+)
 from jazzamb.engine.arrangement import build_arrangement, ArrangementGenerator
 
-OUT = ROOT / "data" / "segments" / "stems"
+#: stem 渲染目录。可用 JAZZAMB_STEM_DIR 覆盖 —— 起第二个实例做端到端验证时
+#: 指向临时目录，避免覆盖正在播放的实例所用的 WAV。
+OUT = Path(os.environ.get("JAZZAMB_STEM_DIR", str(ROOT / "data" / "segments" / "stems")))
 OUT.mkdir(parents=True, exist_ok=True)
+
+SR = 44100
+#: 每个版本的尾音余量：最后一小节的余响不被硬切在 72 小节线上，
+#: 回绕 / 换版时由 ContinuousPlayback 用 5ms 等功率交叉融掉。
+TAIL_SEC = 1.8
 
 # ---- 手机遥控器（motif_server，5401）----
 MOTIF_FILE = ROOT / "data" / "motifs" / "current.json"
@@ -231,10 +250,296 @@ def params_from_state(state) -> MusicalParams:
                          tension=float(p.get("tension", 0.3)), bars_per_segment=4)
 
 
-def assemble_full_tracks(plan, stems_by_section, sr=44100):
-    """把各 section 的 stem 按小节偏移拼成整曲时间线（每角色一条）。"""
+# =========================================================================== #
+# [rebuild-gate] 整曲重建的放行策略 + 合成状态上报
+# ---------------------------------------------------------------------------
+# 本区块由 Agent-Rebuild-Gate 维护，与「播放连续性」逻辑解耦：
+#   * 结构签名 = (style, bpm)  → 变了才值得整曲重建；
+#   * 表情签名 = (density, airiness, warmth, tension) → 只影响下一段生成；
+#   * motion / 姿态传感器 / 环境遥测 **不得** 进入重建触发链路。
+# 历史问题：旧签名把六个字段混在一起，motion 每变 0.01 就整曲重建（3-4 分钟），
+# 播放被重置，曲目在 40 小节附近中断重来。
+# =========================================================================== #
+#: 全局闸门：150s 冷却 / 3s 去抖 / 表情大跳阈值 0.25（单进程只有一个）
+GATE = RebuildGate(cooldown_sec=150.0, debounce_sec=3.0, expressive_delta=0.25)
+
+#: 签名基线：正在播放（已构建）的结构 + 表情参考值
+_SIG_LOCK = threading.Lock()
+_SIG = {"built_struct": None, "built_expr": None}
+
+#: 合成状态机（/api/synthesis/status 的数据源）
+_synthesis_lock = threading.RLock()
+_synthesis_state = {
+    "state": "warming",        # warming | rebuilding | ready | paused
+    "reason": "",
+    "started_at": 0.0,         # epoch 秒：本次重建开始的墙钟时间
+    "last_ready_at": 0.0,      # epoch 秒：最近一次「就绪」
+    "stems_total": 0,
+    "stems_done": 0,
+    "error": "",
+    "playing_version": 0,
+}
+
+_SYNTH_MESSAGES = {
+    "warming": "乐手入座中 · 正在准备第一首",
+    "rebuilding": "乐队准备中 · 正在编排和声与节奏",
+    "ready": "就绪 · 乐队正在演奏",
+    "paused": "已暂停 · 乐队在后台待命",
+}
+
+#: stem 渲染进度（batch_generate 的并行任务里累加）
+_STEM_LOCK = threading.Lock()
+_stem_progress = {"done": 0, "total": 0}
+
+#: 最近的闸门决策（放行 / 跳过），供状态 API 与排查使用
+_REBUILD_LOG: "deque" = deque(maxlen=20)
+
+
+def _log_decision(kind: str, reason: str) -> None:
+    """记录并打印一条闸门决策：``[serve] 重建放行: ...`` / ``[serve] 重建跳过: ...``。"""
+    _REBUILD_LOG.append(dict(kind=kind, reason=str(reason), at=time.time()))
+    print(f"[serve] {kind}: {reason}", flush=True)
+
+
+def _synth_update(**kwargs) -> None:
+    """线程安全地更新合成状态。"""
+    with _synthesis_lock:
+        _synthesis_state.update(kwargs)
+
+
+def _synth_snapshot() -> dict:
+    with _synthesis_lock:
+        return dict(_synthesis_state)
+
+
+def _synth_begin(reason: str, stems_total: int = 0) -> None:
+    """重建开始：state=rebuilding，记录开始时间与原因（旧曲继续播）。"""
+    _synth_update(state="rebuilding", reason=str(reason or ""),
+                  started_at=time.time(), stems_total=int(stems_total),
+                  stems_done=0, error="")
+    _stem_progress_reset(stems_total)
+
+
+def _synth_ready(message_reason: str = "") -> None:
+    """重建完成：state=ready。"""
+    _synth_update(state="ready", last_ready_at=time.time(),
+                  reason=message_reason or _synth_snapshot().get("reason", ""),
+                  error="")
+
+
+def _synth_fail(error: str) -> None:
+    """重建失败：旧曲继续播，状态回到 ready 并带上错误。"""
+    _synth_update(state="ready", last_ready_at=time.time(), error=str(error or ""))
+
+
+def _stem_progress_reset(total: int = 0) -> None:
+    with _STEM_LOCK:
+        _stem_progress["done"] = 0
+        _stem_progress["total"] = max(0, int(total))
+
+
+def _stem_progress_tick() -> None:
+    with _STEM_LOCK:
+        _stem_progress["done"] += 1
+
+
+def _stem_progress_state() -> dict:
+    with _STEM_LOCK:
+        return dict(_stem_progress)
+
+
+def _synth_wall_to_iso(value: float) -> Optional[str]:
+    """epoch 秒 → 本地 ISO8601 字符串（0 表示还没有发生过）。"""
+    try:
+        value = float(value)
+    except (TypeError, ValueError):
+        return None
+    if value <= 0:
+        return None
+    return time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(value))
+
+
+def _neutral_mood(mood):
+    """剥离环境遥测：occupancy / lux / time_of_day 只影响音色氛围，不该改写结构。"""
+    try:
+        from dataclasses import replace
+        return replace(mood, occupancy=True, lux=500.0, time_of_day="day")
+    except Exception:
+        return mood
+
+
+def intent_params_from_state(state) -> MusicalParams:
+    """只用于「结构签名」判定的参数（motion / 传感器无法进入重建链路）。
+
+    与 :func:`params_from_state` 的唯一区别：环境遥测（occupancy / lux /
+    time_of_day）被中和，因此空调、灯光、有人没人都不会改 bpm、也就不会触发
+    整曲重建。映射器每次新建（无 EMA 状态）——「稳定性」由 RebuildGate 的
+    3s 去抖 + 150s 冷却负责，这里要的是「用户此刻真正要什么」的即时值。
+    """
+    mood = getattr(state, "mood", None)
+    if mood is None:
+        return params_from_state(state)
+    try:
+        from jazzamb.mood.mapper import MoodMapper
+        params = MoodMapper().map(_neutral_mood(mood))
+        params.bars_per_segment = 4
+        return params
+    except Exception:
+        return params_from_state(state)
+
+
+def synthesis_status_payload(runtime) -> dict:
+    """组装 ``GET /api/synthesis/status`` 的响应体。
+
+    状态语义：``warming`` 首次构建中 / ``rebuilding`` 重建中（旧曲继续播）/
+    ``ready`` 就绪 / ``paused`` 播放已暂停。
+    """
+    now_wall = time.time()
+    now_mono = time.monotonic()
+    st = _synth_snapshot()
+    stem_state = _stem_progress_state()
+
+    with runtime.lock:
+        plan = runtime.plan
+        playing = bool(runtime.player.running)
+        stems_total = len(getattr(plan, "stems_needed", []) or [])
+        params_now = dict(style=str(getattr(plan, "style", "")),
+                          bpm=int(getattr(plan.params, "bpm", 0)))
+        playback = runtime.playback
+        pos = playback.position() if playback is not None else dict(
+            bar=0, version_id=0, wall_clock_sec=0.0, pending_version=0)
+        pb = playback.status() if playback is not None else dict(
+            pending_version=0, switch_count=0, last_switch={})
+        # 「正在发声」的版本与小节只从播放器取：重建期间旧版继续演，
+        # 换版那一刻才递增 —— 不靠生成线程的计数器（那会在生成完就跳）。
+        playing_version = int(pos.get("version_id") or 0) or int(runtime.generation)
+        pending_version = int(pb.get("pending_version") or 0)
+        bar = int(pos.get("bar") or 0)
+        wall_clock = float(pos.get("wall_clock_sec") or 0.0)
+        last_switch = dict(pb.get("last_switch") or {})
+
+    state = str(st.get("state") or "warming")
+    if state == "rebuilding":
+        display = "rebuilding"
+    elif state == "warming":
+        display = "warming"
+    elif not playing:
+        display = "paused"
+    else:
+        display = "ready"
+
+    if display == "rebuilding":
+        stems_done = int(stem_state.get("done", 0))
+        stems_total = int(stem_state.get("total", stems_total) or stems_total)
+        elapsed = max(0.0, now_wall - float(st.get("started_at") or now_wall))
+        target_version = pending_version or (playing_version + 1)
+        started_at = _synth_wall_to_iso(st.get("started_at"))
+    else:
+        # ready / paused：进度按「已构建的整曲」显示；warming：还没有整曲
+        stems_done = int(stems_total) if stems_total else int(stem_state.get("done", 0))
+        elapsed = 0.0
+        target_version = playing_version
+        started_at = None
+
+    gate_status = GATE.status(now=now_mono)
+    reason = str(st.get("reason") or gate_status.get("last_reason") or "")
+
+    payload = dict(
+        state=display,
+        reason=reason,
+        started_at=started_at,
+        elapsed_sec=round(elapsed, 1),
+        last_ready_at=_synth_wall_to_iso(st.get("last_ready_at")),
+        cooldown_remaining_sec=round(float(gate_status.get("cooldown_remaining_sec", 0.0)), 1),
+        pending=bool(gate_status.get("pending")),
+        version=int(target_version),
+        stems_total=int(stems_total),
+        stems_done=int(stems_done),
+        params=params_now,
+        message=_SYNTH_MESSAGES.get(display, ""),
+        # 重建期间旧曲继续播：playing_version 是「正在发声」的那一版
+        playing_version=int(playing_version),
+        current_bar=int(bar),
+        # 自会话开始的真实播放时长，只增不减 —— 换版前后连续，UI 判「没断」用它
+        wall_clock_sec=round(wall_clock, 3),
+        pending_version=int(pending_version),
+        last_switch=last_switch,
+        crossfade_ms=float(pb.get("crossfade_ms") or 0.0),
+        pending_expressive=bool(_pending_expressive_flag()),
+        last_skip_reason=str(gate_status.get("last_skip_reason") or ""),
+        error=str(st.get("error") or ""),
+        rebuild_count=int(gate_status.get("rebuild_count", 0)),
+        skip_count=int(gate_status.get("skip_count", 0)),
+        recent_decisions=list(_REBUILD_LOG)[-5:],
+    )
+    return payload
+
+
+def _pending_expressive_flag() -> bool:
+    """表情参数是否与正在播放的那一版有差异（下一段生成时生效，不需要重建）。"""
+    with _SIG_LOCK:
+        ref = _SIG.get("built_expr")
+    if ref is None:
+        return False
+    try:
+        import web.app as _webapp
+        current = expressive_signature(params_from_state(_webapp.state))
+    except Exception:
+        return False
+    return _expressive_delta(ref, current) >= 0.02
+
+
+def register_synthesis_routes(webapp, runtime) -> None:
+    """注册 ``GET /api/synthesis/status``（供 WebUI 轮询合成状态）。"""
+    from flask import jsonify as _json
+
+    @webapp.app.get("/api/synthesis/status")
+    def _api_synthesis_status():
+        try:
+            return _json(synthesis_status_payload(runtime))
+        except Exception as exc:
+            return _json(ok=False, state="ready", message="状态读取失败",
+                         error=f"{type(exc).__name__}: {exc}"), 500
+
+
+def _mark_built_signature(params: MusicalParams,
+                          intent_params: Optional[MusicalParams] = None) -> None:
+    """记录「正在播放的这一版」的结构/表情基线。
+
+    结构基线优先用 ``intent_params``（已中和环境遥测）：否则传感器把真实 bpm
+    从 110 拉到 105 后，基线会记成 105，等环境恢复又变成「结构变了」，
+    白白多跑一次 3 分钟的重建。
+    """
+    struct = structural_signature(intent_params if intent_params is not None else params)
+    with _SIG_LOCK:
+        _SIG["built_struct"] = struct
+        _SIG["built_expr"] = expressive_signature(params)
+
+
+def _built_signature() -> dict:
+    with _SIG_LOCK:
+        return dict(_SIG)
+
+
+def plan_nominal_samples(plan, sr: int = SR, beats_per_bar: int = 4) -> int:
+    """整曲**净长度**（不含尾音）的采样数 —— 播放器的循环回绕判据。
+
+    回绕必须用这个数而不是数组长度：数组尾部多了 TAIL_SEC 的余响，
+    拿 ``len(audio)`` 判循环就会晚 1.8s 才回首（旧版 40 小节附近中断的同类问题）。
+    """
+    spb = 60.0 / max(1.0, float(plan.params.bpm))
+    return int(round(int(plan.total_bars) * beats_per_bar * spb * sr))
+
+
+def assemble_full_tracks(plan, stems_by_section, sr=SR, tail_sec: float = TAIL_SEC):
+    """把各 section 的 stem 按小节偏移拼成整曲时间线（每角色一条）。
+
+    长度 = 净长度 + ``tail_sec``：最后一小节最后一个音的余响留在数组尾部，
+    不会再被 72 小节线硬切（截断到正好 total_bars 时那是个爆音）。
+    """
     spb = 60.0 / plan.params.bpm
-    total = int(round(plan.total_bars * 4 * spb * sr))
+    nominal = plan_nominal_samples(plan, sr)
+    total = nominal + int(round(max(0.0, float(tail_sec)) * sr))
     tracks = {r: np.zeros((total, 2), dtype=np.float32) for r in ROLES}
     for sec in plan.sections:
         offset = int(round((sec.bar_start - 1) * 4 * spb * sr))
@@ -251,19 +556,28 @@ def assemble_full_tracks(plan, stems_by_section, sr=44100):
 class ServeRuntime:
     """整曲运行时的可变容器。
 
-    参数重建时 plan / rack / cond / timbre_map 会整体替换；Web API 与播放线程
-    统一从这里读取，锁保证不会出现「新 plan + 旧 rack」的半旧半新状态。
+    音频只有一个来源：``playback``（ContinuousPlayback）。重建时新版本先进
+    ``pending``，等播放器真的在小节线换版后，才由调度线程把 plan / cond /
+    timbre_map / rack.channels 挂上来（见 ``RackPlayer._adopt``）。所以
+    ``/api/status`` 里的 plan 永远等于听众正在听的那一版，不会出现
+    「新 plan + 旧音频」的半旧半新状态。
     """
 
     def __init__(self, plan, rack: StemRack, cond: Conductor, player: "RackPlayer",
-                 timbre_map=None):
+                 timbre_map=None, playback: Optional[ContinuousPlayback] = None):
         self.lock = threading.RLock()
         self.plan = plan
         self.rack = rack
         self.cond = cond
         self.player = player
         self.timbre_map = dict(timbre_map or {})
-        self.generation = 0
+        self.generation = 1
+        # ---- 版本化播放 ----
+        self.playback = playback
+        #: 已生成但还没到小节线换版的版本：{version_id, plan, cond, channels, timbre_map}
+        self.pending: Optional[dict] = None
+        #: 版本号自增序号（每次重建 +1，保证换版记录唯一）
+        self.version_seq = 1
 
 
 class ParallelArrangementGenerator(ArrangementGenerator):
@@ -289,6 +603,8 @@ class ParallelArrangementGenerator(ArrangementGenerator):
             for role in sec.active_roles:
                 # 事件生成在主线程串行执行，确保 self.rng 顺序稳定
                 jobs.append((sec, role, self._events_for(sec, role)))
+        # [rebuild-gate] 状态上报：stems_total / stems_done 供 /api/synthesis/status 使用
+        _stem_progress_reset(len(jobs))
 
         def _render(job):
             sec, role, events = job
@@ -303,6 +619,7 @@ class ParallelArrangementGenerator(ArrangementGenerator):
                 info["timbre_name"] = timbres[role].name
             info.update(section=sec.index, stage=sec.stage, bars=sec.bars,
                         gen_ms=int((time.time() - t0) * 1000))
+            _stem_progress_tick()   # [rebuild-gate] 每渲染完一个 stem 上报进度
             return info
 
         if self.max_workers <= 1:
@@ -347,10 +664,12 @@ class MotifWatcher(threading.Thread):
             try:
                 from jazzamb.engine.motif_bank import motif_digest
                 d = motif_digest()
-                if self.last_digest is not None and d != self.last_digest:
-                    print(f"[serve] 动机变化 -> 重建整曲 (digest {self.last_digest} -> {d})", flush=True)
-                    self.on_change()
+                previous = self.last_digest
+                # 先推进基线再回调：回调里即便抛异常/耗时长，也不会让同一变化被重复触发。
                 self.last_digest = d
+                if previous is not None and d != previous:
+                    print(f"[serve] 动机变化 -> 重建整曲 (digest {previous} -> {d})", flush=True)
+                    self.on_change()
             except Exception as e:
                 print(f"[serve] MotifWatcher 错误: {type(e).__name__}: {e}", flush=True)
             self._stop_event.wait(self.interval)
@@ -359,128 +678,406 @@ class MotifWatcher(threading.Thread):
         self._stop_event.set()
 
 
-def rebuild_whole_track(runtime: ServeRuntime, params: MusicalParams) -> dict:
-    """按新参数重建整曲，并在构建完成后一次性替换 rack.channels。
+def rebuild_whole_track(runtime: ServeRuntime, params: MusicalParams, reason: str = "") -> dict:
+    """按新参数生成整曲，交给播放器在小节线换版。
 
-    续播策略：构建期间旧 rack 继续播放；构建完成后读取 Conductor 当前 bar，
-    以「当前小节 + 小节内比例」换算成新 BPM 下的样本偏移，设置每个通道的
-    pos 起点（等价于按该 offset 切片），尽量从当前小节继续。
+    续播策略（版本化播放）：生成期间旧版本一直演，**播放位置完全不重置**；
+    新版本 stage 进 pending 并 commit 一个「下一小节线换版」的意图，
+    到线时由 ContinuousPlayback 内部做 5ms 等功率交叉，旧版尾音自然融进新版头部。
+    换版之后 plan / cond / timbre_map / rack.channels 才切过去（RackPlayer._adopt），
+    所以 /api/status 报的段落永远和耳朵听到的一致。
+
+    ``reason`` 只用于状态上报（/api/synthesis/status 的 reason 字段）。
     """
     t0 = time.time()
-    print(f"[serve] 参数变化 -> 重建整曲: style={params.style} bpm={params.bpm}", flush=True)
+    # [rebuild-gate] 状态机：重建期间旧曲继续播，state=rebuilding
+    _synth_begin(reason)
+    print(f"[serve] 重建开始: reason={reason or '-'} style={params.style} bpm={params.bpm}", flush=True)
 
     plan = build_arrangement(params.style, params, 72)
+    _synth_update(stems_total=len(getattr(plan, "stems_needed", []) or []))
     stems, by_sec, timbre_map = _build_stems(plan)
     tracks = assemble_full_tracks(plan, by_sec)
 
-    # 先完整构建新 rack（不触碰正在播放的 runtime.rack）
+    nominal = plan_nominal_samples(plan, SR)
+
+    # 新机架只当「混音台 + /api/status 的通道视图」用；音频由下面的版本提供。
     new_rack = StemRack()
-
-    # 构建完成后再取当前播放位置，尽量贴近真实切换点
-    with runtime.lock:
-        cur_bar = int(runtime.cond.log[-1]["bar"]) if runtime.cond.log else max(1, int(runtime.player.bar or 1))
-        old_bpm = float(getattr(runtime.plan.params, "bpm", runtime.player.bpm) or 112.0)
-        try:
-            pos_sec = max(ch.pos for ch in runtime.rack.channels.values()) / float(runtime.rack.sr)
-        except Exception:
-            pos_sec = max(0, cur_bar - 1) * 4.0 * 60.0 / old_bpm
-    cur_bar = max(1, min(int(cur_bar), int(plan.total_bars)))
-
-    bar_len_old = 4.0 * 60.0 / max(1.0, old_bpm)
-    bar_frac = (pos_sec % bar_len_old) / bar_len_old if bar_len_old > 0 else 0.0
-    bar_frac = max(0.0, min(0.999, bar_frac))
-    new_bpm = float(plan.params.bpm)
-    new_bar_len = 4.0 * 60.0 / max(1.0, new_bpm)
-    offset_samples = int(round((cur_bar - 1 + bar_frac) * new_bar_len * new_rack.sr))
-
     for role, audio in tracks.items():
-        ch = new_rack.channels[role]
-        ch.audio = audio
-        ch.gain = 1.0
-        ch.mute = False
-        if len(audio) > 0:
-            ch.pos = min(max(0, offset_samples), max(0, len(audio) - 1))
-
+        new_rack.load(role, audio, gain=1.0)
     new_cond = Conductor(plan, new_rack, plan.params.bpm)
-    new_cond.on_bar(cur_bar)
 
-    # 一次性切换：把新通道字典整体挂到正在播放的同一个 StemRack 上，
-    # 音频回调下一次 mix() 才看到新通道，不会出现半旧半新。
+    # 旧实现：按「当前小节 + 小节内比例」算 offset_samples 再改 ch.pos —— 那正是
+    # 听众听到跳回/中断的来源。现在换版点由 bar_offsets 决定，这一整段计算删掉。
+    playback = runtime.playback
+    prev = playback.status()
+    prev_vid = int(prev.get("active_version") or 0)
+    prev_bar = int(playback.position().get("bar") or 0)
+
+    # 先把 pending 挂上，再 stage/commit：换版只可能由 commit 触发，
+    # 因此调度线程看到 version_id 变化时，pending 一定已经就位。
     with runtime.lock:
-        playing_rack = runtime.rack
-        playing_rack.channels = new_rack.channels
-        new_cond.rack = playing_rack
-        runtime.plan = plan
-        runtime.rack = playing_rack
-        runtime.cond = new_cond
-        runtime.timbre_map = dict(timbre_map)
-        runtime.player.rack = playing_rack
-        runtime.player.cond = new_cond
-        runtime.player.bpm = new_bpm
-        runtime.player.bar = cur_bar
-        runtime.generation += 1
+        runtime.version_seq = int(getattr(runtime, "version_seq", 1) or 1) + 1
+        vid = int(runtime.version_seq)
+        runtime.pending = dict(version_id=vid, plan=plan, cond=new_cond,
+                               channels=new_rack.channels,
+                               timbre_map=dict(timbre_map))
 
-    print(f"[serve] 整曲重建完成: style={plan.style} bpm={plan.params.bpm} "
-          f"stems={len(stems)} 用时={time.time() - t0:.1f}s 从第 {cur_bar} 小节继续", flush=True)
+    version = PlaybackVersion.from_tracks(
+        vid, tracks, plan.params.bpm, plan.total_bars,
+        params=dict(style=plan.style, bpm=plan.params.bpm, reason=reason or ""),
+        sr=SR, tail_sec=TAIL_SEC, nominal_samples=nominal,
+        label=f"rebuild:{reason or '-'}")
+    staged = playback.stage(version)
+    committed = playback.commit_at_next_bar()
+    if not (staged and committed):
+        with runtime.lock:
+            if runtime.pending and int(runtime.pending.get("version_id", 0)) == vid:
+                runtime.pending = None
+        print(f"[serve] v{vid} 未能排入换版（staged={staged} commit={committed}）"
+              f"→ 继续播 v{prev_vid}", flush=True)
+
+    pos_after = playback.position()
+    print(f"[serve] 版本 v{vid} 就绪: style={plan.style} bpm={plan.params.bpm} "
+          f"stems={len(stems)} 用时={time.time() - t0:.1f}s；"
+          f"v{prev_vid} 继续演（bar {pos_after.get('bar')}），"
+          f"到下一个 {4.0 * 60.0 / max(1.0, float(plan.params.bpm)):.2f}s 小节线换版",
+          flush=True)
+    # [rebuild-gate] 记录基线 + 状态回到 ready（版本已生成，等待小节线接管）
+    try:
+        _intent_after = _read_intent_params()
+    except Exception:
+        _intent_after = None
+    _mark_built_signature(params, _intent_after)
+    _synth_update(stems_done=len(stems))
+    _synth_ready(reason)
     return dict(style=plan.style, bpm=plan.params.bpm, stems=len(stems),
-                bar=cur_bar, elapsed=round(time.time() - t0, 2))
+                version=vid, pending=bool(staged and committed),
+                bar=pos_after.get("bar"), prev_version=prev_vid,
+                prev_bar=prev_bar, elapsed=round(time.time() - t0, 2))
+
+
+# =========================================================================== #
+# [rebuild-gate] 闸门评估 / 重建触发 / 补评估线程
+# 所有「要不要整曲重建」的判断都只走 evaluate_rebuild() 一个入口。
+# =========================================================================== #
+def _read_current_params() -> MusicalParams:
+    """当前真实参数（用于实际生成）。"""
+    import web.app as _webapp
+    with _webapp.state.lock:
+        return params_from_state(_webapp.state)
+
+
+def _read_intent_params() -> MusicalParams:
+    """只用于结构签名判定：环境遥测被中和，motion / 传感器不参与。"""
+    import web.app as _webapp
+    with _webapp.state.lock:
+        return intent_params_from_state(_webapp.state)
+
+
+def _run_rebuild(runtime: ServeRuntime, reason: str, source: str = "param") -> bool:
+    """闸门已放行 → 真正启动整曲重建（带状态机与冷却记账）。"""
+    params = _read_current_params()
+    GATE.mark_begin(reason)
+    print(f"[serve] 重建开始(来源={source}): {reason}", flush=True)
+    ok = True
+    try:
+        rebuild_whole_track(runtime, params, reason=reason)
+    except Exception:
+        ok = False
+        import traceback as _tb
+        _synth_fail(_tb.format_exc(limit=3))
+        raise
+    finally:
+        GATE.mark_end(ok=ok)
+    return ok
+
+
+#: 跳过日志去重：冷却期间每 0.5s 都会评估一次，同样的原因只打印一次
+_LAST_SKIP_LOG = {"reason": ""}
+#: 去重时要把「剩余 88s / 去抖中 1.5/3.0s」这类随时间变化的片段抹掉
+_LOG_VARYING = re.compile(r"(剩余\s*\d+s|去抖中\s*[\d.]+/[\d.]+s)")
+
+
+def _log_key(reason: str) -> str:
+    return _LOG_VARYING.sub("", str(reason)).strip()
+
+
+def evaluate_rebuild(runtime: ServeRuntime, structural_detail: str, delta: float,
+                     motif: Union[bool, str] = False, source: str = "param") -> bool:
+    """唯一入口：把一个「变化」交给闸门，放行则重建。
+
+    返回 ``True`` 表示本次真的启动了重建（供 ParamWatcher 计数）。
+    日志约定（WebUI / 日志排查都靠这两行）：
+    ``[serve] 重建放行: motif_changed (冷却已过)``
+    ``[serve] 重建跳过: expressive_only delta=0.03``
+    """
+    ok, reason = GATE.should_rebuild(structural_detail, delta, motif, now=time.monotonic())
+    if not ok:
+        key = _log_key(reason)
+        if key != _LAST_SKIP_LOG["reason"]:
+            _log_decision("重建跳过", reason)
+            _LAST_SKIP_LOG["reason"] = key
+        return False
+    _LAST_SKIP_LOG["reason"] = ""
+    _log_decision("重建放行", reason)
+    return _run_rebuild(runtime, reason, source=source)
+
+
+def make_param_change_handler(runtime: ServeRuntime):
+    """构造 ParamWatcher 的 on_change 回调（模块级工厂，便于离线联调/测试）。
+
+    ParamWatcher 回调只交给 RebuildGate 判定，不再「一变就重建整曲」。
+    """
+    def _on_params_change(new_params, old_sig, new_sig, change=None):
+        built = _built_signature()
+        intent_struct = structural_signature(_read_intent_params())
+        detail = (structural_diff(built["built_struct"], intent_struct)
+                  if built["built_struct"] else getattr(change, "structural_detail", ""))
+        delta = getattr(change, "expressive_delta", 0.0) if change is not None else 0.0
+        return evaluate_rebuild(runtime, detail, delta, False, source="param")
+
+    return _on_params_change
+
+
+def make_pump_tick(runtime: ServeRuntime):
+    """构造 GatePump 的补评估回调：参数静止时让去抖/冷却到期的请求落地。"""
+    def _pump_tick():
+        # 「用户确认动机」是明确意图，没有结构差异可参考：只要它还在排队，
+        # 就持续用 motif 身份去问闸门（冷却结束即补跑），不能被签名没变吞掉。
+        gate_state = GATE.status()
+        if gate_state.get("pending") and str(gate_state.get("pending_kind")) == "motif":
+            # 一次性消费：先把排队标记清掉再问闸门。
+            # 否则重建完成后该标记仍在，每 0.5s 重问一次 → 冷却一到就无限重建。
+            pending_reason = gate_state.get("pending_reason") or "motif_changed"
+            GATE.clear_pending()
+            return evaluate_rebuild(runtime, "", 0.0, pending_reason, source="pump")
+        built = _built_signature()
+        detail = ""
+        if built["built_struct"]:
+            detail = structural_diff(built["built_struct"],
+                                     structural_signature(_read_intent_params()))
+        delta = 0.0
+        if built["built_expr"]:
+            delta = _expressive_delta(built["built_expr"],
+                                      expressive_signature(_read_current_params()))
+        if not detail and delta < 0.02:
+            GATE.clear_pending()
+            return False
+        return evaluate_rebuild(runtime, detail, delta, False, source="pump")
+
+    return _pump_tick
+
+
+def make_motif_handler(runtime: ServeRuntime):
+    """构造 MotifWatcher 回调：用户按 ✓ 确认动机＝明确意图，不受去抖限制，但仍受冷却。"""
+    def _on_motif_change():
+        return evaluate_rebuild(runtime, "", 0.0, "用户确认动机(committed_at)", source="motif")
+
+    return _on_motif_change
+
+
+class GatePump(threading.Thread):
+    """补评估线程：每 interval 秒检查一次闸门是否还有未结清的触发。
+
+    没有它，「参数变化一次后就静止」的场景永远等不到去抖到期／冷却结束：
+    ParamWatcher 只在签名变化时回调，之后不会再叫醒闸门。
+    """
+
+    def __init__(self, evaluate: Callable[[], Any], interval: float = 0.5,
+                 name: str = "jazzamb-gate-pump"):
+        super().__init__(daemon=True, name=name)
+        self.evaluate = evaluate
+        self.interval = max(0.1, float(interval))
+        self._stop_event = threading.Event()
+
+    def run(self) -> None:
+        while not self._stop_event.wait(self.interval):
+            try:
+                if GATE.needs_attention:
+                    self.evaluate()
+            except Exception as exc:
+                print(f"[serve] GatePump 错误: {type(exc).__name__}: {exc}", flush=True)
+
+    def stop(self) -> None:
+        self._stop_event.set()
 
 
 class RackPlayer:
-    """sounddevice 输出 + 逐小节指挥调度。"""
+    """声音输出 + 小节调度（播放位置/换版由 ContinuousPlayback 负责）。
 
-    def __init__(self, rack: StemRack, cond: Conductor, bpm: float, sr: int = 44100):
-        self.rack = rack
+    分工：
+      * ``ContinuousPlayback`` —— 播哪个版本的音频（换版 / 循环 / 尾音 / 位置）；
+      * ``Conductor``          —— 当前版本内各通道的 gain / mute / spotlight（按小节）；
+      * 本类                    —— 按实时速率驱动 ``playback.mix()``，并在 bar 变化时
+                                  调 ``cond.on_bar()``；两者共用 ``position()['bar']``
+                                  这一个 bar 源，不会各算一套。
+
+    音频回调里只做「取一块」，不做任何调度/阻塞操作。
+    """
+
+    def __init__(self, playback: ContinuousPlayback, cond: Conductor, bpm: float,
+                 sr: int = SR, null_output: bool = False,
+                 runtime: Optional["ServeRuntime"] = None):
+        self.playback = playback
         self.cond = cond
         self.bpm = float(bpm)
-        self.sr = sr
+        self.sr = int(sr)
+        self.null_output = bool(null_output)
+        self.runtime = runtime
         self.stream = None
         self.running = False
         self.bar = 0
-        self._thread = None
+        self.beat = 0.0
+        self.mode = "idle"
+        self._threads = []
+        self._stop_event = threading.Event()
+        self._last_bar = 0
+        self._last_version = 0
+        self._null_frames = 1024
 
+    # ---------------- 音频回调：只取块 ----------------
     def _callback(self, outdata, frames, t, status):
-        outdata[:] = self.rack.mix(frames)
+        outdata[:] = self.playback.mix(frames)
 
+    # ---------------- 无声卡：等速空泵，行为与声卡一致 ----------------
+    def _null_loop(self):
+        frames = self._null_frames
+        block_sec = frames / float(self.sr)
+        nxt = time.perf_counter()
+        while not self._stop_event.is_set():
+            self.playback.mix(frames)
+            nxt += block_sec
+            dt = nxt - time.perf_counter()
+            if dt > 0:
+                self._stop_event.wait(dt)
+            else:                      # 落后太多就不追了，按当前时刻重新对齐
+                nxt = time.perf_counter()
+
+    # ---------------- 逐小节调度：50ms 轮询，不在回调里做 ----------------
+    def _sched_loop(self):
+        while not self._stop_event.is_set():
+            try:
+                self._tick_once()
+            except Exception as exc:      # 调度线程不能死
+                print(f"[serve] 小节调度错误: {type(exc).__name__}: {exc}", flush=True)
+            self._stop_event.wait(0.05)
+
+    def _tick_once(self):
+        pos = self.playback.position()
+        bar = int(pos.get("bar") or 0)
+        vid = int(pos.get("version_id") or 0)
+        self.beat = float(pos.get("beat") or 0.0)
+
+        # 换版了 → 先把这一版对应的 plan/cond/timbre 挂上，再按新 bar 调度
+        if vid != self._last_version:
+            self._last_version = vid
+            self._adopt(vid)
+
+        if bar and bar != self._last_bar:
+            self._last_bar = bar
+            self.bar = bar
+            try:
+                self.cond.on_bar(bar)
+            except Exception as exc:
+                print(f"[serve] on_bar({bar}) 失败: {type(exc).__name__}: {exc}", flush=True)
+        # Condutor 刚写的 gain/mute（或用户从 /api/rack/channel 改的）交给播放器
+        self._push_channel_state()
+
+    def _adopt(self, vid: int) -> None:
+        """换版已经发生：把 pending 里的 plan / cond / timbre / 通道挂到 runtime。"""
+        rt = self.runtime
+        if rt is None or vid <= 0:
+            return
+        adopted = None
+        with rt.lock:
+            pend = rt.pending
+            if pend and int(pend.get("version_id", 0)) == vid:
+                old_channels = rt.rack.channels
+                new_channels = pend["channels"]
+                # 用户手动调过的 gain/mute 跟着机架走，换版不该把它们重置
+                for role, ch in new_channels.items():
+                    old = old_channels.get(role)
+                    if old is not None:
+                        ch.gain = float(old.gain)
+                        ch.mute = bool(old.mute)
+                rt.rack.channels = new_channels
+                rt.plan = pend["plan"]
+                rt.cond = pend["cond"]
+                rt.cond.rack = rt.rack
+                self.cond = rt.cond
+                self.bpm = float(self.cond.bpm)
+                rt.timbre_map = dict(pend.get("timbre_map") or {})
+                rt.generation = int(vid)
+                rt.pending = None
+                adopted = pend
+        if adopted is not None:
+            print(f"[serve] 播放已切到 v{vid}（plan/cond/timbre 同步挂载，"
+                  f"bar {4.0 * 60.0 / max(1.0, float(adopted['plan'].params.bpm)):.2f}s/小节）",
+                  flush=True)
+
+    def _push_channel_state(self) -> None:
+        rt = self.runtime
+        if rt is None:
+            return
+        with rt.lock:
+            chans = rt.rack.channels
+            gains = {r: float(c.gain) for r, c in chans.items()}
+            mutes = {r: bool(c.mute) for r, c in chans.items()}
+        self.playback.set_channel_state(gains, mutes)
+
+    # ---------------- 生命周期 ----------------
     def start(self):
+        if self.running:
+            return
         self.running = True
-        self.cond.on_bar(1)
-        self.bar = 1
-        self.stream = sd.OutputStream(samplerate=self.sr, channels=2, dtype="float32",
-                                      blocksize=1024, callback=self._callback, latency="low")
-        self.stream.start()
-        self._thread = threading.Thread(target=self._bar_loop, daemon=True)
-        self._thread.start()
+        self._stop_event.clear()
+        self._last_bar = 0
+        self._last_version = 0
+        # 首次启动：把已 stage 的版本提交（没有旧版 → 立刻起播）
+        try:
+            self.playback.commit_at_next_bar()
+        except Exception:
+            pass
 
-    def _bar_loop(self):
-        while self.running:
-            # 每轮重新读取 bpm：参数重建会更新 player.bpm，新速度从下一小节开始生效
-            spb = 60.0 / max(1.0, float(self.bpm or 112.0))
-            time.sleep(4.0 * spb)
-            self.bar += 1
-            cond = self.cond
-            # 以实际音频播放位置为准：重建后 track 时长变化或循环漏检时强制回绕
-            lead = self.rack.channels.get("lead")
-            wrapped = False
-            if lead is not None and lead.audio is not None:
-                dur = len(lead.audio) / float(self.rack.sr)
-                pos = lead.pos / float(self.rack.sr)
-                if pos >= dur - 0.25:
-                    self.bar = 1
-                    self.rack.rewind()
-                    wrapped = True
-            if not wrapped and self.bar > cond.plan.total_bars:
-                self.bar = 1
-                self.rack.rewind()
-            cond.on_bar(self.bar)
+        if not self.null_output:
+            try:
+                self.stream = sd.OutputStream(samplerate=self.sr, channels=2, dtype="float32",
+                                              blocksize=self._null_frames,
+                                              callback=self._callback, latency="low")
+                self.stream.start()
+                self.mode = "sounddevice"
+            except Exception as exc:      # 没声卡/被占用 → 退化成空泵，界面不中断
+                print(f"[serve] 声卡打开失败（{type(exc).__name__}: {exc}），改用空泵推进",
+                      flush=True)
+                self.stream = None
+        if self.stream is None:
+            self.mode = "null"
+            self._threads = [threading.Thread(target=self._null_loop, daemon=True,
+                                              name="jazzamb-null-sink")]
+        else:
+            self._threads = []
+        self._threads.append(threading.Thread(target=self._sched_loop, daemon=True,
+                                              name="jazzamb-bar-sched"))
+        for t in self._threads:
+            t.start()
 
     def stop(self):
         self.running = False
+        self._stop_event.set()
         try:
             if self.stream:
-                self.stream.stop(); self.stream.close()
+                self.stream.stop()
+                self.stream.close()
         except Exception:
             pass
+        self.stream = None
+        for t in self._threads:
+            try:
+                t.join(timeout=1.0)
+            except Exception:
+                pass
+        self._threads = []
 
 
 def build_payload(runtime: ServeRuntime):
@@ -490,7 +1087,17 @@ def build_payload(runtime: ServeRuntime):
         plan = runtime.plan
         timbre_map = runtime.timbre_map
         running = runtime.player.running
+        playback = runtime.playback
+        pos = playback.position() if playback is not None else dict(
+            bar=0, beat=0.0, pos_sec=0.0, version_id=0, wall_clock_sec=0.0, loop=0,
+            nominal_sec=0.0, total_bars=0, bpm=0.0)
+        pb = playback.status() if playback is not None else dict(
+            switch_count=0, last_switch={}, pending_version=0, error_count=0,
+            crossfade_ms=0.0, active_version=0)
         st = rack.status()
+        # 版本化播放：整曲只有一条流、一个游标，所有通道共享同一个位置
+        for role in st:
+            st[role]["pos_sec"] = round(float(pos.get("pos_sec") or 0.0), 2)
         if timbre_map:
             for role in st:
                 st[role]["timbre"] = timbre_map.get(role, "")
@@ -499,11 +1106,32 @@ def build_payload(runtime: ServeRuntime):
         arrangement = plan.summary()
         arrangement.update(bpm=plan.params.bpm, swing=round(float(plan.params.swing), 3))
 
+        # bar 的唯一来源：播放位置（不靠 sleep 累加，也不会在换版时漂移）
+        _bar_now = int(pos.get("bar") or logs.get("bar") or 0)
+        playback_info = dict(
+            version_id=int(pos.get("version_id") or 0),
+            pending_version=int(pb.get("pending_version") or 0),
+            bar=_bar_now,
+            beat=round(float(pos.get("beat") or 0.0), 3),
+            pos_sec=round(float(pos.get("pos_sec") or 0.0), 3),
+            nominal_sec=round(float(pos.get("nominal_sec") or 0.0), 3),
+            # UI 判「没断」用：自会话开始的真实播放时长，只增不减
+            wall_clock_sec=round(float(pos.get("wall_clock_sec") or 0.0), 3),
+            loop=int(pos.get("loop") or 0),
+            total_bars=int(pos.get("total_bars") or plan.total_bars),
+            switch_count=int(pb.get("switch_count") or 0),
+            last_switch=dict(pb.get("last_switch") or {}),
+            crossfade_ms=float(pb.get("crossfade_ms") or 0.0),
+            errors=int(pb.get("error_count") or 0),
+            mode=getattr(runtime.player, "mode", "idle"),
+        )
+
         # ---- 当前真正生效的参数：来自正在发声的 ArrangementPlan + 当前 section ----
         try:
-            _cur_bar = int(logs.get("bar") or 1)
-            _sec = plan.section_at(max(1, min(_cur_bar, int(plan.total_bars))))
+            _cur_bar = max(1, min(int(_bar_now or 1), int(plan.total_bars)))
+            _sec = plan.section_at(_cur_bar)
         except Exception:
+            _cur_bar = 1
             _sec = plan.sections[0] if plan.sections else None
         active_params = dict(
             style=plan.style,
@@ -541,12 +1169,17 @@ def build_payload(runtime: ServeRuntime):
             A=empty, B=empty,
             rack=st,
             arrangement=arrangement,
-            current_bar=logs["bar"], current_section=logs["section"],
+            current_bar=_bar_now, current_section=logs["section"],
             current_stage=logs["stage"], active_roles=logs["active"], spotlight=logs["spotlight"],
+            # ---- 版本化播放的实时位置（UI 判「没断」用它）----
+            current_beat=playback_info["beat"],
+            pos_sec=playback_info["pos_sec"],
+            wall_clock_sec=playback_info["wall_clock_sec"],
+            playback=playback_info,
             active_params=active_params,
             target_params=target_params,
             engine=dict(mode="stem_rack", connected=True, import_ok=True,
-                        raw=dict(bar=logs["bar"], total_bars=plan.total_bars), error=None),
+                        raw=dict(bar=_bar_now, total_bars=plan.total_bars), error=None),
         )
 
 
@@ -570,12 +1203,24 @@ def main():
     stems, by_sec, timbre_map = _build_stems(plan)
 
     tracks = assemble_full_tracks(plan, by_sec)
+    nominal = plan_nominal_samples(plan, SR)
     rack = StemRack()
     for role, audio in tracks.items():
         rack.load(role, audio, gain=1.0)
     cond = Conductor(plan, rack, params.bpm)
-    player = RackPlayer(rack, cond, params.bpm)
-    runtime = ServeRuntime(plan, rack, cond, player, timbre_map)
+
+    # ---- 版本化播放：v1 = 启动时这一版 ----
+    playback = ContinuousPlayback(sr=SR, channels=2, crossfade_ms=5.0, verbose=True)
+    playback.stage(PlaybackVersion.from_tracks(
+        1, tracks, params.bpm, plan.total_bars,
+        params=dict(style=params.style, bpm=params.bpm), sr=SR, tail_sec=TAIL_SEC,
+        nominal_samples=nominal, label="startup"))
+
+    player = RackPlayer(playback, cond, params.bpm, sr=SR, null_output=args.no_audio)
+    runtime = ServeRuntime(plan, rack, cond, player, timbre_map, playback=playback)
+    player.runtime = runtime
+    print(f"[serve] 版本化播放就绪: v1 nominal={nominal / SR:.2f}s "
+          f"+ 尾音 {TAIL_SEC}s，换版点由 bar_offsets 决定")
 
     state.deck_control = {
         "start": lambda: player.start(),
@@ -596,6 +1241,9 @@ def main():
             runtime.rack.set_gain(role, float(d["gain"]))
         if "mute" in d:
             runtime.rack.set_mute(role, bool(d["mute"]))
+        # 立刻把这台「混音台」的状态推给正在发声的版本（平时由调度线程 50ms 推一次）
+        if runtime.player is not None:
+            runtime.player._push_channel_state()
         return _json(ok=True, role=role, gain=runtime.rack.channels[role].gain,
                      mute=runtime.rack.channels[role].mute)
 
@@ -624,25 +1272,79 @@ def main():
         state.running = False
         return _json(ok=True, running=False)
 
+    # ---- /engine/* 别名（手机页面从 5400 打开时也能直接控制，无需跨端口）----
+    @webapp.app.get("/engine/status")
+    def _engine_status_alias():
+        pos = runtime.playback.position() if getattr(runtime, "playback", None) else {}
+        ap = dict(getattr(runtime.plan.params, "__dict__", {}) or {})
+        return _json(
+            running=bool(player.running),
+            style=str(ap.get("style") or runtime.plan.style),
+            bpm=int(round(float(ap.get("bpm") or 0))),
+            bar=int(pos.get("bar") or 0),
+            stage=str((runtime.cond.log[-1]["stage"] if runtime.cond.log else "") or ""),
+            wall_clock_sec=round(float(pos.get("wall_clock_sec") or 0.0), 2),
+        )
+
+    @webapp.app.post("/engine/start")
+    def _engine_start_alias():
+        if not player.running:
+            player.start()
+        state.running = True
+        return _json(ok=True, running=True)
+
+    @webapp.app.post("/engine/stop")
+    def _engine_stop_alias():
+        player.stop()
+        state.running = False
+        return _json(ok=True, running=False)
+
     # ---- 参数监听：/api/mood 改了 state.mood 后，0.5s 内检测并重建整曲 ----
     def _current_params():
         with state.lock:
             return params_from_state(state)
 
+    # ---- [rebuild-gate] 合成状态 / 闸门接线（与播放连续性无关，改动集中在此）----
+    _mark_built_signature(params, intent_params_from_state(state))
+    _synth_update(stems_total=len(plan.stems_needed), stems_done=len(plan.stems_needed))
+    _synth_ready("startup")
+    register_synthesis_routes(webapp, runtime)
+
+    _param_handler = make_param_change_handler(runtime)
+    _pump_handler = make_pump_tick(runtime)
+    _motif_handler = make_motif_handler(runtime)
+
+    def _on_params_change(new_params, old_sig, new_sig, change):
+        """ParamWatcher 回调：只交给 RebuildGate 判定，不再「一变就重建整曲」。"""
+        return _param_handler(new_params, old_sig, new_sig, change)
+
+    def _pump_tick():
+        """补评估：参数静止时让「去抖到期 / 冷却结束」的请求真正落地。"""
+        return _pump_handler()
+
+    def _on_motif_change():
+        """用户按 ✓ 确认动机：明确意图，不受去抖限制，但仍受 150s 冷却。"""
+        return _motif_handler()
+
     watcher = ParamWatcher(
         params_provider=_current_params,
-        on_change=lambda new_params, old_sig, new_sig: rebuild_whole_track(runtime, new_params),
+        on_change=_on_params_change,
         interval=0.5,
     )
     watcher.start()
 
-    motif_watcher = MotifWatcher(lambda: rebuild_whole_track(runtime, _current_params()), interval=1.0)
+    motif_watcher = MotifWatcher(_on_motif_change, interval=1.0)
     motif_watcher.start()
 
-    if not args.no_audio:
-        player.start()
-        state.running = True
-        print("[serve] 音频已启动（多通道机架）")
+    gate_pump = GatePump(_pump_tick, interval=0.5)
+    gate_pump.start()
+
+    # 无论有没有声卡都启动播放：有设备走 sounddevice，没有（--no-audio）走等速空泵。
+    # 状态机、换版、位置汇报完全一致，headless 也能验证「重建期间不中断」。
+    player.start()
+    state.running = True
+    print(f"[serve] 播放已启动（{player.mode}）"
+          + ("：--no-audio 空泵，按实时速率推进" if args.no_audio else ""))
 
     print(f"[serve] WebUI -> http://127.0.0.1:{args.port}")
     try:
@@ -650,6 +1352,7 @@ def main():
     finally:
         watcher.stop()
         motif_watcher.stop()
+        gate_pump.stop()
         player.stop()
 
 

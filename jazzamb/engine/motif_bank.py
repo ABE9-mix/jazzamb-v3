@@ -254,6 +254,8 @@ def get_motif_theme(style: Optional[str] = None,
     Returns:
         ``MotifTheme``；不足 2 个音或文件不可用时返回 None。
     """
+    if not mode_allows("melody", path):
+        return None
     snapshot = melody_snapshot(path)
     if not snapshot or len(snapshot["pitch_sequence"]) < 2:
         return None
@@ -308,6 +310,8 @@ def get_motif_theme(style: Optional[str] = None,
 # ---------------------------------------------------------------------------
 def get_rhythm_pattern(path: Optional[Path] = None) -> Optional[RhythmPattern]:
     """读取当前律动动机；无 rhythm 或 events 为空时返回 None。"""
+    if not mode_allows("rhythm", path):
+        return None
     data = load_current(path)
     if not data:
         return None
@@ -513,6 +517,61 @@ def render_bass_events(params: MusicalParams, bars: int,
 # ---------------------------------------------------------------------------
 # Motion features
 # ---------------------------------------------------------------------------
+def active_input_mode(path: Optional[Path] = None) -> str:
+    """当前输入模式：melody / rhythm / sensor（缺省 melody）。"""
+    data = load_current(path)
+    if not data:
+        return "melody"
+    mode = str(data.get("input_mode") or "melody").strip().lower()
+    return mode if mode in ("melody", "rhythm", "sensor") else "melody"
+
+
+def mode_allows(role: str, path: Optional[Path] = None) -> bool:
+    """该角色是否允许消费用户输入（严格互斥，避免不同模式的素材互相污染）。
+
+    melody 模式只放行 lead 使用旋律动机；rhythm 模式只放行 drums/bass 使用律动；
+    sensor 模式只用运动特征，不放行旋律/律动。
+    """
+    mode = active_input_mode(path)
+    if mode == "melody":
+        return role == "melody"
+    if mode == "rhythm":
+        return role == "rhythm"
+    return False
+
+
+def motion_is_live(max_age_sec: float = 15.0,
+                   path: Optional[Path] = None) -> bool:
+    """motion 数据是否「正在使用中」：需要同时满足
+
+    1. ``input_mode == "sensor"``（用户当前选的是姿态输入，不是旋律/律动）；
+    2. ``motion.updated_at`` 在 ``max_age_sec`` 秒内（否则是离线残留值）。
+
+    只有为真时才允许运动特征调制生成参数，避免旧数据污染。
+    """
+    data = load_current(path)
+    if not data:
+        return False
+    if str(data.get("input_mode") or "").strip().lower() != "sensor":
+        return False
+    motion = data.get("motion")
+    if not isinstance(motion, dict) or not motion:
+        return False
+    stamp = motion.get("updated_at") or data.get("updated_at")
+    if not stamp:
+        return False
+    try:
+        from datetime import datetime, timezone
+        raw = str(stamp).replace("Z", "+00:00")
+        ts = datetime.fromisoformat(raw)
+        if ts.tzinfo is None:
+            ts = ts.replace(tzinfo=timezone.utc)
+        age = (datetime.now(timezone.utc) - ts.astimezone(timezone.utc)).total_seconds()
+        return 0.0 <= age <= float(max_age_sec)
+    except Exception:
+        return False
+
+
 def get_motion_features(path: Optional[Path] = None) -> Optional[Dict[str, Any]]:
     """读取手机运动轨迹分析出的 ``motion`` 字段。
 
@@ -603,6 +662,9 @@ __all__ = [
     "render_bass_events",
     "get_motion_features",
     "get_sensor_modulation",
+    "motion_is_live",
+    "active_input_mode",
+    "mode_allows",
     "motif_prompt",
     "motif_digest",
     "is_active",

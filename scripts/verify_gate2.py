@@ -13,7 +13,18 @@
 from __future__ import annotations
 
 import math
+import os
 import sys
+import tempfile
+from pathlib import Path
+
+# 验收隔离：真机上的用户动机（data/motifs/current.json）会条件化节奏生成，
+# 使「无输入基线」的硬指标失效。这里把动机文件指向一个不存在的路径，
+# 保证 Gate 2 永远在「引擎默认行为」上判定。
+os.environ.setdefault(
+    "JAZZAMB_MOTIF_FILE",
+    str(Path(tempfile.gettempdir()) / "jazzamb-gate2" / "no-motif.json"),
+)
 from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Dict, List, Sequence, Tuple
