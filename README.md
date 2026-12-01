@@ -209,3 +209,24 @@ python scripts/verify_scenarios.py   # 生成 4 个场景样本 + 摘要 JSON
 **哪个判断错了**：
 
 **下次怎么改**：
+
+---
+
+## 进程管理（studio.py）
+
+两个服务（5400 合成引擎 / 5401 手机输入）由 `studio.py` 托管，不要用裸 `Start-Process` 起：
+
+```bash
+python studio.py              # 前台托管，自动锚定 DSH：关掉 DSH 就全停
+python studio.py --anchor none   # 起好后独立存活（关 DSH 不停）
+python studio.py --status     # 看谁在跑、父进程、端口
+python studio.py --stop       # 停掉全部（含历史孤儿进程）
+python studio.py --restart    # 先停再起
+python studio.py --detach     # 起好就返回，服务独立（不进 Job）
+```
+
+**生命周期保证**：服务跑在 Windows Job Object 里（`KILL_ON_JOB_CLOSE`）。
+管家进程一旦消失（Ctrl+C、关闭终端、甚至被强杀），系统会自动杀掉 job 内所有子进程——
+不会再出现「退出 DSH 后引擎还在放音乐」的孤儿进程。
+
+验证：`python scripts\verify_studio_job.py`（关 Job 句柄 → 子进程必须消失）
