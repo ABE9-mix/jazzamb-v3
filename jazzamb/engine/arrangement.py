@@ -3,9 +3,17 @@
 
 流程：
   1. build_arrangement(style, params, total_bars) → ArrangementPlan
-     —— 按 SongArc 的 6 阶段，规划每段的活动声部、高光角色、密度、lead 引入偏移
+     —— 按 SongArc 的 6 阶段，规划每段的活动声部、高光角色、密度、lead 引入偏移；
+        同时产出 ``reuse_of``（P1-2 段落复用决策：哪段复用哪个素材、套哪些变换）
   2. ArrangementGenerator.batch_generate(plan) → 生成各段各角色 NoteEvent + 渲染 stem WAV
      —— 「先定演奏结构，再生成所需片段」，播放阶段只调度不推理
+
+段落复用（P1-2 / AABA）：
+  6 段曲式只采样 4 次（intro / A / B / outro）。``build`` 是 A 的基准段，
+  ``breath`` 复用 A 的素材做稀疏化；``peak`` 是 B 的基准段，``build2`` 复用 B 的
+  素材做变奏（移调 + ghost note + 换音色）。同源段落**只采样一次**，复用段拿到
+  基准段的成品事件后再套变换（见 ``jazzamb/engine/section_reuse.py``）。
+  采样次数：``generate_full`` 6 → 4，采样小节 72 → 50。
 """
 from __future__ import annotations
 
@@ -22,6 +30,16 @@ from jazzamb.contracts import MusicalParams, NoteEvent
 from jazzamb.engine.song_arc import SongArc
 from jazzamb.engine.rhythm import generate_rhythm_harmony
 from jazzamb.engine.lead import generate_lead
+from jazzamb.engine.section_reuse import (
+    ReusePlan,
+    apply_timbre_transform,
+    apply_transforms,
+    audit as reuse_audit,
+    build_reuse_plan,
+    material_sample_bars,
+    reuse_savings,
+    slice_material,
+)
 from jazzamb.core.stem_rack import ROLES, render_stem
 
 OUT_DIR = os.path.join(BASE, "data", "segments", "stems")
@@ -37,16 +55,21 @@ class ArrangementSection:
     spotlight_role: Optional[str]
     density: float
     lead_intro_bars: int = 0     # lead 相对本段延迟引入的小节数
+    #: P1-2 复用决策（素材来源 + 变换）；None 表示不做复用分析
+    reuse: Optional[ReusePlan] = None
 
     @property
     def bars(self) -> int:
         return self.bar_end - self.bar_start + 1
 
     def to_dict(self) -> dict:
-        return dict(index=self.index, stage=self.stage,
-                    bars=f"{self.bar_start}-{self.bar_end}", count=self.bars,
-                    active_roles=self.active_roles, spotlight=self.spotlight_role,
-                    density=round(self.density, 2), lead_intro_bars=self.lead_intro_bars)
+        out = dict(index=self.index, stage=self.stage,
+                   bars=f"{self.bar_start}-{self.bar_end}", count=self.bars,
+                   active_roles=self.active_roles, spotlight=self.spotlight_role,
+                   density=round(self.density, 2), lead_intro_bars=self.lead_intro_bars)
+        if self.reuse is not None:
+            out["reuse_of"] = self.reuse.to_dict()
+        return out
 
 
 @dataclass
@@ -56,6 +79,8 @@ class ArrangementPlan:
     params: MusicalParams
     sections: List[ArrangementSection]
     stems_needed: List[dict] = field(default_factory=list)
+    #: P1-2 段落复用计划：每段一条 ReusePlan（与 sections 一一对应）
+    reuse_of: List[ReusePlan] = field(default_factory=list)
 
     def section_at(self, bar: int) -> ArrangementSection:
         for s in self.sections:
@@ -63,10 +88,20 @@ class ArrangementPlan:
                 return s
         return self.sections[-1]
 
+    def reuse_for(self, index: int) -> Optional[ReusePlan]:
+        for rp in self.reuse_of:
+            if rp.section_index == index:
+                return rp
+        return None
+
     def summary(self) -> dict:
-        return dict(total_bars=self.total_bars, style=self.style,
-                    sections=[s.to_dict() for s in self.sections],
-                    stem_count=len(self.stems_needed))
+        out = dict(total_bars=self.total_bars, style=self.style,
+                   sections=[s.to_dict() for s in self.sections],
+                   stem_count=len(self.stems_needed))
+        if self.reuse_of:
+            out["reuse"] = [rp.to_dict() for rp in self.reuse_of]
+            out["reuse_savings"] = reuse_savings(self.reuse_of)
+        return out
 
 
 # 各阶段的角色配置
@@ -91,6 +126,11 @@ def build_arrangement(style: str, params: MusicalParams, total_bars: int = 72) -
             active_roles=list(roles), spotlight_role=spotlight,
             density=round(arc.density_at(st.bar_start), 3), lead_intro_bars=lead_intro))
 
+    # [P1-2] 段落复用：6 段 → 4 个唯一素材（intro / A / B / outro）
+    reuse_of = build_reuse_plan(sections)
+    for sec, rp in zip(sections, reuse_of):
+        sec.reuse = rp
+
     stems_needed = []
     for s in sections:
         for role in s.active_roles:
@@ -99,6 +139,7 @@ def build_arrangement(style: str, params: MusicalParams, total_bars: int = 72) -
                                      spotlight=(role == s.spotlight_role)))
     return ArrangementPlan(total_bars=total_bars, style=style, params=params,
                            sections=sections, stems_needed=stems_needed,
+                           reuse_of=reuse_of,
                            )
     # 注：stems_needed 在 dataclass 默认工厂后才赋值，此处返回前已构造
 
@@ -128,28 +169,142 @@ class ArrangementGenerator:
         self.seed = seed
         self.backend = backend
         self.rng = __import__("random").Random(seed)
-        # generate_full 结果缓存：键 (section index, bars)，每段只采样一次，
-        # drums / bass / comp / pad / lead 五个声部共享同一份模型输出，
-        # 避免重复推理（P0-2 启用全部声部后采样次数**不变**）。
+        # generate_full 结果缓存：``(section index, bars)`` → 五声部事件。
+        # [P1-2] 同源段落共用**基准段**的键：build/peak 采样一次，breath/build2
+        # 命中缓存（缓存里存的是基准段采样时的小节数，够长即可裁窗口）。
         self._last_full: Dict[tuple, Dict[str, List[NoteEvent]]] = {}
+        self._batch_attempted: bool = False
         # 每个 (section index, role) 实际使用的来源标记：transformer / rag
+        # （复用段沿用基准段的真实来源，保证 serve 的占比统计口径不变）
         self.stem_sources: Dict[tuple, str] = {}
         # 每个 (section index, role) 的来源细节：events / fallback（empty|sparse|off）
         self.stem_details: Dict[tuple, dict] = {}
-        # 真正触发过模型的次数（缓存命中不计），用于验收「不增加采样次数」
+        # 真正触发过模型的次数（缓存/复用命中不计），用于验收「不增加采样次数」
         self.full_sample_count = 0
+
+        # ---- P1-2 复用索引（init 时一次算好，热路径只查表） ----
+        self._reuse_by_index: Dict[int, ReusePlan] = {
+            int(rp.section_index): rp for rp in (plan.reuse_of or [])}
+        #: 素材 → 基准段（source == "self" 的那一段）
+        self._base_sections: Dict[str, ArrangementSection] = {}
+        #: 段 index → 该段所属素材需要采样的小节数
+        self._sample_bars: Dict[int, int] = {}
+        #: 复用段 index → 基准段的缓存键（用于直接命中 _last_full）
+        self._base_full_key: Dict[int, tuple] = {}
+        #: (material, role) → 基准段的成品事件（复用段的素材来源）
+        self._material_events: Dict[tuple, List[NoteEvent]] = {}
+        #: (section index, role) → 变奏段换掉的音色
+        self._timbre_overrides: Dict[tuple, object] = {}
+        self._build_reuse_index()
         os.makedirs(OUT_DIR, exist_ok=True)
 
+    # ---------------------------------------------------------------- 复用索引
+    def _build_reuse_index(self) -> None:
+        """预计算复用索引：素材 → 基准段、每段采样小节数、复用段的缓存键。"""
+        if not self.plan.reuse_of:
+            return
+        bars_map = material_sample_bars(self.plan.reuse_of)
+        for sec in self.plan.sections:
+            rp = self._reuse_by_index.get(int(sec.index))
+            if rp is None:
+                continue
+            self._sample_bars[int(sec.index)] = int(bars_map.get(rp.material, sec.bars))
+            if not rp.reuses:
+                self._base_sections[rp.material] = sec
+        for sec in self.plan.sections:
+            rp = self._reuse_by_index.get(int(sec.index))
+            if rp is None or not rp.reuses:
+                continue
+            base = self._base_sections.get(rp.material)
+            if base is not None:
+                self._base_full_key[int(sec.index)] = (
+                    int(base.index), int(self._sample_bars.get(int(base.index), base.bars)))
+
+    def reset_reuse_cache(self) -> None:
+        """清空复用相关缓存（每轮批量生成前调用，避免拿到上一轮的素材）。"""
+        self._last_full.clear()
+        self.stem_sources.clear()
+        self.stem_details.clear()
+        self._material_events.clear()
+        self._timbre_overrides.clear()
+        self.full_sample_count = 0
+
+    # ---------------------------------------------------------------- 采样
+    def _try_batch_sample(self) -> Optional[dict]:
+        """[P2] 把所有「需要真实采样」的段落一次性批量生成。
+
+        返回 ``self._last_full``（成功）或 ``None``（后端不支持 / 失败 / 只有 1 段）。
+        P1-2 已经把复用段排除在采样之外，所以这里通常只有 3~4 段。
+        """
+        if self.backend != "transformer":
+            return None
+        # 需要采样的段：不在 _base_full_key 里（复用段）的段
+        targets = []
+        seen_base = set(self._base_full_key.values())
+        for sec in self.plan.sections:
+            idx = int(sec.index)
+            if idx in self._base_full_key:      # 复用段不采样
+                continue
+            bars = int(self._sample_bars.get(idx, sec.bars))
+            targets.append((idx, sec.bars, bars))
+        # 去重（同一 (bars) 只采一次，多个段共享）
+        uniq = {}
+        for idx, sec_bars, bars in targets:
+            uniq.setdefault(bars, []).append((idx, sec_bars))
+        if len(uniq) <= 1:
+            return None                          # 单段批量没意义
+        try:
+            from jazzamb.engine.transformer_backend import TransformerBackend
+            backend = TransformerBackend.instance()
+            if not hasattr(backend, "generate_full_batch"):
+                return None
+            bars_list = list(uniq.keys())
+            rows, info = backend.generate_full_batch(self.plan.params, bars_list, seed=self.seed)
+            if not rows or len(rows) != len(bars_list):
+                return None
+            for bars, voices in zip(bars_list, rows):
+                for idx, sec_bars in uniq[bars]:
+                    self._last_full[(idx, sec_bars)] = voices
+            self.full_sample_count += len(bars_list)
+            print(f"[arrange] 批量采样: {len(bars_list)} 批 / {len(targets)} 段 "
+                  f"bars={bars_list} batch_ms={int(info.get('model_ms', 0))}", flush=True)
+            return self._last_full
+        except Exception as e:
+            print(f"[arrange] 批量采样失败，退回逐段: {type(e).__name__}: {e}", flush=True)
+            return None
+
     def _full_voices(self, sec: ArrangementSection) -> Optional[Dict[str, List[NoteEvent]]]:
-        """取本段 generate_full 的整段多声部结果（带缓存，失败也缓存空结果）。"""
+        """取本段 generate_full 的整段多声部结果（带缓存，失败也缓存空结果）。
+
+        [P1-2] 同源段落只**采样一次**：``breath`` 直接复用 ``build`` 的采样结果，
+        ``build2`` 复用 ``peak`` 的。复用段不触发模型，``full_sample_count`` 因此
+        是 4（6 段 → 4 个唯一素材）而不是 6。
+        """
         if self.backend != "transformer":
             return None
         key = (sec.index, sec.bars)
         if key in self._last_full:
             return self._last_full[key]
+        # 复用段：直接命中基准段的缓存（不采样）
+        base_key = self._base_full_key.get(int(sec.index))
+        if base_key is not None and base_key in self._last_full:
+            voices = self._last_full[base_key]
+            self._last_full[key] = voices
+            return voices
+        bars = int(self._sample_bars.get(int(sec.index), sec.bars))
+
+        # [P2] 批量采样：第一次进入时把「所有需要采样的段」一次喂给模型。
+        # GPU 上单次 forward 极短、墙钟受 kernel launch 限制，batch 是最有效的杠杆
+        # （实测 6 段: 逐段 63.5s → 批量 10.0s）。失败则退回逐段采样，不影响正确性。
+        if not self._batch_attempted:
+            self._batch_attempted = True
+            hit = self._try_batch_sample()
+            if hit is not None and key in self._last_full:
+                return self._last_full[key]
+
         try:
             from jazzamb.engine.transformer_backend import TransformerBackend
-            voices = TransformerBackend.instance().generate_full(self.plan.params, bars=sec.bars)
+            voices = TransformerBackend.instance().generate_full(self.plan.params, bars=bars)
         except Exception as e:
             print(f"[arrange] generate_full 失败，本段 RAG 兜底: {type(e).__name__}: {e}")
             voices = {v: [] for v in _FULL_VOICES}
@@ -188,11 +343,26 @@ class ArrangementGenerator:
                               n.bus, n.voice) for n in lead]
         return lead
 
+    # ---------------------------------------------------------------- RAG 兜底
+    def _section_params(self, sec: ArrangementSection) -> MusicalParams:
+        """本段 RAG 兜底用的参数：复用段按 ``density_scale`` 降密度（breath 做减法）。"""
+        rp = self._reuse_by_index.get(int(sec.index))
+        scale = float(getattr(rp, "density_scale", 1.0) or 1.0) if rp is not None else 1.0
+        p = self.plan.params
+        if abs(scale - 1.0) < 1e-6:
+            return p
+        return MusicalParams(style=p.style, bpm=p.bpm, swing=p.swing,
+                             density=max(0.05, min(1.0, float(p.density) * scale)),
+                             airiness=p.airiness, warmth=p.warmth, tension=p.tension,
+                             bars_per_segment=p.bars_per_segment)
+
     def _rag_rhythm(self, sec: ArrangementSection, role: str) -> List[NoteEvent]:
         """RAG 节奏/和声层：drums/bass 常驻，comp/pad 兜底。"""
-        rh = generate_rhythm_harmony(self.plan.params, sec.bars,
+        rp = self._reuse_by_index.get(int(sec.index))
+        scale = float(getattr(rp, "density_scale", 1.0) or 1.0) if rp is not None else 1.0
+        rh = generate_rhythm_harmony(self._section_params(sec), sec.bars,
                                      improv=(sec.stage in ("peak", "build2")),
-                                     density_scale=sec.density)
+                                     density_scale=sec.density * scale)
         return [e for e in rh if e.voice == role]
 
     def _covered_bars(self, events: List[NoteEvent], bars: int) -> set:
@@ -217,7 +387,28 @@ class ArrangementGenerator:
         merged.sort(key=lambda e: e.beat)
         return merged, dict(covered_bars=len(covered), gap_bars=bars - len(covered))
 
+    # ---------------------------------------------------------------- 事件
     def _events_for(self, sec: ArrangementSection, role: str) -> List[NoteEvent]:
+        """本段本声部的事件。
+
+        复用段（``breath`` / ``build2``）不重新生成，而是拿基准段的成品事件
+        截窗口后再套变换；基准段（``build`` / ``peak``）的成品会被缓存给复用段。
+        同一段重复调用返回同一份素材（幂等），``rng`` 不会被重复推进。
+        """
+        rp = self._reuse_by_index.get(int(sec.index))
+        if rp is not None and rp.reuses:
+            return self._reused_events(sec, role, rp)
+        if rp is not None and (rp.material, role) in self._material_events:
+            # 基准段成品已经生成过：直接给同一份（验收脚本会重复取同一段做对比）
+            return self._material_events[(rp.material, role)]
+        events = self._base_events(sec, role)
+        if rp is not None:
+            # 基准段成品留档：同源段落只采样一次，复用段从这里取素材
+            self._material_events[(rp.material, role)] = events
+        return events
+
+    def _base_events(self, sec: ArrangementSection, role: str) -> List[NoteEvent]:
+        """基准段/独立段的生成逻辑（P0-2：五个声部全段优先 Transformer）。"""
         p = self.plan.params
         bars = sec.bars
         # P0-2：五个声部全部优先用 generate_full 的产出。仍然每段只采样一次
@@ -254,6 +445,76 @@ class ArrangementGenerator:
         detail["events"] = len(rag_events)
         return rag_events
 
+    def _reused_events(self, sec: ArrangementSection, role: str,
+                        rp: ReusePlan) -> List[NoteEvent]:
+        """复用段：取基准段素材 → 截窗口 → 套变换（**不重新采样**）。"""
+        base = self._base_sections.get(rp.material)
+        key = (rp.material, role)
+        material = self._material_events.get(key)
+        if material is None:
+            # 防御：plan 顺序被改过、基准段还没跑过时，现场按基准段规则补一份
+            material = self._base_events(base, role) if base is not None else []
+            self._material_events[key] = material
+        sliced = slice_material(material, sec.bars, rp.bar_offset)
+        out = apply_transforms(sliced, rp.transforms, self._section_params(sec), sec.bars,
+                               role=role)
+        # 来源沿用基准段的真实来源，serve 的 transformer 占比口径因此不变
+        src = self.stem_sources.get((base.index, role), "rag") if base is not None else "rag"
+        self.stem_sources[(sec.index, role)] = src
+        covered = len(self._covered_bars(out, sec.bars))
+        detail = self.stem_details.setdefault((sec.index, role), {})
+        detail.update(dict(events=len(out), covered_bars=covered,
+                           gap_bars=max(0, sec.bars - covered)))
+        detail["reuse"] = dict(material=rp.material, source=rp.source,
+                               transforms=list(rp.transforms), bar_offset=int(rp.bar_offset),
+                               density_scale=round(float(rp.density_scale), 3),
+                               events_before=len(sliced), events_after=len(out))
+        return out
+
+    # ---------------------------------------------------------------- 音色
+    def _timbre_for(self, sec: ArrangementSection, role: str, timbres: dict):
+        """本段本声部的音色：变奏段的 ``change_timbre`` 由编排器换一个同风格候选。"""
+        rp = self._reuse_by_index.get(int(sec.index))
+        if rp is None or "change_timbre" not in (rp.transforms or []):
+            return timbres.get(role)
+        key = (sec.index, role)
+        if key not in self._timbre_overrides:
+            base = timbres.get(role)
+            new = apply_timbre_transform(base, self.plan.style, role, self.plan.params,
+                                         seed=int(self.seed or 0) + int(sec.index) * 977)
+            self._timbre_overrides[key] = new or base
+            if base is not None and new is not None and new.program != base.program:
+                print(f"[reuse] sec{sec.index:02d} {role} 换音色: "
+                      f"{base.name}(prog {base.program}) → {new.name}(prog {new.program})",
+                      flush=True)
+            self.stem_details.setdefault((sec.index, role), {})["program"] = (
+                new.program if new is not None else None)
+        return self._timbre_overrides[key]
+
+    # ---------------------------------------------------------------- 统计
+    def _reuse_counts(self) -> Dict[int, dict]:
+        """每段的「素材事件数 → 本段事件数」（审计表用）。"""
+        counts: Dict[int, dict] = {}
+        for sec in self.plan.sections:
+            before = after = 0
+            for role in sec.active_roles:
+                d = self.stem_details.get((sec.index, role), {}) or {}
+                r = d.get("reuse")
+                if r:
+                    before += int(r.get("events_before") or 0)
+                    after += int(r.get("events_after") or 0)
+                else:
+                    n = int(d.get("events") or 0)
+                    before += n
+                    after += n
+            counts[int(sec.index)] = dict(before=before, after=after,
+                                          roles=len(sec.active_roles))
+        return counts
+
+    def reuse_audit_text(self, counts: Optional[Dict[int, dict]] = None) -> str:
+        """人类可读的复用审计表（P1-2 验收项 1）。"""
+        return reuse_audit(self.plan, counts if counts is not None else self._reuse_counts())
+
     def source_summary(self) -> dict:
         """统计各声部来源：``{"total": n, "transformer": n, "rag": n, "ratio": 0.x}``。"""
         counts = {"transformer": 0, "rag": 0}
@@ -262,19 +523,23 @@ class ArrangementGenerator:
         total = sum(counts.values())
         gap_bars = sum(int((d or {}).get("gap_bars") or 0) for d in self.stem_details.values())
         covered_bars = sum(int((d or {}).get("covered_bars") or 0) for d in self.stem_details.values())
+        savings = (reuse_savings(self.plan.reuse_of) if self.plan.reuse_of
+                   else dict(sections=len(self.plan.sections), unique_materials=len(self.plan.sections),
+                             total_bars=0, sampled_bars=0, saved_bars=0,
+                             baseline_sec=0.0, actual_sec=0.0, saved_sec=0.0, saved_ratio=0.0))
         return dict(total=total, transformer=counts.get("transformer", 0),
                     rag=counts.get("rag", 0),
                     ratio=round(counts.get("transformer", 0) / total, 4) if total else 0.0,
                     full_sample_count=self.full_sample_count,
-                    covered_bars=covered_bars, gap_bars=gap_bars)
+                    covered_bars=covered_bars, gap_bars=gap_bars,
+                    reused_sections=sum(1 for rp in (self.plan.reuse_of or []) if rp.reuses),
+                    reuse_savings=savings)
 
+    # ---------------------------------------------------------------- 批量生成
     def batch_generate(self) -> List[dict]:
         from jazzamb.output.timbre_orchestrator import TimbreOrchestrator
         # 每次批量生成重新采样：清掉上一轮缓存，避免重复调用 batch_generate 时拿到旧素材
-        self._last_full.clear()
-        self.stem_sources.clear()
-        self.stem_details.clear()
-        self.full_sample_count = 0
+        self.reset_reuse_cache()
         orch = TimbreOrchestrator(seed=self.seed)
         timbres = orch.assign_all(self.plan.style, self.plan.params.warmth,
                                   self.plan.params.airiness, 0.5)
@@ -286,11 +551,18 @@ class ArrangementGenerator:
                 name = f"sec{sec.index:02d}_{sec.stage}_{role}"
                 out = os.path.join(OUT_DIR, name + ".wav")
                 info = render_stem(role, events, sec.bars, self.plan.params.bpm, out,
-                                   timbre=timbres.get(role))
+                                   timbre=self._timbre_for(sec, role, timbres))
                 info.update(section=sec.index, stage=sec.stage, bars=sec.bars,
                             source=self.stem_sources.get((sec.index, role), "rag"),
                             gen_ms=int((time.time() - t0) * 1000))
                 results.append(info)
+                reuse = (self.stem_details.get((sec.index, role), {}) or {}).get("reuse") or {}
+                tag = (f" ← {reuse.get('material')}复用"
+                       f"({reuse.get('events_before')}→{reuse.get('events_after')})"
+                       if reuse else "")
                 print(f"  stem {name:<28} bars={sec.bars:<2} events={info['events']:<3} "
-                      f"source={info['source']:<11} render={info['gen_ms']}ms wav={info['seconds']}s")
+                      f"source={info['source']:<11} render={info['gen_ms']}ms "
+                      f"wav={info['seconds']}s{tag}")
+        # [P1-2] 段落复用审计表（6 段各自的来源 + 变换 + 事件数变化）
+        print(self.reuse_audit_text(), flush=True)
         return results

@@ -388,9 +388,12 @@ def main() -> int:
               summary["audible"]["ratio"] >= 0.80,
               f"{summary['audible']['ratio'] * 100:.1f}% "
               f"({summary['audible']['transformer']}/{summary['audible']['n']})")
-        check(f"{style} generate_full 调用次数 == 段数（不额外推理）",
-              summary["summary"]["full_sample_count"] == len(info["plan"].sections),
-              f"{summary['summary']['full_sample_count']} vs {len(info['plan'].sections)}")
+        # [P1-2] 段落复用后同源段落只采样一次：72 小节 6 段 → 4 次
+        # （intro / A / B / outro），断言改为「不超过段数」——不额外推理仍成立。
+        check(f"{style} generate_full 调用次数 <= 段数（不额外推理）",
+              summary["summary"]["full_sample_count"] <= len(info["plan"].sections),
+              f"{summary['summary']['full_sample_count']} vs {len(info['plan'].sections)}"
+              f"（P1-2 复用后 {summary['summary'].get('reused_sections', 0)} 段复用）")
         for role in ("lead", "drums", "bass", "comp", "pad"):
             c = summary["audible_by_role"].get(role, {})
             tot = sum(c.values())

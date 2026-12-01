@@ -811,6 +811,11 @@ class ParallelArrangementGenerator(ArrangementGenerator):
         from jazzamb.output.timbre_orchestrator import TimbreOrchestrator
         from jazzamb.core.stem_rack import render_stem
 
+        # [P1-2] 每轮重置段落复用缓存（素材按段缓存，不同轮不能串）
+        try:
+            self.reset_reuse_cache()
+        except AttributeError:
+            pass
         # [P0-2] 每轮清干净来源标记，重新统计
         self._last_full.clear()
         self.stem_sources.clear()
@@ -832,12 +837,17 @@ class ParallelArrangementGenerator(ArrangementGenerator):
             t0 = time.time()
             name = f"sec{sec.index:02d}_{sec.stage}_{role}"
             out_path = str(OUT / (name + ".wav"))
+            # [P1-2] 走 _timbre_for：复用段可带 change_timbre 变换
+            try:
+                _tb = self._timbre_for(sec, role, timbres)
+            except AttributeError:
+                _tb = timbres.get(role)
             info = render_stem(role, events, sec.bars, self.plan.params.bpm, out_path,
-                               timbre=timbres.get(role))
+                               timbre=_tb)
             # 空事件段（例如 us_swing 的 pad）也会返回 path=None；仍保留编排器
             # 为该角色选定的音色名，避免 /api/status 的 rack.timbre 变成空串。
-            if not info.get("timbre_name") and timbres.get(role):
-                info["timbre_name"] = timbres[role].name
+            if not info.get("timbre_name") and _tb:
+                info["timbre_name"] = _tb.name
             info.update(section=sec.index, stage=sec.stage, bars=sec.bars,
                         source=self.stem_sources.get((sec.index, role), "rag"),
                         gen_ms=int((time.time() - t0) * 1000))
