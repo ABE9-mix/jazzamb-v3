@@ -240,14 +240,177 @@ def params_from_state(state) -> MusicalParams:
             from jazzamb.mood.mapper import MoodMapper
             p = MoodMapper().map(mood)
             p.bars_per_segment = 4
-            return p
         except Exception:
-            pass
+            p = None
+        if p is not None:
+            return apply_guardrails_to_params(p, state=state, mood=mood)
     p = dict(state.params or {})
-    return MusicalParams(style=p.get("style", "jp_club_jazz"), bpm=int(p.get("bpm", 112)),
-                         swing=float(p.get("swing", 0.0)), density=float(p.get("density", 0.5)),
-                         airiness=float(p.get("airiness", 0.55)), warmth=float(p.get("warmth", 0.6)),
-                         tension=float(p.get("tension", 0.3)), bars_per_segment=4)
+    raw = MusicalParams(style=p.get("style", "jp_club_jazz"), bpm=int(p.get("bpm", 112)),
+                        swing=float(p.get("swing", 0.0)), density=float(p.get("density", 0.5)),
+                        airiness=float(p.get("airiness", 0.55)), warmth=float(p.get("warmth", 0.6)),
+                        tension=float(p.get("tension", 0.3)), bars_per_segment=4)
+    # 兜底分支同样过护栏：非法组合（us_swing + 80BPM + swing 0.72）不允许进生成层
+    return apply_guardrails_to_params(raw, state=state, mood=mood)
+
+
+# =========================================================================== #
+# [P0-1] 爵士护栏 + 场景预设接线
+# ---------------------------------------------------------------------------
+# 历史上 `jazzamb/mood/guardrails.py` 与 `jazzamb/mood/scenarios.py` 只在
+# scripts/ 里被引用，运行时从未接上：参数可以非法（us_swing + 80 BPM +
+# swing 0.72），场景预设在 WebUI 上点了也不生效。这里把两者都接到
+# `params_from_state()` —— 它是「MoodState → 生成层参数」的唯一入口，
+# 整曲构建（main / rebuild_whole_track）与目标参数展示都从这里取。
+#
+# 场景预设的传递路径（不新增前端）：WebUI 的 5 个场景按钮（晨/日/黄昏/夜/
+# 空房）走 POST /api/simulator {preset} → web/app.py 写入 state.mood 的
+# time_of_day / occupancy → 本文件按这两个字段反推场景名，喂给护栏的
+# context["scenario"]，并可用于 --scenario 直接指定预设。
+# =========================================================================== #
+#: time_of_day → 场景预设名（与 jazzamb.mood.scenarios.SCENARIOS 同名）
+SCENARIO_BY_TIME_OF_DAY = {
+    "morning": "morning_light",        # 晨
+    "day": "gathering_lively",         # 日
+    "evening": "evening_dining",       # 黄昏
+    "night": "late_night_unwinding",   # 夜
+}
+#: 空房（occupancy=False）→ 雨天专注：低干扰背景乐
+SCENARIO_EMPTY_ROOM = "rainy_focus"
+#: WebUI 场景按钮 preset → 场景预设名（--scenario 也接受 preset 名）
+SCENARIO_BY_PRESET = {
+    "morning": "morning_light",
+    "day": "gathering_lively",
+    "evening": "evening_dining",
+    "night": "late_night_unwinding",
+    "empty": SCENARIO_EMPTY_ROOM,
+}
+
+_GUARD_LOCK = threading.Lock()
+#: 护栏运行态：上一次**生效**（已用于生成整曲）的 bpm，以及日志去重键
+_GUARD_STATE = {"previous_bpm": None, "log_key": None, "applied": 0, "adjusted": 0}
+#: 最近的护栏修正记录（供 /api/status 与验收脚本读取）
+_GUARD_LAST: dict = {"scenario": "", "adjustments": [], "before": {}, "after": {}}
+#: --scenario 指定的场景预设（None 表示跟随 WebUI 的 time_of_day / occupancy）
+_SCENARIO_OVERRIDE = {"name": None}
+
+
+def scenario_for_mood(mood) -> str:
+    """从 MoodState 反推场景预设名（空房 → 雨天专注，时段 → 四个时段预设）。"""
+    if _SCENARIO_OVERRIDE["name"]:
+        return str(_SCENARIO_OVERRIDE["name"])
+    if mood is None:
+        return SCENARIO_BY_TIME_OF_DAY["day"]
+    try:
+        if not bool(getattr(mood, "occupancy", True)):
+            return SCENARIO_EMPTY_ROOM
+    except Exception:
+        pass
+    tod = str(getattr(mood, "time_of_day", "day") or "day").strip().lower()
+    return SCENARIO_BY_TIME_OF_DAY.get(tod, SCENARIO_BY_TIME_OF_DAY["day"])
+
+
+def _set_previous_bpm(bpm) -> None:
+    """记录「上一次生效的 bpm」：整曲真正按该 bpm 构建完才写入。"""
+    try:
+        value = int(round(float(bpm)))
+    except (TypeError, ValueError):
+        return
+    if value <= 0:
+        return
+    with _GUARD_LOCK:
+        _GUARD_STATE["previous_bpm"] = value
+
+
+def previous_bpm() -> Optional[int]:
+    with _GUARD_LOCK:
+        return _GUARD_STATE["previous_bpm"]
+
+
+def _fmt_num(value) -> str:
+    try:
+        return f"{float(value):g}"
+    except (TypeError, ValueError):
+        return str(value)
+
+
+def format_adjustments(adjustments) -> str:
+    """``[bpm:80->115, swing:0.72->0.55]`` —— 与验收要求的日志格式一致。"""
+    parts = [f"{a.get('field')}:{_fmt_num(a.get('before'))}->{_fmt_num(a.get('after'))}"
+             for a in adjustments or []]
+    return "[" + ", ".join(parts) + "]"
+
+
+def _log_guardrails(adjustments, scenario: str) -> None:
+    """打印护栏修正日志；同一组修正只打印一次（params_from_state 会被高频调用）。"""
+    key = tuple((a.get("field"), _fmt_num(a.get("before")), _fmt_num(a.get("after")))
+                for a in adjustments or [])
+    with _GUARD_LOCK:
+        if key == _GUARD_STATE["log_key"]:
+            return
+        _GUARD_STATE["log_key"] = key
+    body = format_adjustments(adjustments) if adjustments else "[无修正]"
+    print(f"[serve] guardrails: {body} scenario={scenario}", flush=True)
+
+
+def _ctx_from_state(state, mood, prev_bpm: Optional[int]) -> dict:
+    """护栏上下文：场景名 + 上一次生效的 bpm（BPM 单次步进约束用）。"""
+    ctx = {"scenario": scenario_for_mood(mood), "source": "serve.params_from_state"}
+    bpm_ref = prev_bpm if prev_bpm is not None else previous_bpm()
+    try:
+        bpm_ref = int(bpm_ref)
+    except (TypeError, ValueError):
+        bpm_ref = 0
+    if bpm_ref > 0:
+        ctx["previous_bpm"] = bpm_ref
+    return ctx
+
+
+def apply_guardrails_to_params(params: MusicalParams, state=None, mood=None,
+                               prev_bpm: Optional[int] = None,
+                               log: bool = True,
+                               update_state: bool = False) -> MusicalParams:
+    """把候选参数过一遍爵士护栏，返回清洗后的 MusicalParams（修正写日志）。
+
+    ``update_state=False``（默认）时不动 ``_GUARD_STATE``：护栏是幂等的，
+    高频调用（0.5s 一次的 ParamWatcher / 状态轮询）不会把 previous_bpm 拖着走。
+    """
+    try:
+        from jazzamb.mood.guardrails import apply_jazz_guardrails
+    except Exception as exc:      # 护栏模块缺失时不拖垮服务，但留下证据
+        print(f"[serve] guardrails 不可用（{type(exc).__name__}: {exc}），参数直通", flush=True)
+        return params
+    ctx = _ctx_from_state(state, mood, prev_bpm)
+    try:
+        result = apply_jazz_guardrails(params, ctx)
+    except Exception as exc:      # 护栏内部异常不拖垮服务，但留下证据
+        print(f"[serve] guardrails 执行失败（{type(exc).__name__}: {exc}），参数直通", flush=True)
+        return params
+    with _GUARD_LOCK:
+        _GUARD_STATE["applied"] += 1
+        if result.adjustments:
+            _GUARD_STATE["adjusted"] += 1
+        _GUARD_LAST.update(scenario=ctx["scenario"],
+                           adjustments=[dict(a) for a in result.adjustments],
+                           before={"bpm": _fmt_num(params.bpm), "swing": _fmt_num(params.swing)},
+                           after={"bpm": _fmt_num(result.params.bpm),
+                                  "swing": _fmt_num(result.params.swing)})
+    if log:
+        _log_guardrails(result.adjustments, ctx["scenario"])
+    if update_state:
+        _set_previous_bpm(result.params.bpm)
+    return result.params
+
+
+def guardrail_status() -> dict:
+    """护栏运行态快照（/api/status / 验收脚本用）。"""
+    with _GUARD_LOCK:
+        return dict(scenario=_GUARD_LAST.get("scenario", ""),
+                    adjustments=list(_GUARD_LAST.get("adjustments") or []),
+                    before=dict(_GUARD_LAST.get("before") or {}),
+                    after=dict(_GUARD_LAST.get("after") or {}),
+                    applied=int(_GUARD_STATE["applied"]),
+                    adjusted=int(_GUARD_STATE["adjusted"]),
+                    previous_bpm=_GUARD_STATE["previous_bpm"])
 
 
 # =========================================================================== #
@@ -383,9 +546,13 @@ def intent_params_from_state(state) -> MusicalParams:
         from jazzamb.mood.mapper import MoodMapper
         params = MoodMapper().map(_neutral_mood(mood))
         params.bars_per_segment = 4
-        return params
     except Exception:
         return params_from_state(state)
+    # 结构签名同样要用「护栏后」的目标 bpm：否则护栏把 us_swing 从 80 拉到 115，
+    # 而签名记的是 80，每次轮询都会被判成「结构变了」→ 无意义的重建。
+    # 这里不传 previous_bpm、不写运行态：本函数只描述「用户此刻真正要什么」。
+    return apply_guardrails_to_params(params, prev_bpm=-1, log=False,
+                                      state=state, mood=mood)
 
 
 def synthesis_status_payload(runtime) -> dict:
@@ -595,6 +762,11 @@ class ParallelArrangementGenerator(ArrangementGenerator):
         from jazzamb.output.timbre_orchestrator import TimbreOrchestrator
         from jazzamb.core.stem_rack import render_stem
 
+        # [P0-2] 每轮清干净来源标记，重新统计
+        self._last_full.clear()
+        self.stem_sources.clear()
+        self.stem_details.clear()
+        self.full_sample_count = 0
         orch = TimbreOrchestrator(seed=self.seed)
         timbres = orch.assign_all(self.plan.style, self.plan.params.warmth,
                                   self.plan.params.airiness, 0.5)
@@ -618,6 +790,7 @@ class ParallelArrangementGenerator(ArrangementGenerator):
             if not info.get("timbre_name") and timbres.get(role):
                 info["timbre_name"] = timbres[role].name
             info.update(section=sec.index, stage=sec.stage, bars=sec.bars,
+                        source=self.stem_sources.get((sec.index, role), "rag"),
                         gen_ms=int((time.time() - t0) * 1000))
             _stem_progress_tick()   # [rebuild-gate] 每渲染完一个 stem 上报进度
             return info
@@ -631,7 +804,14 @@ class ParallelArrangementGenerator(ArrangementGenerator):
         for info in results:
             print(f"  stem sec{info.get('section', 0):02d}_{info.get('stage', '')}_{info.get('role', ''):<6} "
                   f"bars={info.get('bars', 0):<2} events={info.get('events', 0):<3} "
+                  f"source={info.get('source', 'rag'):<11} "
                   f"render={info.get('gen_ms', 0)}ms wav={info.get('seconds', 0)}s")
+        # [P0-2] 声部来源统计：transformer 占比 / 实际采样次数（每段一次，不额外推理）
+        summary = self.source_summary()
+        print(f"[serve] voice_sources: transformer {summary['transformer']}/{summary['total']} "
+              f"({summary['ratio'] * 100:.1f}%) rag={summary['rag']} "
+              f"generate_full 调用={summary['full_sample_count']} 段={len(self.plan.sections)}",
+              flush=True)
         return results
 
 
@@ -695,6 +875,9 @@ def rebuild_whole_track(runtime: ServeRuntime, params: MusicalParams, reason: st
     print(f"[serve] 重建开始: reason={reason or '-'} style={params.style} bpm={params.bpm}", flush=True)
 
     plan = build_arrangement(params.style, params, 72)
+    # [P0-1] 这一版真的按 params.bpm 构建了：记为「上一次生效的 bpm」，
+    # 下一次护栏的 BPM 单次步进约束以它为基准。
+    _set_previous_bpm(plan.params.bpm)
     _synth_update(stems_total=len(getattr(plan, "stems_needed", []) or []))
     stems, by_sec, timbre_map = _build_stems(plan)
     tracks = assemble_full_tracks(plan, by_sec)
@@ -1105,6 +1288,8 @@ def build_payload(runtime: ServeRuntime):
         empty = dict(name="-", loaded=False, meta={}, pos_sec=0, duration=0, gain=0)
         arrangement = plan.summary()
         arrangement.update(bpm=plan.params.bpm, swing=round(float(plan.params.swing), 3))
+        # [P0-1] 场景预设 + 护栏状态一并上报（WebUI 无需改动即可看到当前场景/修正）
+        arrangement.update(scenario=guardrail_status().get("scenario", ""))
 
         # bar 的唯一来源：播放位置（不靠 sleep 累加，也不会在换版时漂移）
         _bar_now = int(pos.get("bar") or logs.get("bar") or 0)
@@ -1178,15 +1363,62 @@ def build_payload(runtime: ServeRuntime):
             playback=playback_info,
             active_params=active_params,
             target_params=target_params,
+            guardrails=guardrail_status(),
             engine=dict(mode="stem_rack", connected=True, import_ok=True,
                         raw=dict(bar=_bar_now, total_bars=plan.total_bars), error=None),
         )
+
+
+def _apply_scenario_preset(state, name: str) -> Optional[str]:
+    """把场景预设写进 ``state.mood``（等价于 WebUI 点一次场景按钮）。
+
+    ``--scenario`` 用它把进程钉在某个预设上：preset 名（morning/day/evening/
+    night/empty）与场景 ID（morning_light 等）都接受。
+    """
+    from jazzamb.mood.scenarios import SCENARIOS
+    raw = str(name or "").strip().lower()
+    key = SCENARIO_BY_PRESET.get(raw, raw)
+    if key not in SCENARIOS:
+        print(f"[serve] 未知场景 '{name}'；可用场景: {sorted(SCENARIOS)}，"
+              f"可用按钮: {sorted(SCENARIO_BY_PRESET)}", flush=True)
+        return None
+    preset = SCENARIOS[key]
+    _SCENARIO_OVERRIDE["name"] = key
+    try:
+        with state.lock:
+            state.mood.style = preset.style
+            state.mood.mood = preset.mood
+            for field_name in ("energy", "airiness", "warmth", "tension"):
+                setattr(state.mood, field_name, float(getattr(preset, field_name)))
+            low_light = key in ("evening_dining", "late_night_unwinding")
+            state.mood.lux = 80.0 if low_light else 320.0
+            state.mood.color_temp_kelvin = 2800.0 if low_light else 4600.0
+            state.mood.occupancy = True
+            state.mood.time_of_day = ("evening" if key == "evening_dining"
+                                      else "night" if key == "late_night_unwinding"
+                                      else "morning" if key == "morning_light" else "day")
+            try:      # 让 web 层立刻按预设重算目标参数
+                state.target_params = state._compute_target_params()
+                state.params = dict(state.target_params)
+            except Exception:
+                pass
+    except Exception as exc:
+        print(f"[serve] 场景预设写入失败（{type(exc).__name__}: {exc}）", flush=True)
+        return None
+    print(f"[serve] 场景预设: {key}（{preset.label}）style={preset.style} "
+          f"energy={preset.energy:.2f} airiness={preset.airiness:.2f} "
+          f"warmth={preset.warmth:.2f} tension={preset.tension:.2f}", flush=True)
+    return key
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=5400)
     ap.add_argument("--no-audio", action="store_true")
+    ap.add_argument("--scenario", default=None,
+                    help="场景预设：morning/day/evening/night/empty 或 "
+                         "morning_light/gathering_lively/evening_dining/"
+                         "late_night_unwinding/rainy_focus（不填则跟随 WebUI 场景按钮）")
     args = ap.parse_args()
 
     import web.app as webapp
@@ -1195,10 +1427,15 @@ def main():
     # ---- 手机遥控器：/api/motif/status | commit | clear（代理 5401 motif_server）----
     register_motif_routes(webapp)
 
+    if args.scenario:
+        _apply_scenario_preset(state, args.scenario)
+
     params = params_from_state(state)
-    print(f"[serve] 多通道机架启动: {params.style} {params.bpm}BPM")
+    print(f"[serve] 多通道机架启动: {params.style} {params.bpm}BPM "
+          f"scenario={scenario_for_mood(getattr(state, 'mood', None))}")
 
     plan = build_arrangement(params.style, params, 72)
+    _set_previous_bpm(plan.params.bpm)     # [P0-1] 基准：这一版真正生效的 bpm
     print(f"[serve] 整曲结构: {len(plan.sections)} 段 / {plan.total_bars} 小节 / {len(plan.stems_needed)} 个 stem")
     stems, by_sec, timbre_map = _build_stems(plan)
 
@@ -1252,7 +1489,8 @@ def main():
         with runtime.lock:
             arrangement = runtime.plan.summary()
             arrangement.update(bpm=runtime.plan.params.bpm,
-                               swing=round(float(runtime.plan.params.swing), 3))
+                               swing=round(float(runtime.plan.params.swing), 3),
+                               scenario=guardrail_status().get("scenario", ""))
             rack_status = runtime.rack.status()
             for role in rack_status:
                 rack_status[role]["timbre"] = runtime.timbre_map.get(role, "")
