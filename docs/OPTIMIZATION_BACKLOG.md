@@ -211,6 +211,26 @@ FluidSynth 渲染     2.0 s    ▊
 | **风险** | 低。但必须逐个 `git grep` 复核——`scripts/` 里的旧补丁脚本会引用它们，需一并清理或改写 |
 | **验收** | ① 删除前每个模块引用清单为 0；② 删除后 `serve.py` / `motif_server.py` 正常启动；③ Gate1 / Gate2 / Gate3 全 PASS；④ 打印剩余运行时模块清单（应为 20 个） |
 
+#### 执行结果（v7.1 实际落地 · 2026-12-01）
+
+`songform` / `role_cache` / `event_bus` / `buffer_pipeline` / `artistic` / `transition` /
+`style_blueprint` 共 **7 个（95.1 KB）已 `git rm`**；清单里另外 3 个经复核**仍在用，保留**：
+
+| 文件 | 保留原因（实测） |
+|---|---|
+| `jazzamb/core/deck.py` | `serve.py:35` 导入 `jazzamb.core.stem_rack` 会先执行 `jazzamb/core/__init__.py`，其中 `from .deck import Deck, DeckEngine` → **运行时真实导入**；`web/app.py:183` 有 `DeckEngineBridge` 可选桥接（`/api/status` 的 `deck.engine.import_ok` 依赖它）；`scripts/verify_gate1.py` 用 `DeckEngine` 做「双 Deck 小节对齐」用例 |
+| `jazzamb/core/clock.py` | `deck.py:22` 的依赖，同时被 `jazzamb/core/__init__.py` 与 `verify_gate1.py` 导入 |
+| `jazzamb/engine/long_context.py` | `scripts/verify_song_arc.py:8` 直接 `from jazzamb.engine.long_context import LongContext`（Gate 验收脚本），且 `timbre_orchestrator` 以其实例为入参 |
+
+连带清理：6 个旧补丁脚本（`patch_buffer_timbre` / `patch_blueprint_wire` / `patch_serve_arc` /
+`patch_serve_scope` / `patch_serve_timbre` / `patch_serve_v41`）+ 8 个只测被删模块的脚本
+（`verify_songform` / `verify_songform_pipeline` / `verify_event_bus` / `verify_pipeline` /
+`verify_style_timbre` / `diag_fsm` / `diag_stems_baseline` / `debug_leap`），共 14 个。
+
+`jazzamb/` 模块数 **40 → 33**，体积 **575.2 KB → 480.3 KB**；运行时 import 闭包 31 个 `.py`。
+注：`jazzamb/mood/guardrails.py` 的 BPM 步进提示语里仍保留「BpmRamp」字样（`verify_guardrails.py`
+会断言该字符串），只是文案，不再指向已被删除的模块。
+
 ---
 
 ### P4 · 真 RAG 检索（把模板库升级成样本检索）
@@ -298,7 +318,7 @@ P5  LoRA             1–3 天      （依赖 P2）
 | `scripts/verify_song_arc.py` | 72 小节曲式 / 密度收放 / 确定性复现 |
 | `scripts/verify_melody_quality.py` | 旋律优化前后指标对比 |
 | `scripts/verify_motion_features.py` | 运动特征提取（慢速/中等/快速三种轨迹） |
-| `scripts/verify_style_timbre.py` | 风格-音色对应 |
+| `scripts/verify_style_timbre.py` | 风格-音色对应（**已在 v7.1 随 P3-2 移除**：其被测模块 `style_blueprint` / `songform` / `transition` / `buffer_pipeline` 已删除） |
 
 ## 附录 B · 复现基线
 

@@ -129,9 +129,14 @@ class ControlEvent:
     created_at: float = 0.0
 
 
-# 各模块契约（v4.1）：
+# 各模块契约（v7.1）：
 #   jazzamb.mood.guardrails.apply_jazz_guardrails(params, context: dict) -> GuardedMusicalParams
-#   jazzamb.engine.songform.SongformFSM(...).next_plan(...) -> SegmentPlan
-#   jazzamb.engine.role_cache.RoleCache(...).get(style, role, mood_bucket) -> List[片段]
-#   jazzamb.core.event_bus.EventBus.push(event) / drain_due(bar_boundary)
-#   jazzamb.core.transition.BpmRamp(current, target, ...) -> 平滑 BPM
+#   jazzamb.engine.song_arc.SongArc / jazzamb.engine.arrangement.build_arrangement(...) -> ArrangementPlan
+#   jazzamb.engine.section_reuse.plan_section_reuse(...) -> 段落复用映射（AABA）
+#
+# 已在 v7.1（P3-2 死代码清理）移除，勿再引用：
+#   jazzamb.engine.songform / jazzamb.engine.role_cache / jazzamb.engine.artistic /
+#   jazzamb.engine.style_blueprint / jazzamb.core.event_bus / jazzamb.core.buffer_pipeline /
+#   jazzamb.core.transition
+# 注：SongformState / SegmentPlan / Role 仍保留在本文件，作为对外契约（v4.x 脚本与
+# 外部集成可能引用）；v7.1 运行时路径已不再使用，新代码请用 song_arc + arrangement。

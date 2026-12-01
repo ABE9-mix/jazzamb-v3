@@ -7,7 +7,8 @@
 三层约束：
   1) 结构化审美 Prompt：2 小节和声稳定的引导乐句（rhythm + lead）先 token 化再接续
   2) 采样收敛：temp 0.82~0.98（随 energy/tension）、top_p=0.90、top_k=20、重复抑制 1.18（后处理层）
-  3) 解码后交给 ArtisticPostProcessor 做音域/大跳/连击/呼吸处理
+  3) 解码后交给 melody_polish.MelodyPolisher 做和弦咬合/轮廓/动机呼应/律动对齐
+     （在后处理层 arrangement._polish_lead() 调用，本模块只负责采样与解码）
 """
 from __future__ import annotations
 
