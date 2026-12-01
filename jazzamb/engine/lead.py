@@ -29,16 +29,26 @@ v4.1 的 lead 听感「太规则化 / 散点」：短动机 2~3 音成一组、�
 
 两条旧护栏条线保留并复用：软边界八度折叠、大跳后反向级进、反 A-B-A-B、音高丰富度。
 
+v4.3（P4）**动机种子接入真实乐句检索**：
+B 段的 ``theme_b`` 优先取 ``data/midi_library/bar_index.npz``（1454 小节 / 44 维）里
+检索到的真实小节，用它的音程轮廓当动机；``theme_a``（用户动机 / 模板主题）一字不动。
+三层降级（索引缺失 / 检索空 / 异常）都退回模板库，且与接入前**逐音一致**：
+检索走独立派生 rng（``random.Random(f"bar_index|{seed}")``），不消耗主随机流；
+只替换音程、不回填 rhythm，所以音符数与密度契约不变。
+索引路径可用 ``JAZZAMB_BAR_INDEX`` 覆盖；``bar_index_cache_clear()`` 清进程内缓存。
+
 契约函数签名保持 `generate_lead(params, bars, seed=None)` 兼容（spotlight_bias 仍为可选参数）。
 """
 from __future__ import annotations
 
 import dataclasses
 import math
+import os
 import random
 from collections import Counter
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Sequence, Tuple
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from jazzamb.contracts import MusicalParams, NoteEvent
 from jazzamb.engine.harmony import (
@@ -163,6 +173,139 @@ def _clamp(value: float, low: float = 0.0, high: float = 1.0) -> float:
 
 def _nearest_pitch(values: Sequence[int], target: int) -> int:
     return min(values, key=lambda p: (abs(p - target), p))
+
+
+# --------------------------------------------------------------------------- #
+# 真实乐句检索种子（P4 bar_index 接入）
+#
+# 动机种子优先来自 data/midi_library/bar_index.npz 里的 1454 个真实小节：
+# 用「密度 + 音区」做余弦检索、再用「风格 + 当前和弦 pitch class + 可唱性（音程 ≤ 七度）」
+# 硬过滤，取一小节的音程轮廓（移调到当前和弦根音）当 MotifTheme.intervals。
+#
+# 三层降级都必须退回 v4.2 模板库的**逐音一致**行为，靠两条保证：
+#   a) 检索全程包在 try 里，且返回 None 的分支之前**不碰 rng**（不改随机流）；
+#   b) 只替换 theme_b 的**音程**，不回填 rhythm —— 节奏 cell 仍由风格库给，
+#      所以音符数 / 密度契约（Gate2 的 lead 密度与 airiness 响应）完全不变。
+# --------------------------------------------------------------------------- #
+BAR_INDEX_ENV = "JAZZAMB_BAR_INDEX"
+BAR_INDEX_DEFAULT_PATH = (
+    Path(__file__).resolve().parents[2] / "data" / "midi_library" / "bar_index.npz"
+)
+BAR_SEED_K = 8                    # 检索返回的候选数（再随机取一条，保证同 seed 可复现）
+BAR_SEED_MIN_PC_OVERLAP = 0.34   # 与和弦的 pitch class 重叠下限（与 bar_index 默认一致）
+BAR_SEED_MAX_LEAP = 7            # 只取「小节内最大音程 ≤ 纯五度」的可唱乐句
+BAR_SEED_NOTES = 5               # 5 音动机 = 4 个音程，与 THEME_LIBRARY 同构
+BAR_SEED_DENSITY_LO = 0.75       # 索引密度分位：p10 = 0.75
+BAR_SEED_DENSITY_SPAN = 2.25     # → 密度 0.15..0.90 映射到 1.09..2.78（p25..p75）
+BAR_SEED_REGISTER_LO = 55.0      # 索引音区分位：p10 = 55
+BAR_SEED_REGISTER_SPAN = 14.0    # → 留白 0..1 映射到音区 55..69（p10..p75）
+
+# 进程内缓存：path 变化（或验收脚本清空）时重新加载。index=None 表示该路径无可用索引。
+_BAR_INDEX_CACHE: Dict[str, Any] = {"path": None, "index": None}
+
+
+def bar_index_cache_clear() -> None:
+    """清空索引缓存（切换 ``JAZZAMB_BAR_INDEX`` 或做降级验收时用）。"""
+    _BAR_INDEX_CACHE["path"] = None
+    _BAR_INDEX_CACHE["index"] = None
+
+
+def _bar_index_path() -> str:
+    """索引路径：``JAZZAMB_BAR_INDEX`` 环境变量优先，否则用项目默认路径。"""
+    override = os.environ.get(BAR_INDEX_ENV)
+    return str(override) if override else str(BAR_INDEX_DEFAULT_PATH)
+
+
+def _bar_index() -> Any:
+    """懒加载 ``BarIndex``（进程内缓存）。索引缺失 / 加载失败 / 依赖异常 → None。
+
+    只加载 ``.npz``（numpy），不碰 Transformer；``bar_index.load`` 本身缺文件不抛，
+    这里再兜一层 try，保证任何环境问题都只是「没有检索种子」。
+    """
+    path = _bar_index_path()
+    if _BAR_INDEX_CACHE.get("path") == path:
+        return _BAR_INDEX_CACHE.get("index")
+    index: Any = None
+    try:
+        from jazzamb.engine.bar_index import BarIndex
+        candidate = BarIndex()
+        candidate.load(path)
+        index = candidate if len(candidate) > 0 else None
+    except Exception:
+        index = None
+    _BAR_INDEX_CACHE["path"] = path
+    _BAR_INDEX_CACHE["index"] = index
+    return index
+
+
+def _sample_cell(sample: Any) -> Tuple[float, ...]:
+    """样本自带的起音 cell（拍位置，归一到从 0 起）；没有 rhythm 时返回 ()。"""
+    rhythm = tuple(float(x) for x in (getattr(sample, "rhythm", ()) or ()))
+    if not rhythm:
+        return ()
+    base = min(rhythm)
+    return tuple(round(x - base, 4) for x in rhythm)
+
+
+def _contour_from_intervals(intervals: Sequence[int]) -> str:
+    """按音程净走向给检索种子选轮廓包络（真实乐句的整体方向）。"""
+    net = sum(int(i) for i in intervals)
+    if net >= 4:
+        return "asc"
+    if net <= -4:
+        return "desc"
+    return "arch"
+
+
+def _bar_index_theme(params: MusicalParams, chord: Optional[Chord],
+                     rng: random.Random) -> Optional[MotifTheme]:
+    """用 ``bar_index`` 检索出的真实小节造动机种子；任何一步失败都返回 None。
+
+    降级顺序（全部回到 ``_pick_theme`` 的模板库行为）：
+      索引缺失 → 直接 None（不消耗随机数）
+      检索为空（风格未知 / 和弦重叠不足 / 没有可唱乐句）→ None（不消耗随机数）
+      移调或构造成立后音程为空 → None
+    """
+    index = _bar_index()
+    if index is None:
+        return None
+    try:
+        key_pcs = tuple(int(pc) for pc in chord.pitch_classes()) if chord is not None else ()
+        query = {
+            "density": round(BAR_SEED_DENSITY_LO + BAR_SEED_DENSITY_SPAN * _clamp(params.density), 4),
+            "register_center": round(
+                BAR_SEED_REGISTER_LO + BAR_SEED_REGISTER_SPAN * _clamp(params.airiness), 3
+            ),
+            "voices": 1,
+        }
+        hits = index.nearest(
+            query,
+            k=BAR_SEED_K,
+            style=params.style,
+            key_pcs=key_pcs,
+            min_pc_overlap=BAR_SEED_MIN_PC_OVERLAP,
+            max_leap=BAR_SEED_MAX_LEAP,
+        )
+        if not hits:
+            return None
+        # 候选里随机取一条：同一个 seed → 同一条真实乐句（可复现）
+        sample = rng.choice(hits)
+        cell = _sample_cell(sample)
+        # 真实乐句越密，当动机的音越多：cell 短（3 音）取 4 音，正常取 5 音
+        want = max(4, min(BAR_SEED_NOTES, len(cell) + 1)) if cell else BAR_SEED_NOTES
+        target_root = int(getattr(chord, "root", 0) or 0)
+        intervals = tuple(int(iv) for iv in index.seed_intervals(
+            sample, target_root_pc=target_root, max_notes=want
+        ))
+        if not intervals:
+            return None
+        return MotifTheme(
+            intervals=intervals,
+            name=f"检索·{sample.source}#{sample.bar_index}",
+            contour=_contour_from_intervals(intervals),
+        )
+    except Exception:
+        return None
 
 
 def _pick_theme(style: str, rng: random.Random) -> MotifTheme:
@@ -841,6 +984,14 @@ def generate_lead(params: MusicalParams, bars: int, seed: Optional[int] = None,
     except Exception:
         pass
     theme_b = _pick_theme(params.style, rng)
+    # B 段优先用「真实乐句检索种子」：用户动机优先，检索只改 theme_b，绝不动 theme_a。
+    # 检索用一个**派生 rng**（同 seed 可复现，跨进程稳定），不消耗主随机流 →
+    # A 段（含第 1 小节用户动机）与接入前逐音一致；索引缺失 / 检索空 / 异常时返回
+    # None，theme_b 保持上面 _pick_theme 的取值，行为完全退回模板库。
+    _retrieved = _bar_index_theme(p_eff, chords[0] if chords else None,
+                                  random.Random(f"bar_index|{seed}"))
+    if _retrieved is not None:
+        theme_b = _retrieved
     plan = ("A", "A'", "B", "A''")
 
     notes: List[NoteEvent] = []

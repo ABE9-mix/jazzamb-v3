@@ -45,6 +45,15 @@ from jazzamb.core.rebuild_policy import (
     structural_diff,
     structural_signature,
 )
+# ---- [P1-cache-wire] stem 磁盘缓存：二次启动免重跑整曲生成 ----
+from jazzamb.core.stem_cache import (
+    StemCache,
+    code_version,
+    default_model_name,
+    key_for_plan,
+    motif_digest_soft,
+    stem_seed_for,
+)
 from jazzamb.engine.arrangement import build_arrangement, ArrangementGenerator
 
 #: stem 渲染目录。可用 JAZZAMB_STEM_DIR 覆盖 —— 起第二个实例做端到端验证时
@@ -56,6 +65,13 @@ SR = 44100
 #: 每个版本的尾音余量：最后一小节的余响不被硬切在 72 小节线上，
 #: 回绕 / 换版时由 ContinuousPlayback 用 5ms 等功率交叉融掉。
 TAIL_SEC = 1.8
+
+#: [P1-cache-wire] stem 磁盘缓存实例：root=data/cache/stems，LRU 保留 20 版。
+#: key 覆盖 style/bpm/bars/四个表情参数/swing/seed/模型名/代码指纹/动机摘要，
+#: 任一变化都算新版本 —— 所以 P0-2 改了 arrangement.py 之后首次必定未命中。
+STEM_CACHE = StemCache()
+#: 读缓存总开关。``--no-cache`` 只关「读」，生成结果照旧写回（排查生成逻辑时用）。
+STEM_CACHE_ENABLED = True
 
 # ---- 手机遥控器（motif_server，5401）----
 MOTIF_FILE = ROOT / "data" / "motifs" / "current.json"
@@ -511,6 +527,39 @@ def _stem_progress_state() -> dict:
         return dict(_stem_progress)
 
 
+def _stem_progress_fill(total: int) -> None:
+    """把 stem 进度直接推到满（缓存命中时用）。
+
+    进度条是按「渲染完几个 stem」推进的，命中时一个都没渲染；不补这一步，
+    UI 会永远停在 0/23，合成状态看起来像卡死。
+    """
+    total = max(0, int(total or 0))
+    _stem_progress_reset(total)
+    for _ in range(total):
+        _stem_progress_tick()
+    _synth_update(stems_total=total, stems_done=total)
+
+
+def _stem_cache_brief() -> dict:
+    """启动日志用的一行缓存摘要：条目数 / 占用 / 开关 / 代码指纹 / 模型 / 动机。"""
+    brief = dict(enabled=bool(STEM_CACHE_ENABLED),
+                 code_version=code_version(),
+                 model=default_model_name(),
+                 motif=(motif_digest_soft()[:12] or "-"))
+    try:
+        stats = STEM_CACHE.stats()
+        brief.update(root=stats["root"],
+                     entries=f"{stats['entries']}/{stats['max_entries']}",
+                     total_mb=stats["total_mb"],
+                     oldest=stats["oldest"],
+                     newest=stats["newest"],
+                     hit_rate=stats["hit_rate"])
+    except Exception as exc:                      # 统计失败不影响启动
+        brief.update(root=str(getattr(STEM_CACHE, "root", "?")),
+                     error=f"{type(exc).__name__}: {exc}")
+    return brief
+
+
 def _synth_wall_to_iso(value: float) -> Optional[str]:
     """epoch 秒 → 本地 ISO8601 字符串（0 表示还没有发生过）。"""
     try:
@@ -815,10 +864,8 @@ class ParallelArrangementGenerator(ArrangementGenerator):
         return results
 
 
-def _build_stems(plan):
-    """按 plan 批量生成 stems，返回 (stems, by_section, timbre_map)。"""
-    gen = ParallelArrangementGenerator(plan, seed=None, backend="transformer")
-    stems = gen.batch_generate()
+def _group_stems(stems):
+    """stem 列表 → (按段分组, 角色→音色名)。缓存命中与现场生成共用这套整理逻辑。"""
     by_sec = {}
     for s in stems:
         by_sec.setdefault(s["section"], {})[s["role"]] = s
@@ -826,6 +873,80 @@ def _build_stems(plan):
     for s in stems:
         if s.get("timbre_name"):
             timbre_map.setdefault(s["role"], s["timbre_name"])
+    return by_sec, timbre_map
+
+
+def _build_stems(plan):
+    """按 plan 取 stems，返回 (stems, by_section, timbre_map)。
+
+    [P1-cache-wire] 先按「全部生成输入」算 key 查磁盘缓存：
+
+    * **命中** → 直接读盘复用上次渲染好的产物。manifest 里的 ``path`` 已由
+      :meth:`StemCache.get` 改写为缓存目录内的绝对路径，可以直接喂给
+      ``assemble_full_tracks()``；命中时把 stem 进度补到满，UI 不会停在 0/23。
+    * **未命中** → 用稳定 seed 现场生成，成功后整体原子写回缓存。
+      写缓存失败**只打日志**，绝不影响这一版播放。
+
+    seed 必须稳定：``ParallelArrangementGenerator(seed=None)`` 每次进程启动都重新
+    从 OS 熵取种，key 每次都变，缓存永远不命中。所以 key 与生成器用同一个
+    ``stem_seed_for(plan.params)``。
+    """
+    params = plan.params
+    #: 稳定 seed：同一组参数 → 同一 seed → 同一 key → 同一批产物
+    seed = stem_seed_for(params)
+    #: 自动并入 swing / 代码指纹 / 模型名 / 用户动机摘要（动机变了必须换 key）
+    key = key_for_plan(STEM_CACHE, plan, seed=seed)
+
+    if STEM_CACHE_ENABLED:
+        try:
+            t_get = time.perf_counter()
+            hit = STEM_CACHE.get(key)
+            get_ms = (time.perf_counter() - t_get) * 1000.0
+        except Exception as exc:
+            # 缓存读坏了绝不能挡住播放：按未命中继续生成
+            hit, get_ms = None, 0.0
+            print(f"[serve] stem 缓存读取失败（忽略，按未命中处理）: "
+                  f"{type(exc).__name__}: {exc}", flush=True)
+
+        if hit:
+            stems = list(hit["stems"])
+            _stem_progress_fill(len(stems))
+            by_sec, timbre_map = _group_stems(stems)
+            print(f"[serve] stem 缓存命中 {key}（{len(stems)} 个 stem，"
+                  f"读盘 {get_ms:.1f}ms / cache.get {STEM_CACHE.last_get_ms:.2f}ms，"
+                  f"目录 {hit['dir']}）", flush=True)
+            return stems, by_sec, timbre_map
+
+        print(f"[serve] stem 缓存未命中 {key} → 生成中"
+              f"（查表 {get_ms:.1f}ms style={plan.style} bpm={params.bpm} "
+              f"seed={seed} sections={len(plan.sections)}）", flush=True)
+    else:
+        print(f"[serve] stem 缓存读取已关闭（--no-cache），本次仍会写回 {key}", flush=True)
+
+    t_gen = time.perf_counter()
+    gen = ParallelArrangementGenerator(plan, seed=seed, backend="transformer")
+    stems = gen.batch_generate()
+    gen_sec = time.perf_counter() - t_gen
+
+    # ---- 写回缓存：任何异常都只打日志（写失败 = 下次还是未命中，不影响播放）----
+    wrote = "→ 已写入"
+    try:
+        folder = STEM_CACHE.put(key, stems, dict(
+            style=str(plan.style),
+            bpm=float(params.bpm),
+            bars=int(plan.total_bars),
+            seed=int(seed),
+            generated_sec=round(gen_sec, 2),
+            source="serve._build_stems",
+        ))
+        wrote = f"→ 已写入 {folder.name}"
+    except Exception as exc:
+        wrote = f"→ 写回失败（不影响播放）{type(exc).__name__}: {exc}"
+        print(f"[serve] stem 缓存写入失败（不影响播放）: {type(exc).__name__}: {exc}",
+              flush=True)
+    print(f"[serve] stem 缓存未命中 {key} 生成 {gen_sec:.1f}s {wrote}", flush=True)
+
+    by_sec, timbre_map = _group_stems(stems)
     return stems, by_sec, timbre_map
 
 
@@ -1412,14 +1533,25 @@ def _apply_scenario_preset(state, name: str) -> Optional[str]:
 
 
 def main():
+    global STEM_CACHE_ENABLED
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=5400)
     ap.add_argument("--no-audio", action="store_true")
+    ap.add_argument("--no-cache", action="store_true",
+                    help="[P1-cache-wire] 不读 stem 磁盘缓存（生成结果仍然写回）")
     ap.add_argument("--scenario", default=None,
                     help="场景预设：morning/day/evening/night/empty 或 "
                          "morning_light/gathering_lively/evening_dining/"
                          "late_night_unwinding/rainy_focus（不填则跟随 WebUI 场景按钮）")
     args = ap.parse_args()
+
+    # ---- [P1-cache-wire] 缓存开关：--no-cache 只关读，仍写回 ----
+    STEM_CACHE_ENABLED = not bool(args.no_cache)
+    try:
+        STEM_CACHE.prune()          # 兜底 LRU（改小 max_entries 后立即生效）
+    except Exception as exc:
+        print(f"[serve] stem 缓存 prune 失败（忽略）: {type(exc).__name__}: {exc}", flush=True)
+    print(f"[serve] stem 缓存: {_stem_cache_brief()}", flush=True)
 
     import web.app as webapp
     state = webapp.state
