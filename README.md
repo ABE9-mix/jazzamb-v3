@@ -4,6 +4,26 @@
 
 ---
 
+## 项目文档导航
+
+| 文档 | 回答什么问题 |
+|---|---|
+| [项目自述](docs/PROJECT_STATEMENT.md) | 为什么做、为什么选爵士、核心循环是什么 |
+| [PRD](docs/PRD.md) | 做成什么样、做到什么程度算合格、不做什么 |
+| [硬件构想](docs/HARDWARE_CONCEPT.md) | 形态 / CMF / 传感器 / 主控 / 结构 / BOM |
+| [外观概念板](docs/concept/concept-board.html) | 三视图 + CMF 三方案（浏览器打开） |
+| [安装包说明](packaging/README_INSTALL.md) | 安装 / 启动 / 卸载 |
+| [流程审计](docs/FLOW_AUDIT.md) | 手机→合成全链路的矛盾清单与修复记录 |
+
+### 安装包
+
+```
+dist\JazzAmbient-Setup-v7.1.zip   (374 MB，含模型权重)
+解压后运行 packaging\Install.ps1
+```
+
+---
+
 ## 一、核心原则
 
 1. **体验与验收驱动，不迷信单一技术路径** —— 规则/和声语汇、RAG、符号模型都只是生成事件流的「可替换插件」；不满足音频连续性、留白呼吸感或听感要求，随时整块替换。

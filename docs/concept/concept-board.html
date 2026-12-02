@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>JazzAmbient · 外观概念板 / CMF</title>
+<style>
+  :root{
+    --ink:#1C2A39; --ink-soft:#5A6675; --line:#C9C4BA;
+    --paper:#F4F2EE; --brass:#A98A52;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;padding:40px 44px 64px;background:var(--paper);color:var(--ink);
+    font-family:"MiSans","OPPOSans","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased}
+  header{display:flex;justify-content:space-between;align-items:flex-end;
+    border-bottom:1px solid var(--line);padding-bottom:14px;margin-bottom:26px}
+  h1{margin:0;font-size:26px;letter-spacing:.02em}
+  .sub{font-size:12px;color:var(--ink-soft);margin-top:6px;letter-spacing:.04em}
+  .meta{font-size:12px;color:var(--ink-soft);text-align:right;line-height:1.7}
+  h2{font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-soft);
+    margin:32px 0 12px;font-weight:600}
+  h2::after{content:"";display:block;width:100%;height:1px;background:var(--line);margin-top:8px}
+  .sheet{background:#FAF9F6;border:1px solid var(--line);border-radius:4px;padding:20px 22px;position:relative}
+  .sheet-label{position:absolute;top:9px;right:13px;font-size:12px;letter-spacing:.14em;color:var(--ink-soft)}
+  svg{display:block;width:100%;height:auto}
+  .dims{font-size:10px;fill:#7A8494;font-family:ui-monospace,Consolas,monospace}
+  .part{font-size:10.5px;fill:#8A7A62;font-family:"MiSans","Microsoft YaHei",sans-serif}
+  .grid{display:grid;grid-template-columns:1.55fr 1fr;gap:18px;align-items:start}
+  .grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+  .cmf{background:#FAF9F6;border:1px solid var(--line);border-radius:4px;padding:18px}
+  .cmf h3{margin:0 0 4px;font-size:15px}
+  .cmf .tag{font-size:12px;color:var(--ink-soft);letter-spacing:.06em}
+  .chips{display:flex;gap:8px;margin:14px 0 12px}
+  .chip{flex:1;height:56px;border-radius:3px;border:1px solid rgba(0,0,0,.08);
+    display:flex;align-items:flex-end;justify-content:center;padding-bottom:5px;
+    font-size:12px;font-family:ui-monospace,monospace;color:#1C2A39;font-weight:600}
+  .chip.dark{color:#FFFFFF}
+  .cmf dl{margin:0;font-size:12px;line-height:1.75}
+  .cmf dt{color:var(--ink-soft);float:left;width:52px;clear:left}
+  .cmf dd{margin:0 0 0 52px}
+  .note{font-size:12px;color:var(--ink-soft);line-height:1.8;margin-top:10px}
+  .note b{color:var(--ink)}
+  table{border-collapse:collapse;width:100%;font-size:12px}
+  th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);font-size:12px}
+  th{color:var(--ink-soft);font-weight:600;letter-spacing:.05em;font-size:12px}
+  .kicker{font-size:12px;letter-spacing:.18em;color:#8A6A38;font-weight:700;margin-bottom:8px}
+  @media(max-width:900px){.grid,.grid-3{grid-template-columns:1fr!important}header{flex-direction:column;align-items:flex-start;gap:10px}h1{font-size:22px}table{font-size:12px}td:first-child,th:first-child{white-space:nowrap;width:72px}}\n  td:first-child{white-space:nowrap}\ntd:first-child{white-space:nowrap}\n  footer{margin-top:38px;padding-top:14px;border-top:1px solid var(--line);
+    font-size:10.5px;color:var(--ink-soft);display:flex;justify-content:space-between}
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <div class="kicker">JAZZAMBIENT · INDUSTRIAL CONCEPT</div>
+    <h1>外观概念板 / CMF 方案</h1>
+    <div class="sub">卧式功放形态 · 360 × 240 × 100 mm · 顶置单旋钮 + 灯环 · 无屏</div>
+  </div>
+  <div class="meta">Rev. A · 2026-12<br>1 mm = 2 px<br>主方案：A「午夜蓝调」</div>
+</header>
+
+<h2>01 · 三视图（单位 mm）</h2>
+<div class="grid">
+  <div class="sheet">
+    <div class="sheet-label">FRONT · 360 × 100</div>
+    <svg viewBox="0 0 800 400" role="img" aria-label="正视图">
+      <!-- body -->
+      <rect x="40" y="80" width="720" height="200" rx="28" fill="#1C2A39"/>
+      <!-- grille area 76mm -->
+      <rect x="40" y="80" width="720" height="152" rx="28" fill="#22303F"/>
+      <g stroke="#2B3A4A" stroke-width="1.2" opacity=".85">
+        <line x1="58" y1="98" x2="742" y2="98"/><line x1="58" y1="114" x2="742" y2="114"/>
+        <line x1="58" y1="130" x2="742" y2="130"/><line x1="58" y1="146" x2="742" y2="146"/>
+        <line x1="58" y1="162" x2="742" y2="162"/><line x1="58" y1="178" x2="742" y2="178"/>
+        <line x1="58" y1="194" x2="742" y2="194"/><line x1="58" y1="210" x2="742" y2="210"/>
+      </g>
+      <!-- wood strip -->
+      <rect x="40" y="232" width="720" height="8" fill="#8A6A47"/>
+      <!-- control beam 24mm -->
+      <rect x="40" y="240" width="720" height="40" fill="#16222E"/>
+      <!-- LED status strip in beam -->
+      <rect x="60" y="256" width="120" height="6" rx="3" fill="#FFB020" opacity=".85"/>
+      <!-- top-mounted knob silhouette: protrudes above top edge -->
+      <ellipse cx="400" cy="78" rx="42" ry="12" fill="#2B3A4B"/>
+      <ellipse cx="400" cy="74" rx="34" ry="8" fill="#243242"/>
+      <ellipse cx="400" cy="72" rx="46" ry="7" fill="none" stroke="#A98A52" stroke-width="4" opacity=".9"/>
+      <!-- dims -->
+      <g class="dims">
+        <line x1="40" y1="326" x2="760" y2="326" stroke="#B9B3A8"/>
+        <line x1="40" y1="320" x2="40" y2="332" stroke="#B9B3A8"/>
+        <line x1="760" y1="320" x2="760" y2="332" stroke="#B9B3A8"/>
+        <text x="400" y="346" text-anchor="middle">360</text>
+        <line x1="782" y1="80" x2="782" y2="280" stroke="#B9B3A8"/>
+        <line x1="776" y1="80" x2="788" y2="80" stroke="#B9B3A8"/>
+        <line x1="776" y1="280" x2="788" y2="280" stroke="#B9B3A8"/>
+        <text x="774" y="185" text-anchor="end">100</text>
+        <text x="40" y="70">网罩区 360 × 76</text>
+        <text x="40" y="382">下控制梁 360 × 24（LED 状态条）· 旋钮顶置，中心距前缘 30（见俯视图）</text>
+      </g>
+      <g class="part">
+        <text x="56" y="228">胡桃木饰条 3 mm</text>
+      </g>
+    </svg>
+  </div>
+
+  <div class="sheet">
+    <div class="sheet-label">SIDE · 240 × 100</div>
+    <svg viewBox="0 0 520 340" role="img" aria-label="侧视图">
+      <rect x="30" y="40" width="480" height="200" rx="28" fill="#1C2A39"/>
+      <rect x="30" y="40" width="10" height="200" fill="#8A6A47"/>
+      <rect x="486" y="52" width="24" height="176" fill="#16222E"/>
+      <!-- top knob silhouette -->
+      <ellipse cx="120" cy="38" rx="42" ry="11" fill="#2B3A4B"/>
+      <ellipse cx="120" cy="34" rx="46" ry="6" fill="none" stroke="#A98A52" stroke-width="4"/>
+      <ellipse cx="75" cy="246" rx="30" ry="8" fill="#0F1822"/>
+      <ellipse cx="465" cy="246" rx="30" ry="8" fill="#0F1822"/>
+      <g class="dims">
+        <line x1="30" y1="286" x2="510" y2="286" stroke="#B9B3A8"/>
+        <text x="270" y="306" text-anchor="middle">240</text>
+        <line x1="510" y1="40" x2="510" y2="240" stroke="#B9B3A8"/>
+        <text x="502" y="145" text-anchor="end">100</text>
+        <text x="30" y="330">前障板 5 · 接口区内凹 12 · 前缘倒角 2 · 脚垫 ⌀30</text>
+        <text x="470" y="130" text-anchor="end" fill="#7A8494">接口区</text>
+        <text x="172" y="30">旋钮顶置（突出 12）</text>
+      </g>
+    </svg>
+  </div>
+</div>
+
+<div class="grid" style="grid-template-columns:1.35fr 1fr;margin-top:18px"><div class="sheet">
+  <div class="sheet-label">TOP · 360 × 240</div>
+  <svg viewBox="0 0 800 580" role="img" aria-label="俯视图">
+    <rect x="40" y="40" width="720" height="480" rx="28" fill="#1C2A39"/>
+    <!-- knob on top, 30mm from front edge: front = bottom -->
+    <circle cx="400" cy="460" r="52" fill="none" stroke="#A98A52" stroke-width="8"/>
+    <circle cx="400" cy="460" r="40" fill="#2B3A4B"/>
+    <circle cx="400" cy="460" r="34" fill="#243242"/>
+    <rect x="396" y="424" width="8" height="16" rx="4" fill="#A98A52"/>
+    <!-- light sensor top-right -->
+    <circle cx="704" cy="76" r="9" fill="#E6E4DE"/>
+    <circle cx="704" cy="76" r="4" fill="#FFB020"/>
+    <g class="dims">
+      <line x1="40" y1="540" x2="760" y2="540" stroke="#B9B3A8"/>
+      <text x="400" y="560" text-anchor="middle">360</text>
+      <line x1="782" y1="40" x2="782" y2="520" stroke="#B9B3A8"/>
+      <text x="774" y="285" text-anchor="end">240</text>
+      <text x="620" y="70">光感导光柱 · 距右 28 / 距顶 18</text>
+      <line x1="400" y1="470" x2="400" y2="520" stroke="#B9B3A8"/>
+      <text x="410" y="500">旋钮中心距前缘 30</text>
+      <text x="40" y="30">四角 R14 · 顶部无按键、无散热孔</text>
+    </g>
+  </svg>
+  </div>
+  <div class="sheet">
+    <div class="sheet-label">NOTES</div>
+    <table>
+      <tr><th>部位</th><th>处理</th></tr>
+      <tr><td>顶面</td><td>#400 直纹拉丝 / 平行长边 / 哑光 UV ≤3GU</td></tr>
+      <tr><td>前障板</td><td>微孔铝网罩 + 胡桃木 3mm 饰条</td></tr>
+      <tr><td>旋钮</td><td>⌀42 铝车削 + 黄铜环，突出顶面 12</td></tr>
+      <tr><td>脚垫</td><td>⌀30 EPDM，内缩 30</td></tr>
+      <tr><td>传感器</td><td>光感导光柱（右上）/ 温湿度（侧面格栅）/ mmWave（网罩后）</td></tr>
+    </table>
+    <div class="note">俯视图与正/侧视图同为 2:1（mm→px）。</div>
+  </div>
+</div>
+
+<h2>02 · CMF 三方案</h2>
+<div class="grid-3">
+  <div class="cmf">
+    <h3>A · 午夜蓝调 <span class="tag">（推荐）</span></h3>
+    <div class="tag">深夜 · 克制 · 醇厚 · 亲密 · 耐看</div>
+    <div class="chips">
+      <div class="chip dark" style="background:#1C2A39">#1C2A39</div>
+      <div class="chip light" style="background:#B6B1A7">#B6B1A7</div>
+      <div class="chip" style="background:#A98A52">#A98A52</div>
+    </div>
+    <dl>
+      <dt>外壳</dt><dd>铝合金 240# 玻璃珠喷砂，阳极氧化 18μm</dd>
+      <dt>顶面</dt><dd>#400 直纹拉丝，平行长边，哑光 UV</dd>
+      <dt>前板</dt><dd>胡桃木 3mm 饰条 + 微孔铝网罩</dd>
+      <dt>旋钮</dt><dd>铝车削滚花 + 黄铜环</dd>
+    </dl>
+  </div>
+
+  <div class="cmf">
+    <h3>B · 晨雾银</h3>
+    <div class="tag">清晨 · 轻盈 · 理性 · 安静 · 北欧</div>
+    <div class="chips">
+      <div class="chip light" style="background:#E6E4DE">#E6E4DE</div>
+      <div class="chip light" style="background:#C8C6BF">#C8C6BF</div>
+      <div class="chip" style="background:#FFB300">#FFB300</div>
+    </div>
+    <dl>
+      <dt>外壳</dt><dd>暖白灰阳极铝，喷砂 Ra 1.2–1.6</dd>
+      <dt>网罩</dt><dd>浅灰微孔铝 / 织物网罩</dd>
+      <dt>点缀</dt><dd>琥珀黄旋钮环内侧 + 状态光</dd>
+      <dt>场景</dt><dd>家庭客厅、白天</dd>
+    </dl>
+  </div>
+
+  <div class="cmf">
+    <h3>C · 陶土棕</h3>
+    <div class="tag">温暖 · 手作 · 食欲 · 松弛 · 在地</div>
+    <div class="chips">
+      <div class="chip dark" style="background:#A45B45">#A45B45</div>
+      <div class="chip light" style="background:#D8CBB8">#D8CBB8</div>
+      <div class="chip dark" style="background:#3B2D28">#3B2D28</div>
+    </div>
+    <dl>
+      <dt>外壳</dt><dd>再生 ABS/PC 细砂纹（VDI #18）</dd>
+      <dt>网罩</dt><dd>燕麦色织物网罩</dd>
+      <dt>旋钮</dt><dd>深可可棕阳极氧化</dd>
+      <dt>场景</dt><dd>餐厅、酒吧吧台</dd>
+    </dl>
+  </div>
+</div>
+
+<h2>03 · 交互与状态</h2>
+<div class="grid" style="grid-template-columns:1fr 1fr">
+  <div class="sheet">
+    <div class="sheet-label">CONTROL</div>
+    <table>
+      <tr><th>手势</th><th>动作</th></tr>
+      <tr><td>旋转</td><td>音量（15° 死区，轻段落感）</td></tr>
+      <tr><td>长按 2s</td><td>切换场景（晨/日/黄昏/夜/空房）</td></tr>
+      <tr><td>双击</td><td>暂停 / 继续</td></tr>
+      <tr><td>长按 8s</td><td>恢复出厂 / 配网</td></tr>
+    </table>
+    <div class="note">旋钮不是"音量旋钮"，是<b>唯一实体交互</b>。复杂操作在手机网页。</div>
+  </div>
+  <div class="sheet">
+    <div class="sheet-label">LED RING</div>
+    <table>
+      <tr><th>状态</th><th>灯环</th></tr>
+      <tr><td>启动 / 准备中</td><td>琥珀 #FFB020 · 慢呼吸 2.5s</td></tr>
+      <tr><td>就绪 / 播放</td><td>绿 #38C172 · 常亮 20%</td></tr>
+      <tr><td>暂停</td><td>绿 · 4s 慢脉冲</td></tr>
+      <tr><td>离线</td><td>红 #E05252 · 1Hz 双闪</td></tr>
+    </table>
+    <div class="note">灯环是<b>唯一状态出口</b>，语义与手机、WebUI 一致。</div>
+  </div>
+</div>
+
+<footer>
+  <span>JazzAmbient · 外观概念板 Rev.A</span>
+  <span>详见 docs/HARDWARE_CONCEPT.md</span>
+</footer>
+</body>
+</html>

@@ -12,3 +12,9 @@ web/.runtime/
 # 环境
 .venv/
 .env
+
+# 安装包构建产物（体积大，按需本地构建；只保留验收报告）
+dist/stage/
+dist/*.zip
+dist/*.txt
+dist/*.log

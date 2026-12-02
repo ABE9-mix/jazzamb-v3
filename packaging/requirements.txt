@@ -1,0 +1,14 @@
+# JazzAmbient v7.1 运行时依赖（版本锁定，取自 python -m pip list 实测）
+Flask==3.1.3
+numpy==2.2.6
+pretty_midi==0.2.11.post0
+safetensors==0.8.0
+sounddevice==0.5.6
+websockets==16.1.1
+torch==2.14.1+cu130
+
+# midi-model 推理后端所需（tools/midi-model-src 直接 import）
+peft==0.21.3
+transformers==5.20.2
+tqdm==4.70.1
+Pillow==12.2.0
