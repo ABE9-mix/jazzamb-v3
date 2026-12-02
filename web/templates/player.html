@@ -119,25 +119,33 @@
 .mode-title{font-size:var(--fs-20);line-height:var(--lh-title);font-weight:600;min-width:120px}
 .mode-desc{font-size:var(--fs-14);line-height:var(--lh-body);color:var(--md-on-surface-variant);margin-left:auto;max-width:360px;text-align:right}
 .instrument-area{flex:1;min-height:0;display:flex;flex-direction:column;padding-top:var(--sp-3);overflow:hidden}
+.piano-meta{display:flex;align-items:baseline;justify-content:space-between;gap:var(--sp-4);font-size:var(--fs-12);color:var(--md-on-surface-variant);margin-bottom:var(--sp-2);flex:none}
+.piano-range{font-family:var(--mono);color:var(--md-on-surface-variant)}
+.piano-hints{font-family:var(--mono);letter-spacing:.08em;opacity:.75}
 .piano{flex:1;min-height:0;display:flex;position:relative;border-radius:var(--r-12);touch-action:none}
 .key-white{
   position:relative;flex:1 1 0;min-width:0;height:100%;cursor:pointer;
   background:var(--md-surface-container-high);border:1px solid var(--md-outline);border-radius:0 0 var(--r-8) var(--r-8);
-  display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:var(--sp-2);padding-bottom:var(--sp-3);
+  display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:var(--sp-1);padding-bottom:var(--sp-2);
   font-size:var(--fs-12);color:var(--md-on-surface-variant);transition:background var(--dur-hover) var(--ease);
 }
 .key-white + .key-white{border-left:0}
 .key-white:hover{background:var(--md-surface-container)}
 .key-white.active{background:var(--md-primary);color:var(--md-on-primary);border-color:var(--md-primary)}
+.key-name{line-height:1;font-size:var(--fs-12)}
+.key-letter{line-height:1;font-size:var(--fs-12);font-family:var(--mono);opacity:.75}
+.key-white.active .key-letter{opacity:.9}
 .key-black{position:absolute;top:0;width:48px;height:68%;z-index:2;display:flex;justify-content:center;background:transparent;cursor:pointer}
 .key-black .black-visual{
   width:32px;height:100%;border-radius:0 0 var(--r-4) var(--r-4);
   background:var(--md-surface);border:1px solid var(--md-outline);
-  display:flex;align-items:flex-end;justify-content:center;padding-bottom:var(--sp-2);
+  display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:var(--sp-1);padding-bottom:var(--sp-1);
   font-size:var(--fs-12);color:var(--md-on-surface-variant);transition:background var(--dur-hover) var(--ease);
 }
+.key-black .black-letter{font-size:var(--fs-12);font-family:var(--mono);opacity:.75;line-height:1}
 .key-black:hover .black-visual{background:var(--md-surface-container-low)}
 .key-black.active .black-visual{background:var(--md-primary);color:var(--md-on-primary);border-color:var(--md-primary)}
+.key-black.active .black-letter{opacity:.9}
 .drum-grid{flex:1;min-height:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:var(--sp-4)}
 .drum-pad{
   border-radius:var(--r-16);background:var(--md-surface-container-low);border:1px solid var(--md-outline-variant);cursor:pointer;
@@ -336,6 +344,7 @@
       </div>
 
       <div class="instrument-area" id="areaMelody" style="display:none">
+        <div class="piano-meta"><span class="piano-range" id="octaveRange">C3–E5</span><span class="piano-hints">Q W E R T Y U · Z X C V B N M</span></div>
         <div class="piano" id="piano" role="group" aria-label="钢琴键盘" data-composite="piano"></div>
       </div>
 
@@ -425,12 +434,33 @@
     { id:'empty', label:'空房', preset:'empty' }
   ];
 
-  const WHITE_NOTES = [48,50,52,53,55,57,59,60,62,64,65,67,69,71];
+  const WHITE_NOTES = [48,50,52,53,55,57,59,60,62,64,65,67,69,71,72,74,76];
   const BLACK_AFTER = [
     {after:0,note:49},{after:1,note:51},{after:3,note:54},{after:4,note:56},{after:5,note:58},
-    {after:7,note:61},{after:8,note:63},{after:10,note:66},{after:11,note:68},{after:12,note:70}
+    {after:7,note:61},{after:8,note:63},{after:10,note:66},{after:11,note:68},{after:12,note:70},
+    {after:14,note:73},{after:15,note:75}
   ];
-  const KEY_TO_NOTE = { a:48,w:49,s:50,e:51,d:52,f:53,t:54,g:55,y:56,h:57,u:58,j:59,k:60 };
+  const QWERTY_TO_NOTE = {
+    KeyQ:60, KeyW:62, KeyE:64, KeyR:65, KeyT:67, KeyY:69, KeyU:71, KeyI:72, KeyO:74, KeyP:76,
+    Digit2:61, Digit3:63, Digit5:66, Digit6:68, Digit7:70, Digit9:73, Digit0:75,
+    KeyZ:48, KeyX:50, KeyC:52, KeyV:53, KeyB:55, KeyN:57, KeyM:59, Comma:60, Period:62, Slash:64,
+    KeyS:49, KeyD:51, KeyG:54, KeyH:56, KeyJ:58, KeyL:61, Semicolon:63
+  };
+  const KEY_LABEL = {
+    KeyQ:'Q', KeyW:'W', KeyE:'E', KeyR:'R', KeyT:'T', KeyY:'Y', KeyU:'U', KeyI:'I', KeyO:'O', KeyP:'P',
+    Digit2:'2', Digit3:'3', Digit5:'5', Digit6:'6', Digit7:'7', Digit9:'9', Digit0:'0',
+    KeyZ:'Z', KeyX:'X', KeyC:'C', KeyV:'V', KeyB:'B', KeyN:'N', KeyM:'M', Comma:',', Period:'.', Slash:'/',
+    KeyS:'S', KeyD:'D', KeyG:'G', KeyH:'H', KeyJ:'J', KeyL:'L', Semicolon:';'
+  };
+  const KEY_LABEL_BY_NOTE = (() => {
+    const map = {};
+    Object.keys(QWERTY_TO_NOTE).forEach((code) => {
+      const note = QWERTY_TO_NOTE[code];
+      const label = KEY_LABEL[code];
+      if (!map[note]) map[note] = label;
+    });
+    return map;
+  })();
   const NOTE_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
   const noteName = (n) => NOTE_NAMES[n % 12] + (Math.floor(n / 12) - 1);
   const DRUM_PADS = [
@@ -446,7 +476,7 @@
     statusFailures: 0, statusErrorShown: false,
     rackLoaded: false, sectionIndex: 0, currentBar: 1, totalBars: 72,
     ws: null, wsConnected: false, wsRetry: 0, wsTimer: null,
-    mode: 'melody', playStep: 1, hasContent: false, recordCount: 0,
+    mode: 'melody', playStep: 1, hasContent: false, recordCount: 0, octaveShift: 0,
     activeNotes: new Map(), pressedKeys: new Set(),
     commitTimer: null, commitPending: false, preparingTimer: null,
     aboutClicks: 0, aboutTimer: null, autoTimer: null
@@ -821,19 +851,48 @@
   function buildPiano() {
     const piano = $('#piano');
     piano.innerHTML = '';
-    WHITE_NOTES.forEach((note) => {
+    const shift = state.octaveShift * 12;
+    WHITE_NOTES.forEach((baseNote) => {
+      const note = baseNote + shift;
       const key = document.createElement('div');
-      key.className = 'key-white'; key.dataset.note = String(note); key.textContent = noteName(note);
+      key.className = 'key-white'; key.dataset.note = String(note);
+      const label = document.createElement('span'); label.className = 'key-letter'; label.textContent = KEY_LABEL_BY_NOTE[baseNote] || '';
+      key.appendChild(label);
+      key.setAttribute('aria-label', noteName(note) + ' ' + (KEY_LABEL_BY_NOTE[baseNote] || ''));
       bindInstrumentKey(key, note, 96, 1); piano.appendChild(key);
     });
     BLACK_AFTER.forEach((item) => {
+      const note = item.note + shift;
       const key = document.createElement('div');
-      key.className = 'key-black'; key.dataset.note = String(item.note);
-      key.style.left = 'calc(' + ((item.after + 1) / 14 * 100) + '% - 24px)';
-      key.setAttribute('aria-label', noteName(item.note));
-      const visual = document.createElement('span'); visual.className = 'black-visual'; visual.textContent = noteName(item.note);
-      key.appendChild(visual); bindInstrumentKey(key, item.note, 96, 1); piano.appendChild(key);
+      key.className = 'key-black'; key.dataset.note = String(note);
+      key.style.left = 'calc(' + ((item.after + 1) / WHITE_NOTES.length * 100) + '% - 24px)';
+      key.setAttribute('aria-label', noteName(note) + ' ' + (KEY_LABEL_BY_NOTE[item.note] || ''));
+      const visual = document.createElement('span'); visual.className = 'black-visual';
+      const label = document.createElement('span'); label.className = 'black-letter'; label.textContent = KEY_LABEL_BY_NOTE[item.note] || '';
+      visual.appendChild(label);
+      key.appendChild(visual); bindInstrumentKey(key, note, 96, 1); piano.appendChild(key);
     });
+    const range = $('#octaveRange');
+    if (range) range.textContent = noteName(48 + shift) + '–' + noteName(76 + shift);
+  }
+
+  function setOctaveShift(delta) {
+    const next = clamp(state.octaveShift + delta, -2, 2);
+    if (next === state.octaveShift) return;
+    releaseAllNotes();
+    state.octaveShift = next;
+    buildPiano();
+    snack('八度范围：' + noteName(48 + next * 12) + '–' + noteName(76 + next * 12));
+  }
+
+  function releaseAllNotes() {
+    state.activeNotes.forEach((element, key) => {
+      const parts = key.split(':');
+      element.classList.remove('active');
+      sendWs({ type: 'note_off', note: Number(parts[1]), velocity: 0, channel: Number(parts[0]), source: 'player-gui' }, true);
+    });
+    state.activeNotes.clear();
+    state.pressedKeys.clear();
   }
   function bindInstrumentKey(element, note, velocity, channel) {
     element.addEventListener('pointerdown', (event) => {
@@ -1030,7 +1089,7 @@
       spectrum.current[i] += (goal - spectrum.current[i]) * Math.max(0, Math.min(1, factor));
       maximum = Math.max(maximum, spectrum.current[i]);
     }
-    const baseline = Math.max(40, height - 40);
+    const baseline = Math.max(40, height - 24);
     ctx.fillStyle = 'rgba(232,163,61,0.30)';
     ctx.fillRect(0, baseline, width, 1);
     /* 频带刻度：40Hz / 200 / 1k / 5k / 12k（无文字） */
@@ -1086,23 +1145,25 @@
     document.addEventListener('keydown', (event) => {
       const tag = (event.target && event.target.tagName || '').toLowerCase();
       if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
-      if (state.screen === 'now') {
-        if (event.code === 'Space') { event.preventDefault(); if (!event.repeat) togglePlay(); return; }
-        if (event.code === 'ArrowLeft') { event.preventDefault(); if (!event.repeat) cycleAtmosphere(-1); return; }
-        if (event.code === 'ArrowRight') { event.preventDefault(); if (!event.repeat) cycleAtmosphere(1); return; }
-        if (event.code === 'ArrowUp') { event.preventDefault(); if (!event.repeat) changeVolume(5); return; }
-        if (event.code === 'ArrowDown') { event.preventDefault(); if (!event.repeat) changeVolume(-5); return; }
-        return;
-      }
+
+      /* 全局快捷键 */
+      if (event.code === 'Space') { event.preventDefault(); if (!event.repeat) togglePlay(); return; }
+      if (event.code === 'ArrowLeft') { event.preventDefault(); if (!event.repeat) cycleAtmosphere(-1); return; }
+      if (event.code === 'ArrowRight') { event.preventDefault(); if (!event.repeat) cycleAtmosphere(1); return; }
+      if (event.code === 'ArrowUp') { event.preventDefault(); if (!event.repeat) changeVolume(5); return; }
+      if (event.code === 'ArrowDown') { event.preventDefault(); if (!event.repeat) changeVolume(-5); return; }
+
       if (state.screen !== 'play' || state.playStep !== 2) return;
       if (state.mode === 'melody') {
-        const key = event.key.toLowerCase();
-        if (KEY_TO_NOTE[key] && !event.repeat) {
-          event.preventDefault(); state.pressedKeys.add(key);
-          const note = KEY_TO_NOTE[key];
+        if (event.code === 'BracketLeft') { event.preventDefault(); if (!event.repeat) setOctaveShift(-1); return; }
+        if (event.code === 'BracketRight') { event.preventDefault(); if (!event.repeat) setOctaveShift(1); return; }
+        const base = QWERTY_TO_NOTE[event.code];
+        if (base && !event.repeat) {
+          event.preventDefault();
+          state.pressedKeys.add(event.code);
+          const note = base + state.octaveShift * 12;
           const element = document.querySelector('.key-white[data-note="' + note + '"], .key-black[data-note="' + note + '"]');
-          if (element) pressNote(note, 96, 1, element);
-          else sendWs({ type:'note_on', note, velocity:96, channel:1, source:'player-gui' }, true);
+          pressNote(note, event.shiftKey ? 110 : 88, 1, element || document.body);
         }
       } else if (state.mode === 'rhythm' && /^[1-8]$/.test(event.key) && !event.repeat) {
         event.preventDefault();
@@ -1111,16 +1172,18 @@
         if (pad) hitDrum(pad.note, element || document.body);
       }
     });
+
     document.addEventListener('keyup', (event) => {
       if (state.screen !== 'play' || state.playStep !== 2 || state.mode !== 'melody') return;
-      const key = event.key.toLowerCase();
-      if (KEY_TO_NOTE[key] && state.pressedKeys.has(key)) {
-        state.pressedKeys.delete(key);
-        const note = KEY_TO_NOTE[key];
-        const element = document.querySelector('.key-white[data-note="' + note + '"], .key-black[data-note="' + note + '"]');
-        releaseNote(note, 1, element || document.body);
-      }
+      const base = QWERTY_TO_NOTE[event.code];
+      if (!base || !state.pressedKeys.has(event.code)) return;
+      state.pressedKeys.delete(event.code);
+      const note = base + state.octaveShift * 12;
+      const element = document.querySelector('.key-white[data-note="' + note + '"], .key-black[data-note="' + note + '"]');
+      releaseNote(note, 1, element || document.body);
     });
+
+    window.addEventListener('blur', releaseAllNotes);
   }
 
   /* ---------- 窗口按钮 ---------- */
@@ -1166,7 +1229,11 @@
     const forced = params.get('screen');
     if (forced) {
       if (forced === 'onboarding') { setOnboardStep(Number(params.get('step') || 1)); showScreen('onboarding'); }
-      else if (forced === 'play') { const step = Number(params.get('step') || 1); showScreen('play', { step, mode: step >= 2 ? (params.get('mode') || 'melody') : null }); }
+      else if (forced === 'play') {
+        const modeParam = params.get('mode');
+        const step = params.get('step') ? Number(params.get('step')) : (modeParam ? 2 : 1);
+        showScreen('play', { step, mode: step >= 2 ? (modeParam || 'melody') : null });
+      }
       else showScreen(forced);
       return;
     }

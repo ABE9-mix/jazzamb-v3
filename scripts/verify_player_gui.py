@@ -362,6 +362,12 @@ def cmd_flow(args) -> int:
             time.sleep(0.6)
             js("document.querySelector('.mode-row[data-mode=\"melody\"]').click()")
             time.sleep(0.8)
+            js("document.body.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyQ',key:'q',bubbles:true}))")
+            time.sleep(0.25)
+            keyboard_active = bool(js("document.querySelector('.key-white[data-note=\"60\"]').classList.contains('active')"))
+            js("document.body.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyQ',key:'q',bubbles:true}))")
+            result["steps"].append({"step": "qwerty_key_active", "value": keyboard_active})
+            time.sleep(0.4)
             js("""
               (() => {
                 const key = document.querySelector('.key-white[data-note="60"]');
@@ -379,7 +385,7 @@ def cmd_flow(args) -> int:
             time.sleep(0.8)
             preparing = bool(js("document.querySelector('#preparing').classList.contains('show')"))
             result["steps"].append({"step": "preparing_visible", "value": preparing})
-            time.sleep(4.5)
+            time.sleep(6.5)
             active = js("document.querySelector('.screen.active').dataset.screen")
             result["steps"].append({"step": "screen_after_commit", "value": active})
 
@@ -387,6 +393,7 @@ def cmd_flow(args) -> int:
                 "play_toggle": first_running != initial_running and second_running == initial_running,
                 "atmosphere": mood_sensor == "morning",
                 "melody": melody_notes > 0,
+                "keyboard": keyboard_active,
                 "commit_flow": preparing and active == "now",
             }
             result["checks"] = checks
