@@ -18,6 +18,20 @@
   引擎保持原有行为。
 - **可独立测试**：不依赖 Flask、不依赖 sounddevice，可单独 import。
 
+消费语义（P5 · 素材消费修正）
+------------------------------
+1. **按内容存在性消费，不看 `input_mode`**：
+   melody 有音符 → lead 用旋律动机；rhythm 有鼓点 → drums/bass 用律动；
+   两者可同时生效（作用于不同声部，本就不冲突）。
+   `input_mode` 只作为 UI 状态（``active_input_mode()``），不再参与引擎消费决策。
+   —— 旧实现让模式互斥，用户「先录旋律、再切律动加鼓、按 ✓」时旋律被整段丢弃。
+2. **已确认快照优先**：``motif_server`` 在 commit 时把当时的 melody / rhythm
+   完整副本写进顶层 ``committed`` 块；引擎一律优先读它（ⓘ ``motion`` 不进快照，
+   它本来就是实时的）。没有 ``committed`` 块时回退读 live 字段（向后兼容旧文件）。
+   这样「✓ 才生效」成立：确认后继续弹的音不会在下次重建里被顺带采用。
+3. 来源判定统一走 :func:`motif_consumption()`：``committed`` / ``live`` / ``none``，
+   并给出 ``empty``（已确认但没有任何可消费素材）。
+
 数据 schema 见 ``docs/MOTIF_INPUT_PLAN.md`` 第 5 节。
 """
 from __future__ import annotations
@@ -38,6 +52,13 @@ from jazzamb.contracts import MusicalParams, NoteEvent
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_PATH = PROJECT_ROOT / "data" / "motifs" / "current.json"
 SCHEMA_VERSION = 2
+
+#: 已确认快照块（由 motif_server 在 commit 时写入；本模块只读）
+COMMITTED_KEY = "committed"
+#: 消费来源：已确认快照 / 实时内容（旧文件回退）/ 无可用文件
+SOURCE_COMMITTED = "committed"
+SOURCE_LIVE = "live"
+SOURCE_NONE = "none"
 
 # General MIDI 鼓音色 → 轨道名
 DRUM_TRACK_MAP: Dict[int, str] = {
@@ -169,6 +190,117 @@ def _fmt_num(value: float) -> str:
 
 
 # ---------------------------------------------------------------------------
+# 素材来源解析（committed 快照 > live 回退）
+# ---------------------------------------------------------------------------
+def _block_of(data: Any) -> Tuple[str, Dict[str, Any]]:
+    """在一份 ``current.json`` 里挑出「引擎该消费」的那一块素材。
+
+    优先级：已确认快照 ``committed`` → 实时内容（顶层 ``melody`` / ``rhythm``）。
+
+    - ``committed`` 是**非空 dict** → 认定存在快照，**即使里面 melody/rhythm 都是空的**
+      也照样用它（快照为空 = 用户确认时就是空的，绝不回退去看 live，否则「✓ 才生效」
+      又被打穿）。
+    - ``committed`` 缺失 / 不是 dict / 是空 dict → 回退 live（向后兼容旧文件：
+      现有 current.json 没有该块）。
+
+    Returns:
+        (来源, 素材块)。来源为 ``SOURCE_COMMITTED`` 或 ``SOURCE_LIVE``。
+    """
+    if not isinstance(data, dict):
+        return SOURCE_LIVE, {}
+    block = data.get(COMMITTED_KEY)
+    if isinstance(block, dict) and block:
+        return SOURCE_COMMITTED, block
+    return SOURCE_LIVE, data
+
+
+def _melody_of(block: Dict[str, Any]) -> Dict[str, Any]:
+    melody = block.get("melody") if isinstance(block, dict) else None
+    return melody if isinstance(melody, dict) else {}
+
+
+def _rhythm_of(block: Dict[str, Any]) -> Dict[str, Any]:
+    rhythm = block.get("rhythm") if isinstance(block, dict) else None
+    return rhythm if isinstance(rhythm, dict) else {}
+
+
+def _melody_note_count(melody: Dict[str, Any]) -> int:
+    """旋律音符数：取 note_count / pitch_sequence / notes 三者里最可信的那个最大值。
+
+    motif_server 一般三者一致；手写或半截文件可能只有其中一个，
+    这里取 max 以免「有素材却被判成空」。
+    """
+    if not isinstance(melody, dict):
+        return 0
+    counts = [max(0, _safe_int(melody.get("note_count"), 0))]
+    pitches = melody.get("pitch_sequence")
+    if isinstance(pitches, (list, tuple)):
+        counts.append(len(pitches))
+    notes = melody.get("notes")
+    if isinstance(notes, (list, tuple)):
+        counts.append(len(notes))
+    return max(counts)
+
+
+def _rhythm_hit_count(rhythm: Dict[str, Any]) -> int:
+    """鼓点数：取 note_count / events / tracks 步数之和的最大值（同上）。"""
+    if not isinstance(rhythm, dict):
+        return 0
+    counts = [max(0, _safe_int(rhythm.get("note_count"), 0))]
+    events = rhythm.get("events")
+    if isinstance(events, (list, tuple)):
+        counts.append(len(events))
+    tracks = rhythm.get("tracks")
+    if isinstance(tracks, dict):
+        counts.append(sum(len(v) for v in tracks.values() if isinstance(v, (list, tuple))))
+    return max(counts)
+
+
+def motif_source(path: Optional[Path] = None) -> str:
+    """当前会消费哪份素材：``"committed"`` / ``"live"`` / ``"none"``。"""
+    data = load_current(path)
+    if not data:
+        return SOURCE_NONE
+    return _block_of(data)[0]
+
+
+def motif_consumption(path: Optional[Path] = None) -> Dict[str, Any]:
+    """给 serve 用的消费摘要：来源 / 是否有快照 / 素材数量 / 是否为空。
+
+    Returns:
+        ``{"source", "has_committed", "committed_at", "melody_notes",
+        "rhythm_hits", "empty", "melody_usable", "rhythm_usable"}``。
+
+        - ``source``: committed / live / none
+        - ``empty``: 消费的素材里既没有旋律也没有鼓点（→ 引擎静默回退默认编曲）
+        - ``melody_usable``: 旋律 ≥2 个音（``get_motif_theme`` 的最低要求）
+        - ``rhythm_usable``: 律动 ≥1 个鼓点（``get_rhythm_pattern`` 的最低要求）
+    """
+    data = load_current(path)
+    if not data:
+        return dict(source=SOURCE_NONE, has_committed=False, committed_at="",
+                    melody_notes=0, rhythm_hits=0, empty=True,
+                    melody_usable=False, rhythm_usable=False)
+    source, block = _block_of(data)
+    melody = _melody_of(block)
+    rhythm = _rhythm_of(block)
+    notes = _melody_note_count(melody)
+    hits = _rhythm_hit_count(rhythm)
+    # 快照块的 committed_at 可能与顶层不同（顶层会被后续实时消息刷新），快照内优先
+    committed_at = str(block.get("committed_at") or data.get("committed_at") or "")
+    return dict(
+        source=source,
+        has_committed=(source == SOURCE_COMMITTED),
+        committed_at=committed_at,
+        melody_notes=int(notes),
+        rhythm_hits=int(hits),
+        empty=bool(notes <= 0 and hits <= 0),
+        melody_usable=bool(notes >= 2),
+        rhythm_usable=bool(hits >= 1),
+    )
+
+
+# ---------------------------------------------------------------------------
 # 读取
 # ---------------------------------------------------------------------------
 def load_current(path: Optional[Path] = None) -> Optional[Dict[str, Any]]:
@@ -188,7 +320,11 @@ def load_current(path: Optional[Path] = None) -> Optional[Dict[str, Any]]:
     schema = _safe_int(data.get("schema", 0), 0)
     if schema and schema > SCHEMA_VERSION:
         return None
-    if not isinstance(data.get("melody"), dict) and not isinstance(data.get("rhythm"), dict):
+    live_ok = isinstance(data.get("melody"), dict) or isinstance(data.get("rhythm"), dict)
+    # 只有 committed 快照（顶层 live 字段缺失）也算合法文件
+    block = data.get(COMMITTED_KEY)
+    committed_ok = isinstance(block, dict) and bool(block)
+    if not live_ok and not committed_ok:
         return None
     if _is_expired(data):
         return None
@@ -200,6 +336,8 @@ def motif_digest(path: Optional[Path] = None) -> str:
 
     只有用户在手机端按「确认」(commit) 写入 committed_at 时才变化；
     实时弹奏（note_on/note_off）不会改变它，避免每弹一个音就触发整曲重建。
+    语义保持不变（只看 ``committed_at``）：它是「消费的内容变没变」的代理键，
+    因为 committed 快照/回退素材都只在 commit 那一刻改变。
     """
     target = _file_path(path)
     try:
@@ -216,12 +354,17 @@ def is_active(path: Optional[Path] = None) -> bool:
 
 
 def melody_snapshot(path: Optional[Path] = None) -> Optional[Dict[str, Any]]:
-    """返回旋律动机的派生摘要（供调试 / UI 使用）。"""
+    """返回**将要被消费的**旋律动机摘要（已确认快照优先，否则 live）。
+
+    供调试 / UI 使用；和 :func:`get_motif_theme` 共用同一套来源判定，
+    避免「UI 看到 live、引擎吃快照」这种两套账。
+    """
     data = load_current(path)
     if not data:
         return None
-    melody = data.get("melody") or {}
-    if not isinstance(melody, dict):
+    _source, block = _block_of(data)
+    melody = _melody_of(block)
+    if not melody:
         return None
     pitches = melody.get("pitch_sequence") or [
         _safe_int(n.get("pitch"), 0) for n in (melody.get("notes") or []) if isinstance(n, dict)
@@ -237,6 +380,7 @@ def melody_snapshot(path: Optional[Path] = None) -> Optional[Dict[str, Any]]:
         "bars": _safe_int(melody.get("bars"), 1),
         "range": list(melody.get("range") or [min(pitches), max(pitches)]),
         "velocity_mean": _safe_float(melody.get("velocity_mean"), 90.0),
+        "source": _source,
     }
 
 
@@ -247,15 +391,16 @@ def get_motif_theme(style: Optional[str] = None,
                     path: Optional[Path] = None):
     """把当前旋律动机转成 :class:`jazzamb.engine.lead.MotifTheme`。
 
+    **按内容存在性消费**：只要旋律有 ≥2 个音就给主题，与 ``input_mode`` 无关，
+    也不受律动素材影响（两者作用于不同声部）。
+
     Args:
         style: 预留（当前不按风格过滤；不同风格共用同一动机）。
         path: 可选的自定义 current.json 路径。
 
     Returns:
-        ``MotifTheme``；不足 2 个音或文件不可用时返回 None。
+        ``MotifTheme``；不足 2 个音、快照为空或文件不可用时返回 None。
     """
-    if not mode_allows("melody", path):
-        return None
     snapshot = melody_snapshot(path)
     if not snapshot or len(snapshot["pitch_sequence"]) < 2:
         return None
@@ -309,14 +454,19 @@ def get_motif_theme(style: Optional[str] = None,
 # 律动动机
 # ---------------------------------------------------------------------------
 def get_rhythm_pattern(path: Optional[Path] = None) -> Optional[RhythmPattern]:
-    """读取当前律动动机；无 rhythm 或 events 为空时返回 None。"""
-    if not mode_allows("rhythm", path):
-        return None
+    """读取当前律动动机；无鼓点或文件不可用时返回 None。
+
+    **按内容存在性消费**：只要律动有鼓点就给 pattern，与 ``input_mode`` 无关，
+    也不受旋律素材影响（drums/bass 用律动、lead 用旋律，两者可同时生效）。
+
+    素材来源：已确认快照 ``committed`` 优先，没有则回退 live（旧文件兼容）。
+    """
     data = load_current(path)
     if not data:
         return None
-    rhythm = data.get("rhythm") or {}
-    if not isinstance(rhythm, dict):
+    _source, block = _block_of(data)
+    rhythm = _rhythm_of(block)
+    if not rhythm:
         return None
 
     events_raw = rhythm.get("events") or []
@@ -368,11 +518,22 @@ def get_rhythm_pattern(path: Optional[Path] = None) -> Optional[RhythmPattern]:
 
     bars = max(1, min(4, _safe_int(rhythm.get("bars"), 1)))
     steps_per_bar = max(4, _safe_int(rhythm.get("steps_per_bar"), 16))
-    bpm = max(40, min(220, _safe_int(rhythm.get("bpm"), _safe_int(data.get("bpm"), 112))))
+    # BPM：律动块自带 → 快照块 → 文件顶层 → 默认 112
+    bpm_src = rhythm.get("bpm")
+    if bpm_src is None:
+        bpm_src = block.get("bpm")
+    if bpm_src is None:
+        bpm_src = data.get("bpm")
+    bpm = max(40, min(220, _safe_int(bpm_src, 112)))
     hits.sort(key=lambda h: (h.step, h.note))
+    # updated_at：快照来源用快照自己的时间戳（用户按 ✓ 的时刻），live 沿用文件时间
+    if _source == SOURCE_COMMITTED:
+        updated_at = str(block.get("committed_at") or block.get("updated_at")
+                         or data.get("updated_at") or "")
+    else:
+        updated_at = str(block.get("updated_at") or data.get("updated_at") or "")
     return RhythmPattern(bpm=bpm, bars=bars, steps_per_bar=steps_per_bar,
-                         events=tuple(hits), tracks=tracks,
-                         updated_at=str(data.get("updated_at") or ""))
+                         events=tuple(hits), tracks=tracks, updated_at=updated_at)
 
 
 def _hit_beat(hit: RhythmHit, bar: int, pattern: RhythmPattern) -> Optional[float]:
@@ -518,7 +679,11 @@ def render_bass_events(params: MusicalParams, bars: int,
 # Motion features
 # ---------------------------------------------------------------------------
 def active_input_mode(path: Optional[Path] = None) -> str:
-    """当前输入模式：melody / rhythm / sensor（缺省 melody）。"""
+    """手机端当前选中的输入模式：melody / rhythm / sensor（缺省 melody）。
+
+    **仅 UI 状态**：给手机页面高亮、给 /api/motif/status 展示用。
+    引擎消费素材**不再看它** —— 消费决策一律按内容存在性（见 :func:`mode_allows`）。
+    """
     data = load_current(path)
     if not data:
         return "melody"
@@ -527,16 +692,28 @@ def active_input_mode(path: Optional[Path] = None) -> str:
 
 
 def mode_allows(role: str, path: Optional[Path] = None) -> bool:
-    """该角色是否允许消费用户输入（严格互斥，避免不同模式的素材互相污染）。
+    """该角色能不能用上「用户素材」——**只按内容存在性判断，与 input_mode 无关**。
 
-    melody 模式只放行 lead 使用旋律动机；rhythm 模式只放行 drums/bass 使用律动；
-    sensor 模式只用运动特征，不放行旋律/律动。
+    旧语义（已删除）：melody 模式只放行 lead、rhythm 模式只放行 drums/bass、
+    sensor 模式全挡。那会让「旋律录完 → 切律动加鼓 → 按 ✓」把旋律整段丢掉，
+    与「动机和律动都要」冲突。
+
+    新语义：
+    - ``role="melody"`` → 旋律素材足够给 lead 用（≥2 个音）
+    - ``role="rhythm"`` → 律动素材足够给 drums/bass 用（≥1 个鼓点）
+    - 两者可以同时为 True（作用于不同声部，本就不冲突）
+    - ``role="motion"`` → motion 是否实时（同一套 ``motion_is_live`` 判定）
+
+    素材来源仍是「committed 快照优先，否则 live」。
     """
-    mode = active_input_mode(path)
-    if mode == "melody":
-        return role == "melody"
-    if mode == "rhythm":
-        return role == "rhythm"
+    role = str(role or "").strip().lower()
+    if role == "motion":
+        return motion_is_live(path=path)
+    info = motif_consumption(path)
+    if role == "melody":
+        return bool(info["melody_usable"])
+    if role == "rhythm":
+        return bool(info["rhythm_usable"])
     return False
 
 
@@ -548,6 +725,9 @@ def motion_is_live(max_age_sec: float = 15.0,
     2. ``motion.updated_at`` 在 ``max_age_sec`` 秒内（否则是离线残留值）。
 
     只有为真时才允许运动特征调制生成参数，避免旧数据污染。
+
+    注意：**motion 不进已确认快照** —— 它本来就是实时素材，继续走这条 15s 新鲜度
+    判定；`committed` 块只冻结 melody / rhythm。
     """
     data = load_current(path)
     if not data:
@@ -652,6 +832,10 @@ def motif_prompt(style: Optional[str] = None,
 
 __all__ = [
     "DEFAULT_PATH",
+    "COMMITTED_KEY",
+    "SOURCE_COMMITTED",
+    "SOURCE_LIVE",
+    "SOURCE_NONE",
     "RhythmHit",
     "RhythmPattern",
     "load_current",
@@ -665,6 +849,8 @@ __all__ = [
     "motion_is_live",
     "active_input_mode",
     "mode_allows",
+    "motif_source",
+    "motif_consumption",
     "motif_prompt",
     "motif_digest",
     "is_active",

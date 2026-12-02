@@ -173,6 +173,7 @@ class ArrangementGenerator:
         # [P1-2] 同源段落共用**基准段**的键：build/peak 采样一次，breath/build2
         # 命中缓存（缓存里存的是基准段采样时的小节数，够长即可裁窗口）。
         self._last_full: Dict[tuple, Dict[str, List[NoteEvent]]] = {}
+        self._user_melody_cache: Optional[bool] = None
         self._batch_attempted: bool = False
         # 每个 (section index, role) 实际使用的来源标记：transformer / rag
         # （复用段沿用基准段的真实来源，保证 serve 的占比统计口径不变）
@@ -407,6 +408,24 @@ class ArrangementGenerator:
             self._material_events[(rp.material, role)] = events
         return events
 
+    def _user_melody_ready(self) -> bool:
+        """是否已有「可用的用户旋律动机」（快照优先）。
+
+        缓存一次：同一轮 batch_generate 里段很多，不要每次都读盘。
+        """
+        if self._user_melody_cache is not None:
+            return self._user_melody_cache
+        ready = False
+        try:
+            from jazzamb.engine.motif_bank import get_motif_theme
+            ready = get_motif_theme() is not None
+        except Exception:
+            ready = False
+        self._user_melody_cache = ready
+        if ready:
+            print("[arrange] 检测到用户旋律动机 → lead 走 RAG（尊重用户输入）", flush=True)
+        return ready
+
     def _base_events(self, sec: ArrangementSection, role: str) -> List[NoteEvent]:
         """基准段/独立段的生成逻辑（P0-2：五个声部全段优先 Transformer）。"""
         p = self.plan.params
@@ -417,7 +436,16 @@ class ArrangementGenerator:
         detail = self.stem_details.setdefault((sec.index, role), {})
 
         if role == "lead":
-            # 全段优先用 Transformer 的 lead（不再只 peak/build2），空/稀疏则 RAG
+            # 用户意图优先：确认过的旋律动机必须能被听见。
+            # Transformer 的 lead 是"模型即兴"，会覆盖掉用户动机；所以一旦有已确认
+            # 的用户旋律，lead 一律走 RAG（generate_lead 内部以用户动机为主题）。
+            if self._user_melody_ready():
+                lead = generate_lead(p, bars, seed=self.rng.randint(0, 10 ** 6))
+                self.stem_sources[(sec.index, role)] = "rag_user_motif"
+                detail["events"] = len(lead)
+                detail["user_motif"] = True
+                return self._polish_lead(lead, sec)
+            # 没有用户旋律：全段优先用 Transformer 的 lead（空/稀疏则 RAG）
             ev = self._transformer_voice(sec, "lead", full)
             if ev is not None:
                 merged, fill_info = self._gap_fill(sec, "lead", ev)

@@ -457,6 +457,10 @@ _synthesis_state = {
     "stems_done": 0,
     "error": "",
     "playing_version": 0,
+    # ---- 动机素材来源（P5）：committed 快照 / live 回退 / none ----
+    "motif_source": "",        # committed | live | none
+    "motif_empty": False,      # 已确认但素材为空 → 引擎用默认编曲
+    "motif_summary": {},       # melody_notes / rhythm_hits / committed_at
 }
 
 _SYNTH_MESSAGES = {
@@ -478,6 +482,51 @@ def _log_decision(kind: str, reason: str) -> None:
     """记录并打印一条闸门决策：``[serve] 重建放行: ...`` / ``[serve] 重建跳过: ...``。"""
     _REBUILD_LOG.append(dict(kind=kind, reason=str(reason), at=time.time()))
     print(f"[serve] {kind}: {reason}", flush=True)
+
+
+# ---- 动机素材来源（P5 素材消费语义）---------------------------------------- #
+def _describe_motif_source() -> dict:
+    """重建前解析「这一版会消费哪份素材」。
+
+    统一走 ``motif_bank.motif_consumption()``：有 ``committed`` 快照就用快照，
+    没有就回退 live（向后兼容旧 current.json）。motif_bank 不可用时按「无素材」
+    处理，绝不因此中断重建。
+    """
+    try:
+        from jazzamb.engine.motif_bank import motif_consumption
+        return dict(motif_consumption())
+    except Exception as exc:                      # 读取失败不影响整曲重建
+        print(f"[serve] 动机来源解析失败: {type(exc).__name__}: {exc}", flush=True)
+        return dict(source="none", has_committed=False, committed_at="",
+                    melody_notes=0, rhythm_hits=0, empty=True,
+                    melody_usable=False, rhythm_usable=False)
+
+
+def _apply_motif_source(info: dict) -> dict:
+    """打印「用快照 / 回退 live / 空动机」日志，并写进合成状态供 status API 使用。"""
+    source = str(info.get("source") or "none")
+    if source == "committed":
+        print("[serve] 动机来源: committed快照", flush=True)
+    elif source == "live":
+        print("[serve] 动机来源: live(未确认)", flush=True)
+    else:
+        print("[serve] 动机来源: none(current.json 不可用或为空)", flush=True)
+    committed_at = str(info.get("committed_at") or "")
+    empty = bool(info.get("empty"))
+    if empty and committed_at:
+        # 用户按过 ✓，但快照里没有任何可消费素材：引擎会静默回退默认编曲。
+        # 必须显式说明，否则「编曲怎么变回去了」无从解释。
+        print("[serve] 已确认动机为空 → 使用默认编曲", flush=True)
+    _synth_update(
+        motif_source=source,
+        motif_empty=bool(empty and committed_at),
+        motif_summary=dict(source=source,
+                           melody_notes=int(info.get("melody_notes") or 0),
+                           rhythm_hits=int(info.get("rhythm_hits") or 0),
+                           committed_at=committed_at,
+                           empty=empty),
+    )
+    return info
 
 
 def _synth_update(**kwargs) -> None:
@@ -659,6 +708,11 @@ def synthesis_status_payload(runtime) -> dict:
 
     gate_status = GATE.status(now=now_mono)
     reason = str(st.get("reason") or gate_status.get("last_reason") or "")
+    # [P5] 已确认动机为空：引擎用的是默认编曲，reason 里必须点出来，
+    # 否则 UI 只能显示「就绪」，听感差异无从解释。
+    motif_empty = bool(st.get("motif_empty"))
+    if motif_empty and "motif_empty" not in reason:
+        reason = f"{reason} | motif_empty" if reason else "motif_empty"
 
     payload = dict(
         state=display,
@@ -687,6 +741,10 @@ def synthesis_status_payload(runtime) -> dict:
         rebuild_count=int(gate_status.get("rebuild_count", 0)),
         skip_count=int(gate_status.get("skip_count", 0)),
         recent_decisions=list(_REBUILD_LOG)[-5:],
+        # [P5] 动机素材来源：committed 快照 / live 回退 / none + 是否空动机
+        motif_source=str(st.get("motif_source") or ""),
+        motif_empty=motif_empty,
+        motif_summary=dict(st.get("motif_summary") or {}),
     )
     return payload
 
@@ -1004,6 +1062,8 @@ def rebuild_whole_track(runtime: ServeRuntime, params: MusicalParams, reason: st
     # [rebuild-gate] 状态机：重建期间旧曲继续播，state=rebuilding
     _synth_begin(reason)
     print(f"[serve] 重建开始: reason={reason or '-'} style={params.style} bpm={params.bpm}", flush=True)
+    # [P5] 先报「这一版消费哪份动机素材」：committed 快照 / live 回退 / 空动机
+    _apply_motif_source(_describe_motif_source())
 
     plan = build_arrangement(params.style, params, 72)
     # [P0-1] 这一版真的按 params.bpm 构建了：记为「上一次生效的 bpm」，

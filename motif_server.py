@@ -6,6 +6,9 @@
 - HTTP       http://0.0.0.0:5401/mobile —— 移动端演奏页面（无需 Flask）
 - HTTP       http://0.0.0.0:5401/motifs —— 当前动机 JSON（只读）
 - HTTP       http://0.0.0.0:5401/engine/status|start|stop —— 5400 引擎代理
+  （/engine/status 会合并 /api/status 与 /api/synthesis/status：running/bpm/bar
+    + state/message/stems_done/stems_total/cooldown_remaining_sec）
+- WS         commit 会立即回一份 state（新增 commit 字段：已提交 / 已排队 / 空动机）
 - HTTP       http://0.0.0.0:5401/health —— 健康检查
 
 设计要点：
@@ -22,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import copy
 import ipaddress
 import json
 import logging
@@ -61,6 +65,9 @@ MOBILE_TEMPLATE = ROOT / "web" / "templates" / "mobile.html"
 DEFAULT_SSL_CERT = ROOT / "data" / "certs" / "motif-cert.pem"
 DEFAULT_SSL_KEY = ROOT / "data" / "certs" / "motif-key.pem"
 ENGINE_BASE = os.environ.get("JAZZAMB_ENGINE_BASE", "http://127.0.0.1:5400").rstrip("/")
+#: 整曲重建冷却秒数：与 serve.py 的 RebuildGate(cooldown_sec=150) 保持一致。
+#: 手机端在冷却期内再次按 ✓ 时，靠它算出「已排队，将在 N 秒后开始准备」。
+COOLDOWN_SEC = float(os.environ.get("JAZZAMB_COOLDOWN_SEC", "150"))
 
 # General MIDI 鼓音色 → 轨道名
 DRUM_TRACK_MAP: Dict[int, str] = {
@@ -160,6 +167,17 @@ class MotifStore:
         self.dirty = False
         self.version = 0
         self.last_write_at = 0.0
+        # ---- 动作连续性：确认回执 + 冷却窗口 ----
+        # commit_ack 会随 /motifs 与 WS state 一起下发，页面据此把
+        # 「已提交 / 已排队 / 空动机」这些结果落到界面上。
+        self.commit_seq = 0
+        self.commit_ack: Dict[str, Any] = {}
+        self.last_commit_epoch = 0.0
+        self._committed_at: Optional[str] = None
+        # 已确认快照：commit 那一刻的 melody / rhythm 完整副本。
+        # 引擎优先消费它（motif_bank 的 ``committed`` 块），
+        # 所以「✓ 之后继续弹的音」不会被下一次重建偷用。
+        self._committed_snapshot: Dict[str, Any] = {}
         self.data: Dict[str, Any] = self._empty()
         self._load_existing()
 
@@ -195,6 +213,8 @@ class MotifStore:
             "cc": {},
             "sensor": {},
             "motion": {},
+            "commit": {},
+            "committed": {},
             "stats": dict(self.stats),
             "last_message": {},
         }
@@ -250,6 +270,11 @@ class MotifStore:
             motion = data.get("motion") or {}
             if isinstance(motion, dict):
                 self.motion = dict(motion)
+            # 已确认快照：服务重启后必须原样恢复，否则引擎会把 live 当成「已确认」
+            block = data.get("committed")
+            if isinstance(block, dict) and block:
+                self._committed_snapshot = dict(block)
+                LOG.info("已恢复确认快照: committed_at=%s", block.get("committed_at"))
             LOG.info("已恢复历史动机: melody=%d rhythm=%d", len(self.melody_notes), len(self.rhythm_events))
         except Exception as exc:
             LOG.warning("历史动机解析失败，按空状态启动: %s", exc)
@@ -293,10 +318,8 @@ class MotifStore:
             elif mtype == "panic":
                 self._panic()
             elif mtype == "commit":
-                # 用户按「确认」：收尾当前按住的音，写入 committed_at（触发引擎重建）
-                self._flush_active()
-                self._committed_at = iso_now()
-                self._persist_committed()
+                # 用户按「确认」：收尾当前按住的音 → 空动机/排队判断 → 回执
+                return self._commit(msg)
             else:
                 return {"type": "error", "message": f"未知消息类型: {mtype}"}
         except (TypeError, ValueError) as exc:
@@ -566,7 +589,7 @@ class MotifStore:
 
     def _persist_committed(self) -> None:
         try:
-            sidecar = Path(MOTIF_FILE).parent / self.COMMITTED_SIDECAR
+            sidecar = self.path.parent / self.COMMITTED_SIDECAR
             sidecar.parent.mkdir(parents=True, exist_ok=True)
             sidecar.write_text(
                 json.dumps({"committed_at": self._committed_at or ""}, ensure_ascii=False),
@@ -577,7 +600,7 @@ class MotifStore:
 
     def _load_committed(self) -> None:
         try:
-            sidecar = Path(MOTIF_FILE).parent / self.COMMITTED_SIDECAR
+            sidecar = self.path.parent / self.COMMITTED_SIDECAR
             if sidecar.exists():
                 data = json.loads(sidecar.read_text(encoding="utf-8"))
                 stamp = str(data.get("committed_at") or "").strip()
@@ -585,6 +608,89 @@ class MotifStore:
                     self._committed_at = stamp
         except Exception as exc:
             LOG.warning("确认时间读取失败: %s", exc)
+
+    def _commit(self, msg: Dict[str, Any]) -> Dict[str, Any]:
+        """按 ✓：收尾挂音 → 空动机拦截 → 写 committed 快照 → 同步回执。
+
+        - 回执类型仍是 state（只加字段），页面据此显示「已提交 / 已排队 / 没有内容」；
+        - 每次调用都会落盘（``_touch``），否则「弹完松手再按 ✓」不会触发引擎重建；
+        - ``target`` 只是历史字段，服务端语义是「提交当前全部已录内容」，
+          所以快照记录 ``input_mode``，不再回传 target。
+        """
+        force = bool(msg.get("force"))
+        self._flush_active()
+        # 先重算出「此刻」的 live 素材，快照才是用户按 ✓ 时的样子
+        self._rebuild()
+        melody_count = len(self.melody_notes)
+        rhythm_count = len(self.rhythm_events)
+        now = time.time()
+        since_last = (now - self.last_commit_epoch) if self.last_commit_epoch else None
+        queued = bool(since_last is not None and since_last < COOLDOWN_SEC)
+        wait_sec = int(math.ceil(COOLDOWN_SEC - since_last)) if queued else 0
+
+        if melody_count == 0 and rhythm_count == 0 and not force:
+            self.commit_seq += 1
+            self.commit_ack = {
+                "seq": self.commit_seq,
+                "input_mode": self.input_mode,
+                "accepted": False,
+                "reason": "empty",
+                "message": "当前没有可确认的内容",
+                "at": iso_now(),
+                "melody_notes": 0,
+                "rhythm_hits": 0,
+                "queued": False,
+                "wait_sec": 0,
+                "forced": False,
+                "cooldown_sec": COOLDOWN_SEC,
+                "cooldown_remaining_sec": round(max(0.0, wait_sec), 1) if queued else 0.0,
+                "has_committed": bool(self._committed_snapshot),
+            }
+            LOG.info("确认跳过（空动机）: input_mode=%s", self.input_mode)
+        else:
+            self._committed_at = iso_now()
+            self._persist_committed()
+            # 已确认快照：melody / rhythm 的完整副本 + 当时的模式
+            self._committed_snapshot = {
+                "committed_at": self._committed_at,
+                "input_mode": self.input_mode,
+                "melody": copy.deepcopy(self.data.get("melody") or {}),
+                "rhythm": copy.deepcopy(self.data.get("rhythm") or {}),
+            }
+            if not queued:
+                # 冷却窗口从「真正放行的那一次」重新计时；冷却期内的重复确认不重置
+                self.last_commit_epoch = now
+            self.commit_seq += 1
+            self.commit_ack = {
+                "seq": self.commit_seq,
+                "input_mode": self.input_mode,
+                "accepted": True,
+                "reason": "queued" if queued else "ok",
+                "message": f"已排队，将在 {wait_sec} 秒后开始准备" if queued else "已提交",
+                "at": self._committed_at,
+                "melody_notes": melody_count,
+                "rhythm_hits": rhythm_count,
+                "queued": queued,
+                "wait_sec": wait_sec,
+                "forced": force,
+                "cooldown_sec": COOLDOWN_SEC,
+                "cooldown_remaining_sec": round(max(0.0, COOLDOWN_SEC - since_last), 1) if queued else 0.0,
+                "has_committed": True,
+            }
+            LOG.info("确认: input_mode=%s melody=%d rhythm=%d queued=%s wait=%ss",
+                     self.input_mode, melody_count, rhythm_count, queued, wait_sec)
+
+        # 关键：无论有没有挂音，都要落盘并广播，否则引擎收不到「确认」这个信号
+        self._touch()
+        return {
+            "type": "state",
+            "commit": dict(self.commit_ack),
+            "melody_notes": melody_count,
+            "rhythm_hits": rhythm_count,
+            "committed_at": self._committed_at or "",
+            "cooldown_remaining_sec": self.commit_ack.get("cooldown_remaining_sec", 0.0),
+            "stats": dict(self.stats, clients=len(CLIENTS)),
+        }
 
     def _flush_active(self, short: bool = False) -> int:
         if not self.active_notes:
@@ -667,6 +773,10 @@ class MotifStore:
         self.data = {
             "schema": SCHEMA_VERSION,
             "committed_at": getattr(self, "_committed_at", None),
+            # 已确认快照：引擎优先消费这一块（没有它才回退 live）
+            "committed": copy.deepcopy(self._committed_snapshot) if self._committed_snapshot else {},
+            # 最近一次确认的回执（已提交 / 已排队 / 空动机）：页面与验收脚本都读它
+            "commit": dict(self.commit_ack),
             "updated_at": iso_now(),
             "source": "jazzamb-mobile",
             "bpm": int(self.bpm),
@@ -835,6 +945,28 @@ def _pick_engine_status(payload: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+def _pick_synth_status(payload: Dict[str, Any]) -> Dict[str, Any]:
+    """从 /api/synthesis/status 里挑手机端要用的字段（其余字段不转发）。
+
+    语义：state=warming|rebuilding|ready|paused；message 是引擎给的中文文案；
+    stems_done/stems_total 用来显示「准备中 · 12/23」；cooldown_remaining_sec
+    决定按下 ✓ 之后是「已提交」还是「已排队」。
+    """
+    return {
+        "state": str(payload.get("state") or ""),
+        "message": str(payload.get("message") or ""),
+        "reason": str(payload.get("reason") or ""),
+        "stems_done": safe_int(payload.get("stems_done"), 0),
+        "stems_total": safe_int(payload.get("stems_total"), 0),
+        "cooldown_remaining_sec": round(safe_float(payload.get("cooldown_remaining_sec"), 0.0), 1),
+        "pending": bool(payload.get("pending")),
+        "error": str(payload.get("error") or ""),
+        "version": safe_int(payload.get("version"), 0),
+        "playing_version": safe_int(payload.get("playing_version"), 0),
+        "elapsed_sec": safe_float(payload.get("elapsed_sec"), 0.0),
+    }
+
+
 def make_process_request(store: MotifStore):
     """构造 websockets 的 process_request 回调：处理普通 HTTP 与引擎代理。"""
 
@@ -853,10 +985,32 @@ def make_process_request(store: MotifStore):
                                       b'{"ok":false,"error":"GET required"}',
                                       "application/json; charset=utf-8",
                                       {"Allow": "GET"})
-            status, payload = _engine_request("/api/status", "GET", timeout=4)
-            if status == 200:
-                payload = _pick_engine_status(payload)
-            return _json_response(status, payload)
+            status, payload = _engine_request("/api/status", "GET", timeout=3)
+            if status != 200:
+                # 5400 不可达 / 异常：保持失败语义，页面据此判断「引擎未响应 / 引擎离线」
+                merged = dict(payload) if isinstance(payload, dict) else {"ok": False}
+                merged["ok"] = False
+                merged["online"] = False
+                merged["synthesis_ok"] = False
+                merged.setdefault("error", f"engine HTTP {status}")
+                return _json_response(status if status >= 400 else 502, merged)
+            merged = _pick_engine_status(payload)
+            merged["ok"] = True
+            merged["online"] = True
+            # 合成状态与播放状态分开取：合成失败不影响「引擎在线」这个结论
+            synth_status, synth_payload = _engine_request("/api/synthesis/status", "GET", timeout=3)
+            if synth_status == 200:
+                merged["synthesis_ok"] = True
+                merged.update(_pick_synth_status(synth_payload))
+            else:
+                merged["synthesis_ok"] = False
+                merged.update({
+                    "state": "", "message": "", "reason": "",
+                    "stems_done": 0, "stems_total": 0,
+                    "cooldown_remaining_sec": 0.0, "pending": False,
+                    "error": str((synth_payload or {}).get("error") or f"synth HTTP {synth_status}"),
+                })
+            return _json_response(200, merged)
         if path in ("/engine/start", "/engine/stop"):
             if method != "POST":
                 return _http_response(405, "Method Not Allowed",
@@ -969,6 +1123,9 @@ async def broadcast_loop(store: MotifStore) -> None:
             "stats": dict(store.stats, clients=len(CLIENTS)),
             "melody_notes": len(store.melody_notes),
             "rhythm_hits": len(store.rhythm_events),
+            "input_mode": store.input_mode,
+            "committed_at": store.data.get("committed_at"),
+            "commit": dict(store.commit_ack),
             "motion": dict(store.motion),
             "updated_at": store.data.get("updated_at"),
         }, ensure_ascii=False)

@@ -73,6 +73,45 @@ svg{display:block}
   overflow:hidden;
 }
 
+/* ---------------- 动作连续性：页面内状态条（替代 alert） ----------------
+   每次操作都在这条上给一句中文回执：已提交 / 已排队 / 已切换 / 连接断开。
+   pointer-events:none —— 永远不吃掉键盘和按钮的点击。 */
+.flow-bar{
+  position:absolute;z-index:8;pointer-events:none;
+  left:50%;transform:translateX(-50%) translateY(-4px);
+  top:calc(5px + env(safe-area-inset-top));
+  display:flex;align-items:center;gap:7px;
+  max-width:min(94%, 420px);
+  padding:7px 12px;border-radius:999px;
+  background:color-mix(in srgb,var(--surface-3) 92%,#000);
+  border:1px solid var(--line);
+  box-shadow:0 10px 24px rgba(0,0,0,.45);
+  font-size:12px;font-weight:600;line-height:1.25;color:var(--text);
+  opacity:0;transition:opacity .16s ease,transform .16s ease;
+}
+.flow-bar.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.flow-bar .flow-dot{
+  width:7px;height:7px;border-radius:50%;flex:none;
+  background:var(--muted);transition:background .16s ease;
+}
+.flow-bar[data-kind="info"] .flow-dot{background:var(--accent)}
+.flow-bar[data-kind="ok"] .flow-dot{background:var(--success)}
+.flow-bar[data-kind="warn"] .flow-dot{background:var(--accent)}
+.flow-bar[data-kind="danger"] .flow-dot{background:var(--danger)}
+.flow-bar[data-kind="danger"]{border-color:color-mix(in srgb,var(--danger) 42%,var(--line))}
+.flow-text{
+  min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.flow-steps{display:none;align-items:center;gap:3px;flex:none}
+.flow-bar[data-steps="1"] .flow-steps{display:flex}
+.flow-steps i{
+  width:5px;height:5px;border-radius:50%;
+  background:color-mix(in srgb,var(--muted) 45%,transparent);
+  transition:background .16s ease;
+}
+.flow-steps i.on{background:var(--accent)}
+.flow-bar[data-kind="ok"] .flow-steps i.on{background:var(--success)}
+
 /* ---------------- 面板 ---------------- */
 .tab-panel{display:none;position:absolute;inset:0;min-width:0;min-height:0}
 .tab-panel.active{display:flex;flex-direction:column}
@@ -361,7 +400,8 @@ svg{display:block}
 /* ---------------- 连接 ---------------- */
 .status-panel{
   background:var(--bg);
-  padding:calc(16px + env(safe-area-inset-top)) 12px calc(14px + env(safe-area-inset-bottom));
+  /* 顶部留出状态条的高度（52px），避免「连接断开」这条提示压住连接状态 */
+  padding:calc(52px + env(safe-area-inset-top)) 12px calc(14px + env(safe-area-inset-bottom));
   gap:12px;
   overflow-y:auto;
 }
@@ -433,7 +473,20 @@ svg{display:block}
 .rail-mode:hover{filter:brightness(1.12)}
 .rail-mode:active{transform:scale(.95)}
 .rail-mode span{font-size:10px;letter-spacing:.06em;color:var(--muted);line-height:1.1}
-.rail-mode b{font-size:12px;font-weight:800;line-height:1.2}
+.rail-mode b{font-size:12px;font-weight:800;line-height:1.2;display:flex;align-items:center;gap:2px}
+/* 「模式」标签右侧的素材清单：旋律 ● / 律动 ○，一眼看出哪些素材还在 */
+.rail-mode .rail-mode-cap{display:inline-flex;align-items:center;gap:3px}
+.rail-mode .rail-stash{display:inline-flex;align-items:center;gap:2px}
+.rail-mode .rail-stash i{
+  font-style:normal;font-size:12px;line-height:1;
+  /* 用不透明的 muted：55% 透明混合后的对比度只有约 3:1，读不清 */
+  color:var(--muted);
+}
+.rail-mode #stashMelody.on{color:var(--accent)}
+.rail-mode #stashRhythm.on{color:#8FD9C4}
+/* 模式名的右侧小标记：● = 该模式有已录内容，○ = 还没有 */
+.rail-mode .mode-mark{font-style:normal;font-size:12px;line-height:1.2;color:var(--muted)}
+.rail-mode .mode-mark.on{color:var(--success)}
 .rail-mode[data-mode="melody"]{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 38%,var(--line));background:color-mix(in srgb,var(--accent) 9%,var(--surface-2))}
 .rail-mode[data-mode="rhythm"]{color:#8FD9C4;border-color:color-mix(in srgb,#8FD9C4 38%,var(--line));background:color-mix(in srgb,#8FD9C4 9%,var(--surface-2))}
 .rail-mode[data-mode="sensor"]{color:#B3A4FF;border-color:color-mix(in srgb,#B3A4FF 38%,var(--line));background:color-mix(in srgb,#B3A4FF 9%,var(--surface-2))}
@@ -490,10 +543,15 @@ button.rail-meter:hover{background:var(--surface-2)}
 .rail-engine-info #engineBpm::after{content:" BPM";font-size:9px;font-weight:600;color:var(--muted)}
 .rail-engine-info span{font-size:10px;color:var(--muted);max-width:60px;overflow:hidden;text-overflow:ellipsis}
 .rail-engine-info .dim{color:color-mix(in srgb,var(--muted) 70%,transparent)}
+/* 连续 3 次 /engine/status 失败：竖栏引擎区整块标离线，不再显示旧 BPM */
+.rail-engine-info.offline b{font-family:var(--font);color:var(--danger)}
+.rail-engine-info.offline #engineBpm::after{content:""}
+.rail-engine-info.offline span{font-size:12px;color:color-mix(in srgb,var(--danger) 65%,var(--muted))}
 
 /* ---------------- 横屏适配 ---------------- */
 @media (orientation:landscape) and (max-height:520px){
   :root{--rail-w:72px}
+  .flow-bar{top:3px;padding:5px 10px;max-width:min(92%, 340px)}
   .side-rail{padding:3px 0}
   .rail-top,.rail-bottom{gap:3px}
   .rail-btn{width:44px;height:44px;border-radius:12px}
@@ -508,14 +566,19 @@ button.rail-meter:hover{background:var(--surface-2)}
   .rail-meter{padding:2px;gap:0;min-height:44px;justify-content:center}
   .rail-meter span{font-size:10px}
   .rail-meter b{font-size:12px}
-  .rhythm-panel{padding:6px 8px calc(6px + env(safe-area-inset-bottom));gap:6px}
+  .rhythm-panel{padding:30px 8px calc(6px + env(safe-area-inset-bottom));gap:6px}
   .rhythm-top{gap:6px}
-  .seq-shell{flex:1 1 auto;max-height:none;min-height:0}
-  .pads{flex:0 0 auto;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(2,46px);gap:5px}
+  /* 横屏高度只有 390：藏掉步进标尺、收紧间隙，把 30px 让给顶部状态条，
+     同时保证 4 行轨道仍然完整可见（44px 点击区不变）。 */
+  .seq-shell{flex:1 1 auto;max-height:none;min-height:0;padding:6px}
+  .seq-ruler{display:none}
+  .seq-labels{padding-top:0;gap:4px}
+  #seqRows{margin-top:0;gap:4px}
+  .pads{flex:0 0 auto;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(2,44px);gap:5px}
   .pad{min-height:46px;padding:5px 8px;border-radius:10px}
   .pad b{font-size:12px}
   .pad i{display:none}
-  .sensor-panel{padding:10px 12px;gap:8px;overflow:hidden}
+  .sensor-panel{padding:36px 12px 8px;gap:8px;overflow:hidden}
   .sensor-panel.active{display:grid;grid-template-columns:120px minmax(0,1fr) 150px;grid-template-rows:auto minmax(0,1fr);gap:8px;align-items:stretch;overflow:hidden}
   .sensor-panel .sensor-status{grid-column:1 / -1;grid-row:1;padding:5px 10px;align-items:center;min-height:0;white-space:normal}
   .sensor-panel .sensor-status .sensor-dot{margin-top:0}
@@ -526,7 +589,7 @@ button.rail-meter:hover{background:var(--surface-2)}
   .sensor-panel .touchpad{grid-column:2;grid-row:2;min-height:0;height:100%}
   .sensor-panel .sensor-actions{grid-column:3;grid-row:2;align-self:end;width:auto;padding:0}
   .sensor-panel .wide-btn{min-height:44px;font-size:13px}
-  .status-panel{padding:10px 12px}
+  .status-panel{padding:36px 12px 10px}
   .log-list{max-height:none;min-height:40px}
 }
 @media (orientation:portrait){
@@ -551,6 +614,12 @@ button.rail-meter:hover{background:var(--surface-2)}
 <body>
 <div class="app-shell" id="appShell">
   <main class="stage" id="stage">
+    <!-- 动作连续性状态条：已提交 / 已排队 / 已切换 / 连接断开都显示在这里，不用 alert() -->
+    <div class="flow-bar" id="flowBar" role="status" aria-live="polite" data-kind="info" hidden>
+      <span class="flow-dot" aria-hidden="true"></span>
+      <span class="flow-text" id="flowText"></span>
+      <span class="flow-steps" aria-hidden="true"><i data-step="0"></i><i data-step="1"></i><i data-step="2"></i></span>
+    </div>
     <!-- 旋律：全屏 MIDI 键盘 -->
     <section class="tab-panel melody-panel active" data-tab="melody" aria-label="旋律动机">
       <div class="piano-viewport" id="pianoViewport">
@@ -657,8 +726,8 @@ button.rail-meter:hover{background:var(--surface-2)}
     <div class="rail-top">
       <span class="rail-dot" id="railDot" title="连接状态"></span>
       <button class="rail-mode" id="railMode" type="button" data-mode="melody" title="当前输入模式：旋律（点击切换）">
-        <span>模式</span>
-        <b id="railModeName">旋律</b>
+        <span class="rail-mode-cap">模式<span class="rail-stash" aria-hidden="true"><i id="stashMelody">○</i><i id="stashRhythm">○</i></span></span>
+        <b><span id="railModeName">旋律</span><i class="mode-mark" id="railModeMark" aria-hidden="true">○</i></b>
       </button>
       <button class="rail-btn" id="railMenu" type="button" aria-label="切换页面" title="切换页面：旋律 / 律动 / 姿态 / 连接">
         <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
@@ -709,6 +778,101 @@ button.rail-meter:hover{background:var(--surface-2)}
 
   $("wsUrl").textContent = WS_URL;
 
+  /* ======================= 动作连续性：页面内状态条 ======================= */
+  /* 所有操作的唯一反馈出口：已提交 / 引擎准备中 / 已排队 / 已切换 / 连接断开。
+     文案中文、≤ 20 字；不弹 alert，不阻塞键盘与按钮。 */
+  const FLOW_KEEP_MS = 3600;
+  const flowState = { hideTimer: 0 };
+
+  /* 0=已提交 1=准备中 2=就绪；step<0 隐藏分段圆点 */
+  function setFlowStep(step) {
+    const bar = $("flowBar");
+    if (!bar) return;
+    const index = Number(step);
+    bar.setAttribute("data-steps", index >= 0 ? "1" : "");
+    bar.querySelectorAll(".flow-steps i").forEach((dot) => {
+      dot.classList.toggle("on", Number(dot.dataset.step) <= index);
+    });
+  }
+
+  function showFlow(text, options = {}) {
+    const bar = $("flowBar");
+    const label = $("flowText");
+    if (!bar || !label) return;
+    label.textContent = String(text || "");
+    bar.setAttribute("data-kind", options.kind || "info");
+    setFlowStep(Number.isFinite(options.step) ? Number(options.step) : -1);
+    clearTimeout(flowState.hideTimer);
+    if (bar.hidden) {
+      /* 先参与布局再淡入，display:none 状态下过渡不会触发 */
+      bar.hidden = false;
+      requestAnimationFrame(() => bar.classList.add("show"));
+    } else {
+      bar.classList.add("show");
+    }
+    if (!options.sticky) {
+      const stay = Math.max(900, Number(options.duration) || FLOW_KEEP_MS);
+      flowState.hideTimer = setTimeout(hideFlow, stay);
+    }
+  }
+
+  function hideFlow() {
+    const bar = $("flowBar");
+    if (!bar) return;
+    clearTimeout(flowState.hideTimer);
+    bar.classList.remove("show");
+    flowState.hideTimer = setTimeout(() => {
+      if (!bar.classList.contains("show")) bar.hidden = true;
+    }, 200);
+  }
+
+  /* 每种输入模式「有没有已录素材」：服务端计数与本机计数取大者，
+     这样重连后拉 /motifs 也不会把本机刚录的内容判成空。 */
+  const serverCounts = { melody: 0, rhythm: 0 };
+
+  function melodyCountNow() {
+    return Math.max(localMelody.length, Number(serverCounts.melody) || 0);
+  }
+
+  function rhythmCountNow() {
+    const local = Object.values(state.grid)
+      .reduce((sum, set) => sum + (set instanceof Set ? set.size : 0), 0);
+    return Math.max(local, Number(serverCounts.rhythm) || 0);
+  }
+
+  function modeHasContent(mode) {
+    if (mode === "melody") return melodyCountNow() > 0;
+    if (mode === "rhythm") return rhythmCountNow() > 0;
+    return true;
+  }
+
+  /* 竖栏模式名右侧的小标记 + 「模式」旁的旋律/律动素材清单 */
+  function updateRailStash() {
+    const current = modeHasContent(inputMode);
+    const mark = $("railModeMark");
+    if (mark) {
+      const text = current ? "●" : "○";
+      if (mark.textContent !== text) mark.textContent = text;
+      mark.classList.toggle("on", current);
+    }
+    const melodyOn = modeHasContent("melody");
+    const rhythmOn = modeHasContent("rhythm");
+    const stashMelody = $("stashMelody");
+    const stashRhythm = $("stashRhythm");
+    if (stashMelody) {
+      stashMelody.textContent = melodyOn ? "●" : "○";
+      stashMelody.classList.toggle("on", melodyOn);
+    }
+    if (stashRhythm) {
+      stashRhythm.textContent = rhythmOn ? "●" : "○";
+      stashRhythm.classList.toggle("on", rhythmOn);
+    }
+    const badge = $("railMode");
+    if (badge) {
+      badge.title = `当前输入模式：${TAB_LABEL[inputMode]}｜旋律 ${melodyOn ? "●" : "○"} 律动 ${rhythmOn ? "●" : "○"}（● 有内容，点击切换）`;
+    }
+  }
+
   /* ======================= 页面切换 ======================= */
   const TAB_ORDER = ["melody", "rhythm", "sensor", "status"];
   const TAB_LABEL = { melody: "旋律", rhythm: "律动", sensor: "姿态", status: "连接" };
@@ -720,23 +884,37 @@ button.rail-meter:hover{background:var(--surface-2)}
     const badge = $("railMode");
     if (!badge) return;
     badge.dataset.mode = inputMode;
-    badge.title = `当前输入模式：${TAB_LABEL[inputMode]}`;
     const label = $("railModeName");
     if (label) label.textContent = TAB_LABEL[inputMode];
+    updateRailStash();
   }
 
-  function setInputMode(name) {
+  /* 切模式时说明「切到哪、旧素材还在不在」——姿态模式只调参数，不提交动机 */
+  function announceModeSwitch(from, to) {
+    if (to === "sensor") {
+      showFlow("姿态只调节奏参数，不提交旋律/律动", { kind: "info", duration: 3800 });
+      return;
+    }
+    const keep = from !== to && from !== "sensor" && modeHasContent(from)
+      ? `（${TAB_LABEL[from]}动机仍保留）`
+      : "";
+    showFlow(`已切换：${TAB_LABEL[from]} → ${TAB_LABEL[to]}${keep}`, { kind: "ok", duration: 3800 });
+  }
+
+  function setInputMode(name, options = {}) {
     if (!INPUT_MODES.includes(name) || name === inputMode) return;
     /* 离开旧模式前先收尾，note_off / transport stop 仍发往旧模式的引擎通道。 */
     if (inputMode === "melody") releaseAllPointers();
     else if (inputMode === "rhythm") stopSequencer();
     else if (inputMode === "sensor") endTouch();
+    const from = inputMode;
     inputMode = name;
     updateRailMode();
     send({ type: "mode", mode: name }, { quiet: true });
+    if (!options.silent) announceModeSwitch(from, name);
   }
 
-  function showTab(name) {
+  function showTab(name, options = {}) {
     if (!TAB_ORDER.includes(name)) name = "melody";
     if (currentTab !== name) {
       if (currentTab === "melody") releaseAllPointers();
@@ -747,7 +925,7 @@ button.rail-meter:hover{background:var(--surface-2)}
     document.querySelectorAll(".tab-panel").forEach((panel) => {
       panel.classList.toggle("active", panel.dataset.tab === name);
     });
-    if (INPUT_MODES.includes(name)) setInputMode(name);
+    if (INPUT_MODES.includes(name)) setInputMode(name, options);
     if (history.replaceState) history.replaceState(null, "", "#" + name);
     if (name === "melody") requestAnimationFrame(() => fitPiano());
     if (name === "sensor") requestAnimationFrame(() => renderSensor());
@@ -762,6 +940,7 @@ button.rail-meter:hover{background:var(--surface-2)}
   let ws = null;
   let reconnectTimer = null;
   let reconnectAttempts = 0;
+  let everConnected = false;
   let sendCount = 0;
   let ackCount = 0;
   let latencyMs = null;
@@ -865,12 +1044,16 @@ button.rail-meter:hover{background:var(--surface-2)}
       return;
     }
     ws.onopen = () => {
+      const reconnected = everConnected;
+      everConnected = true;
       reconnectAttempts = 0;
       setConn("on", "已连接");
       send({ type: "hello", client: "jazzamb-mobile", version: "1.0", ua: navigator.userAgent }, { quiet: true });
-      send({ type: "mode", mode: inputMode }, { quiet: true });
       flushOutbox();
-      fetchMotif();
+      /* 先拉 /motifs 读服务端的 input_mode（服务器为准），再由 hydrate 决定要不要回写 mode，
+         避免「先发 mode 覆盖 → 再读回」的空恢复。 */
+      fetchMotif(reconnected);
+      if (reconnected) showFlow("已恢复连接 · 正在同步", { kind: "ok", duration: 2600 });
       clearInterval(pingTimer);
       pingTimer = setInterval(() => {
         if (ws && ws.readyState === WebSocket.OPEN) send({ type: "ping", ts: Date.now() }, { quiet: true });
@@ -887,13 +1070,20 @@ button.rail-meter:hover{background:var(--surface-2)}
           ackCount = Number(msg.stats.messages);
           if (ackCountEl) ackCountEl.textContent = String(ackCount);
         }
+        /* 服务端计数 = 已录内容摘要（模式标记与空动机判断都用它） */
+        if (Number.isFinite(Number(msg.melody_notes))) serverCounts.melody = Number(msg.melody_notes);
+        if (Number.isFinite(Number(msg.rhythm_hits))) serverCounts.rhythm = Number(msg.rhythm_hits);
+        if (msg.commit) applyCommitAck(msg.commit);
         if (msg.motion) applyMotionState(msg.motion);
+        updateRailStash();
       } else if (msg.type === "error") {
         addLog(msg, "srv");
       }
     };
     ws.onclose = () => {
       setConn("off", "已断开");
+      /* 断线期间状态条常驻，直到重连成功被新文案替换 */
+      showFlow("连接断开，正在重连…", { kind: "danger", sticky: true });
       clearInterval(pingTimer);
       scheduleReconnect();
     };
@@ -916,22 +1106,34 @@ button.rail-meter:hover{background:var(--surface-2)}
   });
 
   /* ======================= 服务端水合 ======================= */
-  function fetchMotif() {
-    fetch(`${API_BASE}/motifs`, { cache: "no-store" })
-      .then((response) => response.ok ? response.json() : null)
-      .then((data) => { if (data) hydrateFromServer(data); })
-      .catch(() => {});
+  /* 模式同步：连接/重连后由 hydrate 决定，最后再回写一次最终模式 */
+  function syncModeToServer() {
+    send({ type: "mode", mode: inputMode }, { quiet: true });
   }
 
-  function hydrateFromServer(data) {
+  function fetchMotif(reconnected = false) {
+    fetch(`${API_BASE}/motifs`, { cache: "no-store" })
+      .then((response) => response.ok ? response.json() : null)
+      .then((data) => { if (data) hydrateFromServer(data, reconnected); })
+      .catch(() => {})
+      .finally(() => syncModeToServer());
+  }
+
+  function hydrateFromServer(data, reconnected = false) {
     if (data.bpm) {
       state.bpm = clamp(data.bpm, 60, 180);
       $("bpmInput").value = String(state.bpm);
     }
     const melody = data.melody || {};
-    if (Array.isArray(melody.pitch_sequence) && melody.pitch_sequence.length) {
-      localMelody = melody.pitch_sequence.slice(-64).map(Number);
+    const serverMelody = Array.isArray(melody.pitch_sequence) ? melody.pitch_sequence.map(Number) : [];
+    serverCounts.melody = Math.max(0, Number(melody.note_count) || serverMelody.length);
+    /* 只「补齐」不「清空」：本机已录的内容永不被服务端旧快照覆盖掉 */
+    if (serverMelody.length && (localMelody.length === 0 || serverMelody.length > localMelody.length)) {
+      localMelody = serverMelody.slice(-64);
+      melodyTakeStarted = true;
       updateMelodyStats(melody);
+    } else {
+      updateMelodyStats();
     }
     const rhythm = data.rhythm || {};
     if (rhythm.tracks && typeof rhythm.tracks === "object") {
@@ -945,11 +1147,24 @@ button.rail-meter:hover{background:var(--surface-2)}
       }
       buildSequencer();
     }
+    if (Number.isFinite(Number(rhythm.note_count))) {
+      serverCounts.rhythm = Math.max(0, Number(rhythm.note_count));
+    }
     if (data.motion) applyMotionState(data.motion);
+    /* 服务器为准：重连时按服务端 input_mode 恢复当前模式（静默，不播报「已切换」） */
+    if (reconnected) {
+      const mode = String(data.input_mode || "").toLowerCase();
+      if (INPUT_MODES.includes(mode) && mode !== inputMode) showTab(mode, { silent: true });
+      showFlow(`已恢复连接 · 旋律 ${melodyCountNow()} 音 / 律动 ${rhythmCountNow()} 点`,
+        { kind: "ok", duration: 3200 });
+    }
+    updateRailMode();
   }
 
   /* ======================= 引擎开始/暂停（motif_server 代理 5400） ======================= */
   const ENGINE_STYLE_LABEL = { us_swing: "Swing", jp_club_jazz: "Club" };
+  /* 连续 3 次 /engine/status 失败才判离线：偶发一次超时不动 UI */
+  const ENGINE_FAIL_LIMIT = 3;
   const engineState = {
     running: false,
     online: null,       // null=尚未查询, true/false=5400 可达性
@@ -958,6 +1173,12 @@ button.rail-meter:hover{background:var(--surface-2)}
     bpm: 0,
     bar: 0,
     stage: "",
+    state: "",          // warming | rebuilding | ready | paused（合成状态机）
+    message: "",        // 引擎给的中文文案
+    cooldownSec: 0,     // 150 秒冷却剩余
+    stemsDone: 0,
+    stemsTotal: 0,
+    failCount: 0,
     timer: null
   };
 
@@ -970,8 +1191,9 @@ button.rail-meter:hover{background:var(--surface-2)}
     const button = $("engineBtn");
     if (!button) return;
     const running = engineState.running === true;
+    const offline = engineState.online === false;
     button.classList.toggle("on", running);
-    button.classList.toggle("offline", engineState.online === false);
+    button.classList.toggle("offline", offline);
     button.classList.toggle("loading", engineState.loading);
     button.disabled = engineState.loading;
     button.setAttribute("aria-label", running ? "暂停引擎" : "启动引擎");
@@ -982,20 +1204,26 @@ button.rail-meter:hover{background:var(--surface-2)}
         ? '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>'
         : '<path d="M8 5v14l11-7z"/>';
     }
+    const info = $("engineInfo");
     const bpm = $("engineBpm");
     const style = $("engineStyle");
     const bar = $("engineBar");
-    if (engineState.online === false) {
-      if (bpm) bpm.textContent = "离线";
+    if (info) info.classList.toggle("offline", offline);
+    if (offline) {
+      /* 连续 3 次拿不到状态：整块标「引擎离线」，不保留旧的 BPM/风格 */
+      if (bpm) bpm.textContent = "引擎离线";
       if (style) style.textContent = "5400";
-      if (bar) bar.textContent = "未连接";
+      if (bar) bar.textContent = "未响应";
+      if (info) info.title = "引擎离线：5400 连续 3 次没有响应";
       return;
     }
     if (bpm) bpm.textContent = engineState.bpm ? String(engineState.bpm) : "—";
     if (style) style.textContent = engineStyleLabel(engineState.style);
     if (bar) bar.textContent = engineState.bar ? `${engineState.bar} 小节` : "—";
-    const info = $("engineInfo");
-    if (info) info.title = `引擎：${running ? "运行中" : "已暂停"} · ${engineStyleLabel(engineState.style)} · ${engineState.bpm || "—"} BPM · 第 ${engineState.bar || "—"} 小节`;
+    if (info) {
+      const synth = engineState.state ? ` · ${engineState.state}` : "";
+      info.title = `引擎：${running ? "运行中" : "已暂停"} · ${engineStyleLabel(engineState.style)} · ${engineState.bpm || "—"} BPM · 第 ${engineState.bar || "—"} 小节${synth}`;
+    }
   }
 
   async function fetchEngineStatus() {
@@ -1003,36 +1231,58 @@ button.rail-meter:hover{background:var(--surface-2)}
       const response = await fetch(`${API_BASE}/engine/status`, { cache: "no-store" });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = await response.json();
-      engineState.running = Boolean(data.running);
+      engineState.failCount = 0;
       engineState.online = true;
+      engineState.running = Boolean(data.running);
       engineState.style = String(data.style || "");
       engineState.bpm = Number(data.bpm) || 0;
       engineState.bar = Number(data.bar) || 0;
       engineState.stage = String(data.stage || "");
+      engineState.state = String(data.state || "");
+      engineState.message = String(data.message || "");
+      engineState.cooldownSec = Math.max(0, Number(data.cooldown_remaining_sec) || 0);
+      engineState.stemsDone = Number(data.stems_done) || 0;
+      engineState.stemsTotal = Number(data.stems_total) || 0;
+      onEngineStatus();
     } catch (error) {
-      engineState.online = false;
+      engineState.failCount += 1;
+      if (engineState.failCount >= ENGINE_FAIL_LIMIT) {
+        engineState.online = false;
+        engineState.cooldownSec = 0;
+        engineState.state = "";
+      }
     }
     renderEngine();
   }
 
   async function toggleEngine() {
     if (engineState.loading) return;
+    const action = engineState.running ? "stop" : "start";
     engineState.loading = true;
     renderEngine();
-    const action = engineState.running ? "stop" : "start";
+    let failure = "";
     try {
       const response = await fetch(`${API_BASE}/engine/${action}`, { method: "POST", cache: "no-store" });
-      if (!response.ok) {
-        let detail = "";
-        try { detail = String((await response.json()).error || ""); } catch (e) {}
-        addLog({ type: "engine", action, error: detail || `HTTP ${response.status}` }, "srv");
+      let payload = null;
+      try { payload = await response.json(); } catch (e) { payload = null; }
+      if (!response.ok || (payload && payload.ok === false)) {
+        failure = String((payload && payload.error) || `HTTP ${response.status}`);
       }
     } catch (error) {
-      addLog({ type: "engine", action, error: String(error && error.message || error) }, "srv");
-    } finally {
-      engineState.loading = false;
-      await fetchEngineStatus();
+      failure = String((error && error.message) || error);
     }
+    engineState.loading = false;
+    if (failure) {
+      /* 失败不翻转按钮态：先说清「引擎未响应」，真实状态交给 status 轮询 */
+      showFlow(action === "start" ? "引擎未响应 · 启动失败" : "引擎未响应 · 暂停失败",
+        { kind: "danger", duration: 4200 });
+      addLog({ type: "engine", action, error: failure }, "srv");
+      engineState.failCount = Math.max(engineState.failCount, ENGINE_FAIL_LIMIT - 1);
+    } else {
+      showFlow(action === "start" ? "引擎已启动" : "引擎已暂停", { kind: "ok", duration: 2600 });
+    }
+    renderEngine();
+    await fetchEngineStatus();
   }
 
   function startEnginePolling() {
@@ -1256,13 +1506,16 @@ button.rail-meter:hover{background:var(--surface-2)}
       if (rangeEl) rangeEl.textContent = "—";
       if (contourEl) contourEl.textContent = "—";
     }
+    updateRailStash();
   }
 
   function clearMelodyData() {
     localMelody = [];
     melodyTakeStarted = false;
+    serverCounts.melody = 0;
     updateMelodyStats();
     send({ type: "transport", action: "clear", target: "melody" });
+    showFlow("已清空旋律", { kind: "ok", duration: 2400 });
   }
 
   $("clearMelody").addEventListener("click", clearMelodyData);
@@ -1457,6 +1710,7 @@ button.rail-meter:hover{background:var(--surface-2)}
     if (barsEl) barsEl.textContent = `${state.bars} 小节`;
     const bpmEl = $("rhythmBpm");
     if (bpmEl) bpmEl.textContent = String(state.bpm);
+    updateRailStash();
   }
 
   function updateBarsButtons() {
@@ -1571,8 +1825,10 @@ button.rail-meter:hover{background:var(--surface-2)}
 
   function clearRhythmData() {
     Object.keys(state.grid).forEach((key) => state.grid[key].clear());
+    serverCounts.rhythm = 0;
     renderSequencer();
     send({ type: "transport", action: "clear", target: "rhythm" });
+    showFlow("已清空律动", { kind: "ok", duration: 2400 });
   }
 
   $("clearRhythm").addEventListener("click", clearRhythmData);
@@ -2066,6 +2322,174 @@ button.rail-meter:hover{background:var(--surface-2)}
     renderSensor();
   }
 
+  /* ======================= ✓ 确认：分阶段反馈 ======================= */
+  /* 链路：已提交 → 引擎准备中（约 20 秒）→ 就绪；
+     冷却期内再按则是「已排队，N 秒后开始准备」（N 取自引擎 cooldown_remaining_sec）。
+     数据源：/engine/status 透传的 state / stems_done / stems_total / cooldown_remaining_sec。 */
+  const COMMIT = {
+    cooldownSec: 150,      // 与 serve.py RebuildGate 一致
+    prepareHintSec: 20,    // 一次整曲准备的大致耗时
+    stage: "idle",         // idle | submitted | queued | preparing | ready | failed
+    token: 0,
+    lastAt: 0,
+    submittedAt: 0,
+    seenBusy: false,
+    queuedLeft: 0,
+    queuedTimer: 0,
+    stepTimer: 0,
+    watchdog: 0,
+    forceUntil: 0
+  };
+  let lastCommitSeq = 0;
+
+  function startSubmitted() {
+    const token = ++COMMIT.token;
+    COMMIT.stage = "submitted";
+    COMMIT.submittedAt = Date.now();
+    COMMIT.seenBusy = false;
+    clearTimeout(COMMIT.stepTimer);
+    clearTimeout(COMMIT.watchdog);
+    clearInterval(COMMIT.queuedTimer);
+    showFlow("已提交", { kind: "ok", step: 0, duration: 1000 });
+    /* 0.9 秒后推进到第二阶段，让「已提交」有机会被看见 */
+    COMMIT.stepTimer = setTimeout(() => {
+      if (COMMIT.token !== token || COMMIT.stage !== "submitted") return;
+      COMMIT.stage = "preparing";
+      showFlow(`引擎准备中（约 ${COMMIT.prepareHintSec} 秒）`, { kind: "info", step: 1, duration: 24000 });
+    }, 900);
+    /* 看门狗：10 秒内引擎仍不可达就明说，别让人等一个不会来的「就绪」 */
+    COMMIT.watchdog = setTimeout(() => {
+      if (COMMIT.token !== token || COMMIT.stage !== "preparing") return;
+      if (engineState.online === false) {
+        COMMIT.stage = "failed";
+        showFlow("已提交 · 引擎未响应", { kind: "danger", duration: 6000 });
+      }
+    }, 10000);
+  }
+
+  function renderQueued() {
+    showFlow(`已排队，将在 ${COMMIT.queuedLeft} 秒后开始准备`, { kind: "warn", step: 1, sticky: true });
+  }
+
+  function startQueued(sec) {
+    const token = ++COMMIT.token;
+    COMMIT.stage = "queued";
+    COMMIT.queuedLeft = Math.max(1, Math.round(Number(sec) || 1));
+    clearTimeout(COMMIT.watchdog);
+    clearTimeout(COMMIT.stepTimer);
+    clearInterval(COMMIT.queuedTimer);
+    renderQueued();
+    COMMIT.queuedTimer = setInterval(() => {
+      if (COMMIT.token !== token) { clearInterval(COMMIT.queuedTimer); return; }
+      COMMIT.queuedLeft = Math.max(0, COMMIT.queuedLeft - 1);
+      if (COMMIT.queuedLeft <= 0) {
+        clearInterval(COMMIT.queuedTimer);
+        COMMIT.stage = "preparing";
+        COMMIT.submittedAt = Date.now();
+        COMMIT.seenBusy = false;
+        showFlow("冷却结束 · 开始准备", { kind: "info", step: 1, duration: 24000 });
+        return;
+      }
+      renderQueued();
+    }, 1000);
+  }
+
+  /* 引擎状态每次刷新后推进确认流程 */
+  function onEngineStatus() {
+    if (COMMIT.stage !== "preparing") return;
+    const state = String(engineState.state || "");
+    if (state === "warming" || state === "rebuilding") COMMIT.seenBusy = true;
+    if (state === "ready" && (COMMIT.seenBusy || Date.now() - COMMIT.submittedAt > 8000)) {
+      COMMIT.stage = "ready";
+      clearTimeout(COMMIT.watchdog);
+      showFlow("就绪 · 乐队正在演奏", { kind: "ok", step: 2, duration: 6000 });
+      return;
+    }
+    if (state === "warming" || state === "rebuilding") {
+      const progress = engineState.stemsTotal > 0
+        ? ` · ${engineState.stemsDone}/${engineState.stemsTotal}`
+        : "";
+      showFlow(`引擎准备中${progress}`, { kind: "info", step: 1, duration: 6000 });
+    } else if (state === "paused") {
+      COMMIT.stage = "ready";
+      showFlow("已就绪 · 引擎处于暂停", { kind: "info", step: 2, duration: 6000 });
+    }
+  }
+
+  /* 服务端回执：纠正/确认页面的排队判断 */
+  function applyCommitAck(ack) {
+    if (!ack || !Number.isFinite(Number(ack.seq))) return;
+    const seq = Number(ack.seq);
+    if (seq === lastCommitSeq) return;
+    lastCommitSeq = seq;
+    /* 广播里会一直带着上一条回执：超过 15 秒的旧回执不再上屏，
+       否则新开页面会凭空弹出一条「已提交」 */
+    const at = Date.parse(String(ack.at || ""));
+    if (!Number.isFinite(at) || Date.now() - at > 15000) return;
+    if (ack.accepted === false) {
+      COMMIT.stage = "idle";
+      showFlow(ack.message || "当前没有可确认的内容", { kind: "warn", duration: 4200 });
+      return;
+    }
+    if (ack.queued) {
+      startQueued(Number(ack.wait_sec) || 1);
+    } else if (COMMIT.stage === "queued" && Number(engineState.cooldownSec) <= 0) {
+      /* 引擎说冷却已过才撤销「已排队」；引擎自己还在冷却时保留排队态 */
+      startSubmitted();
+    } else if (COMMIT.stage === "idle") {
+      startSubmitted();
+    }
+  }
+
+  /* ✓ = 提交当前全部已录内容（服务端语义就是全量，不带 target 以免骗人） */
+  function commitNow() {
+    const melody = melodyCountNow();
+    const rhythm = rhythmCountNow();
+    const now = Date.now();
+    const force = now < COMMIT.forceUntil;
+
+    /* 空动机：先提示，5 秒内再按一次才真的提交（force） */
+    if (!force && melody === 0 && rhythm === 0) {
+      COMMIT.forceUntil = now + 5000;
+      showFlow("当前没有可确认的内容", { kind: "warn", duration: 5000 });
+      return;
+    }
+
+    const sinceLast = COMMIT.lastAt ? (now - COMMIT.lastAt) / 1000 : Infinity;
+    const localLeft = Number.isFinite(sinceLast) ? Math.max(0, COMMIT.cooldownSec - sinceLast) : 0;
+    const left = Math.max(Number(engineState.cooldownSec) || 0, localLeft);
+    const busy = engineState.state === "warming" || engineState.state === "rebuilding";
+    const queued = left > 0 || busy;
+
+    send({
+      type: "commit",
+      force,
+      note_count: melody,
+      hits: rhythm,
+      quantize: $("melodyQuant").value,
+      bpm: state.bpm,
+      bars: state.bars
+    });
+    /* 断线时 commit 只是进了本地发件箱：说清楚，别让人以为已经提交成功 */
+    if (!ws || ws.readyState !== WebSocket.OPEN) {
+      showFlow("连接断开 · 确认已暂存", { kind: "warn", duration: 4200 });
+      return;
+    }
+    /* 只有「真正放行」的那一次才重置本地冷却窗口：排队中的重复确认不能把
+       倒计时又推回 150 秒（否则页面和引擎的剩余秒数会对不上）。 */
+    if (!queued) COMMIT.lastAt = now;
+    COMMIT.forceUntil = 0;
+    if (queued) startQueued(left || COMMIT.prepareHintSec);
+    else startSubmitted();
+
+    const commitBtn = $("railCommit");
+    if (commitBtn) {
+      commitBtn.classList.add("done");
+      setTimeout(() => commitBtn.classList.remove("done"), 520);
+    }
+    if (navigator.vibrate) navigator.vibrate(8);
+  }
+
   /* ======================= 侧栏：切换 / 确认 / 清空 / 力度 / 量化 ======================= */
   (function initRail() {
     const menuBtn = $("railMenu");
@@ -2085,25 +2509,8 @@ button.rail-meter:hover{background:var(--surface-2)}
     }
 
     if (commitBtn) {
-      commitBtn.addEventListener("click", () => {
-        const payload = { type: "commit", target: currentTab };
-        if (currentTab === "melody") {
-          payload.note_count = localMelody.length;
-          payload.quantize = quantSelect.value;
-        } else if (currentTab === "rhythm") {
-          payload.bpm = state.bpm;
-          payload.bars = state.bars;
-          payload.hits = Object.values(state.grid).reduce((sum, set) => sum + set.size, 0);
-        } else if (currentTab === "sensor") {
-          payload.motion = sensorState.motion;
-          payload.mapped = { density: sensorState.density, tension: sensorState.tension };
-        }
-        send(payload);
-        commitBtn.classList.add("done");
-        commitBtn.textContent = "✓";
-        setTimeout(() => commitBtn.classList.remove("done"), 500);
-        if (navigator.vibrate) navigator.vibrate(8);
-      });
+      /* 确认：走 commitNow（空动机拦截 + 已提交/已排队分阶段反馈） */
+      commitBtn.addEventListener("click", commitNow);
     }
 
     if (clearBtn) {
