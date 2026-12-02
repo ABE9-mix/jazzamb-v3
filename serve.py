@@ -37,6 +37,7 @@ from jazzamb.core.conductor import Conductor
 from jazzamb.core.param_watcher import ParamWatcher
 # ---- [seamless] 版本化播放：旧版继续演，新版就绪后在小节线原子切换 ----
 from jazzamb.core.continuous_player import ContinuousPlayback, PlaybackVersion
+from jazzamb.output.spectrum import SpectrumTap
 # ---- [rebuild-gate] 重建策略：结构签名 / 表情签名 / 冷却 + 去抖闸门 ----
 from jazzamb.core.rebuild_policy import (
     RebuildGate,
@@ -1299,6 +1300,8 @@ class RackPlayer:
         self.sr = int(sr)
         self.null_output = bool(null_output)
         self.runtime = runtime
+        # 实时频谱（供 UI 用；回调里只 memcpy，FFT 在独立线程）
+        self.spectrum = SpectrumTap(samplerate=self.sr)
         self.stream = None
         self.running = False
         self.bar = 0
@@ -1313,6 +1316,10 @@ class RackPlayer:
     # ---------------- 音频回调：只取块 ----------------
     def _callback(self, outdata, frames, t, status):
         outdata[:] = self.playback.mix(frames)
+        try:
+            self.spectrum.push(outdata[:, 0])
+        except Exception:
+            pass
 
     # ---------------- 无声卡：等速空泵，行为与声卡一致 ----------------
     def _null_loop(self):
@@ -1320,7 +1327,11 @@ class RackPlayer:
         block_sec = frames / float(self.sr)
         nxt = time.perf_counter()
         while not self._stop_event.is_set():
-            self.playback.mix(frames)
+            block = self.playback.mix(frames)
+            try:
+                self.spectrum.push(block[:, 0])
+            except Exception:
+                pass
             nxt += block_sec
             dt = nxt - time.perf_counter()
             if dt > 0:
@@ -1408,6 +1419,10 @@ class RackPlayer:
         self._stop_event.clear()
         self._last_bar = 0
         self._last_version = 0
+        try:
+            self.spectrum.start()
+        except Exception:
+            pass
         # 首次启动：把已 stage 的版本提交（没有旧版 → 立刻起播）
         try:
             self.playback.commit_at_next_bar()
@@ -1439,6 +1454,10 @@ class RackPlayer:
     def stop(self):
         self.running = False
         self._stop_event.set()
+        try:
+            self.spectrum.silence()   # 不杀线程：让它自己衰减到基线
+        except Exception:
+            pass
         try:
             if self.stream:
                 self.stream.stop()
@@ -1698,6 +1717,31 @@ def main():
                 rack_status[role]["timbre"] = runtime.timbre_map.get(role, "")
             return _json(ok=True, rack=rack_status, arrangement=arrangement,
                          current=build_payload(runtime))
+
+    @webapp.app.get("/api/spectrum")
+    def _api_spectrum():
+        """实时频谱快照（48 段 + RMS + 可选瀑布历史）。
+
+        参数：
+          history=1  附带最近 72 帧（约 2.4s），用于瀑布图
+          n=36       历史帧数（默认 72，最大 72）
+        """
+        try:
+            tap = getattr(player, "spectrum", None)
+            if tap is None:
+                return _json(ok=False, bands=[], rms=0.0, error="no spectrum tap")
+            payload = tap.snapshot()
+            payload["ok"] = True
+            try:
+                from flask import request as _rq
+                if _rq.args.get("history") in ("1", "true", "yes"):
+                    n = max(1, min(72, int(_rq.args.get("n", 72))))
+                    payload["history"] = tap.history(n)
+            except Exception:
+                pass
+            return _json(**payload)
+        except Exception as exc:
+            return _json(ok=False, bands=[], rms=0.0, error=f"{type(exc).__name__}: {exc}")
 
     @webapp.app.post("/api/rack/start")
     def _api_rack_start():

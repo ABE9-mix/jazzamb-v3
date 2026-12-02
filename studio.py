@@ -266,15 +266,35 @@ def show_status() -> int:
     for name, _path, port in SERVICES:
         owner = port_owner(port)
         state = f"PID {owner}" if owner else "未监听"
-        print(f"  端口 {port} ({name}): {state}")
+        dupes = find_duplicates(name)
+        warn = "" if len(dupes) <= 1 else f"  ⚠ 共 {len(dupes)} 个实例：{dupes}"
+        print(f"  端口 {port} ({name}): {state}{warn}")
     return 0
 
 
-def start_services(job: Optional[int], detach: bool) -> List[subprocess.Popen]:
+def find_duplicates(kind: str) -> List[int]:
+    """找出「同名服务的所有存活进程」，用于检测重复实例（端口只能看到一个）。"""
+    mine = os.getpid()
+    return [r["pid"] for r in list_services() if r["kind"] == kind and r["pid"] != mine]
+
+
+def start_services(job: Optional[int], detach: bool, force: bool = False
+                   ) -> List[subprocess.Popen]:
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     procs: List[subprocess.Popen] = []
     for name, script, port in SERVICES:
-        if port_owner(port):
+        dupes = find_duplicates(name)
+        owner = port_owner(port)
+        # 重复实例检测：端口只有一个持有者，另一个会抢声卡（曾导致播放冻结）
+        if len(dupes) > 1 or (dupes and not owner):
+            print(f"[studio] ⚠ 检测到 {name} 有 {len(dupes)} 个实例在跑（端口持有者="
+                  f"{owner or '无'}）：{dupes}")
+            if not force:
+                print(f"[studio]   已跳过启动。若确认是僵尸进程，运行："
+                      f"python studio.py --stop 再启动")
+                continue
+            print("[studio]   --force：仍按要求启动新实例（可能与现有实例抢声卡）")
+        if owner:
             print(f"[studio] {name} 已在运行（端口 {port} 被占用），跳过")
             continue
         log_path = LOG_DIR / f"studio_{name}.log"
@@ -345,6 +365,8 @@ def main() -> int:
     ap.add_argument("--stop", action="store_true", help="停止所有 serve / motif（含孤儿）")
     ap.add_argument("--restart", action="store_true", help="先停再起")
     ap.add_argument("--detach", action="store_true", help="起好就返回，服务独立存活（不进 Job）")
+    ap.add_argument("--force", action="store_true",
+                    help="即使检测到重复实例也强制启动（可能与现有实例抢声卡）")
     ap.add_argument("--anchor", default="auto",
                     help="生命周期锚点：auto(默认，自动识别 DSH) / none / <PID>")
     args = ap.parse_args()
@@ -377,7 +399,7 @@ def main() -> int:
     elif not args.detach:
         print("[studio] 警告：Job Object 创建失败，子进程退出依赖显式 taskkill")
 
-    procs = start_services(job, args.detach)
+    procs = start_services(job, args.detach, force=args.force)
     if args.detach:
         print("[studio] detach 模式：服务已在后台运行，本进程退出")
         return 0

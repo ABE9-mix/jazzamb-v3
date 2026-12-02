@@ -1,0 +1,60 @@
+/* ==========================================================================
+   JazzAmbient 设计令牌
+   风格概念：一条会呼吸的地平线
+   ========================================================================== */
+:root{
+  /* 颜色角色（深色） */
+  --md-surface:#0B0E12;
+  --md-surface-container-low:#10141A;
+  --md-surface-container:#151A21;
+  --md-surface-container-high:#1C232C;
+  --md-surface-container-highest:#232C37;
+  --md-on-surface:#E6EBF2;
+  --md-on-surface-variant:#A8B4C4;
+  --md-outline:#6B7A8C;
+  --md-outline-variant:#5F6F86;
+  --md-primary:#E8A33D;
+  --md-on-primary:#241703;
+  --md-primary-container:#5A3E14;
+  --md-on-primary-container:#FFDDB0;
+  --md-secondary-container:#2B3948;
+  --md-on-secondary-container:#D6E3F3;
+
+  /* 类型阶梯：56 / 32 / 20 / 16 / 14 / 12 */
+  --fs-56:56px;
+  --fs-32:32px;
+  --fs-20:20px;
+  --fs-16:16px;
+  --fs-14:14px;
+  --fs-12:12px;
+  --lh-display:1.15;
+  --lh-headline:1.25;
+  --lh-title:1.35;
+  --lh-body:1.5;
+  --lh-label:1.35;
+
+  /* 间距 4 / 8 / 12 / 16 / 24 / 32 / 48 */
+  --sp-1:4px;
+  --sp-2:8px;
+  --sp-3:12px;
+  --sp-4:16px;
+  --sp-5:24px;
+  --sp-6:32px;
+  --sp-7:48px;
+
+  /* 圆角 4 / 8 / 12 / 16 / 999 */
+  --r-4:4px;
+  --r-8:8px;
+  --r-12:12px;
+  --r-16:16px;
+  --r-full:999px;
+
+  /* 动效 */
+  --ease:cubic-bezier(.2,.8,.2,1);
+  --dur-page:400ms;
+  --dur-hover:120ms;
+  --dur-press:80ms;
+
+  --font:"Segoe UI Variable","Segoe UI","PingFang SC","Microsoft YaHei UI",system-ui,sans-serif;
+  --mono:"Cascadia Mono","Consolas","Bahnschrift",monospace;
+}

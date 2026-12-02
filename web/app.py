@@ -1001,6 +1001,15 @@ def mobile():
     return render_template("mobile.html")
 
 
+@app.get("/player")
+def _player_page():
+    """桌面播放器界面：Now Playing + MIDI 输入面板。
+
+    仅新增这一条渲染路由，其余调试台路由与逻辑保持原样。
+    """
+    return render_template("player.html")
+
+
 @app.get("/api/status")
 @_api_wrap
 def api_status():
