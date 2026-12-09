@@ -1,5 +1,7 @@
 # JazzAmbient v3
 
+> **在线发布页**：https://abe9-mix.github.io/jazzamb-v3/ ｜ **体验版下载**：https://github.com/ABE9-mix/jazzamb-v3/releases/tag/v7.1
+
 > **一句话定位**：一个常驻后台的自适应爵士氛围引擎。像房间里有一支懂分寸的乐队，根据环境与情绪持续、平滑地演奏，不抢戏、不卡顿、不依赖单一僵化技术路径。
 
 ---
