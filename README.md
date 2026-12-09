@@ -15,6 +15,7 @@
 | [硬件构想](docs/HARDWARE_CONCEPT.md) | 形态 / CMF / 传感器 / 主控 / 结构 / BOM |
 | [外观概念板](docs/concept/concept-board.html) | 三视图 + CMF 三方案（浏览器打开） |
 | [安装包说明](packaging/README_INSTALL.md) | 安装 / 启动 / 卸载 |
+| [在线部署](docs/ONLINE_DEPLOYMENT.md) | 阿里云方案、成本与在线试听服务 |
 | [流程审计](docs/FLOW_AUDIT.md) | 手机→合成全链路的矛盾清单与修复记录 |
 
 ### 安装包
