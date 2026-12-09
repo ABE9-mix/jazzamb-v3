@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" role="img" aria-label="Juke">
+  <title>Juke</title>
+  <!--
+    Juke 图标 04 · 黑胶 · 落日
+    素材：Material Design Icons · album（Apache-2.0）；Material Design Icons · weather-sunset（Apache-2.0）
+    两色：primary 100% + tint .45；无第三色、无描边装饰、无渐变。
+  -->
+  <!-- primary：黑胶盘面（album 的环），下半沉入地平线 -->
+  <path fill="#8C5312" d="M2 13.2A10 10 0 0 1 22 13.2L17.2 13.2A5.2 5.2 0 0 0 6.8 13.2Z"/>
+  <!-- tint：唱片标签 + 地平线下的两道倒影（weather-sunset 的横条） -->
+  <path fill="#8C5312" fill-opacity=".45" fill-rule="evenodd" d="M8.4 13.2A3.6 3.6 0 0 1 15.6 13.2L13.1 13.2A1.1 1.1 0 0 0 10.9 13.2ZM5 14.8H19A1 1 0 0 1 19 16.8H5A1 1 0 0 1 5 14.8ZM7 18.8H17A1 1 0 0 1 17 20.8H7A1 1 0 0 1 7 18.8Z"/>
+</svg>

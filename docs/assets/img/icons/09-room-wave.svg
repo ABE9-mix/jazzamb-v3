@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" role="img" aria-label="Juke">
+  <title>Juke</title>
+  <!--
+    Juke 图标 09 · 房间 · 声波
+    素材：Material Design Icons · home-variant-outline（Apache-2.0，去掉门洞只留墙）；Material Design Icons · sine-wave（Apache-2.0）
+    两色：primary 100% + tint .45；无第三色、无描边装饰、无渐变。
+  -->
+  <!-- tint：墙（home-variant-outline 去掉门洞，只留一圈墙） -->
+  <path fill="#E8A33D" fill-opacity=".45" fill-rule="evenodd" transform="translate(12 12) scale(1.08) translate(-12 -12)" d="M4,21V9L12,3L20,9V21H4ZM6,19V10L12,5.5L18,10V19Z"/>
+  <!-- primary：屋里的一道正弦声波 -->
+  <path fill="#E8A33D" transform="translate(12 13.2) scale(.58) translate(-12.03 -12)" d="M16.5,21C13.5,21 12.31,16.76 11.05,12.28C10.14,9.04 9,5 7.5,5C4.11,5 4,11.93 4,12H2C2,11.63 2.06,3 7.5,3C10.5,3 11.71,7.25 12.97,11.74C13.83,14.8 15,19 16.5,19C19.94,19 20.03,12.07 20.03,12H22.03C22.03,12.37 21.97,21 16.5,21Z"/>
+</svg>

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" role="img" aria-label="Juke">
+  <title>Juke</title>
+  <!--
+    Juke 图标 06 · 沙发 · 音符
+    素材：Material Design Icons · sofa（Apache-2.0）；Material Design Icons · music-note（Apache-2.0）
+    两色：primary 100% + tint .4；无第三色、无描边装饰、无渐变。
+  -->
+  <!-- tint：沙发（房间） -->
+  <path fill="#8C5312" fill-opacity=".4" transform="translate(0 1.75)" d="M12.5 7C12.5 5.89 13.39 5 14.5 5H18C19.1 5 20 5.9 20 7V9.16C18.84 9.57 18 10.67 18 11.97V14H12.5V7M6 11.96V14H11.5V7C11.5 5.89 10.61 5 9.5 5H6C4.9 5 4 5.9 4 7V9.15C5.16 9.56 6 10.67 6 11.96M20.66 10.03C19.68 10.19 19 11.12 19 12.12V15H5V12C5 10.9 4.11 10 3 10S1 10.9 1 12V17C1 18.1 1.9 19 3 19V21H5V19H19V21H21V19C22.1 19 23 18.1 23 17V12C23 10.79 21.91 9.82 20.66 10.03Z"/>
+  <!-- primary：坐在沙发上的八分音符 -->
+  <path fill="#8C5312" transform="translate(0 -1.75)" d="M12 3V13.55C11.41 13.21 10.73 13 10 13C7.79 13 6 14.79 6 17S7.79 21 10 21 14 19.21 14 17V7H18V3H12Z"/>
+</svg>

@@ -1,0 +1,187 @@
+/* ==========================================================================
+   JazzAmbient 设计令牌 · Material 3 Expressive
+   参考 qiin2333/moonlight-vplus 的实现思路：
+     · 深浅色 + 系统跟随，强调色可"跟随内容"
+     · 形状阶梯 4 / 8 / 12 / 16 / 20 / 24
+     · 弹簧动效（stiffness 800 / press scale 0.97 / focus 1.02）
+     · 色调层（surface-container 递进）+ 内缘高光，不靠阴影堆层级
+   ========================================================================== */
+:root{
+  /* ---------- 颜色角色（深色，默认） ---------- */
+  --md-surface:#0B0E12;
+  --md-surface-container-lowest:#07090D;
+  --md-surface-container-low:#10141A;
+  --md-surface-container:#151A21;
+  --md-surface-container-high:#1C232C;
+  --md-surface-container-highest:#232C37;
+  --md-on-surface:#E6EBF2;
+  --md-on-surface-variant:#A8B4C4;
+  --md-outline:#6B7A8C;
+  --md-outline-variant:#3E4A5A;
+  --md-primary:#E8A33D;
+  --md-on-primary:#241703;
+  --md-primary-container:color-mix(in srgb, var(--md-primary) 26%, var(--md-surface));
+  --md-on-primary-container:color-mix(in srgb, var(--md-primary) 8%, var(--md-on-surface));
+  --md-secondary-container:#2B3948;
+  --md-on-secondary-container:#D6E3F3;
+  --md-error:#F2B8B5;
+  --md-rim:rgba(255,255,255,.07);
+  --md-rim-strong:rgba(255,255,255,.12);
+  --md-state-hover:rgba(230,235,242,.08);
+  --md-state-focus:rgba(230,235,242,.12);
+  --md-state-press:rgba(230,235,242,.14);
+  --md-scrim:rgba(0,0,0,.55);
+
+  /* ---------- 类型阶梯 56 / 32 / 20 / 16 / 14 / 12 ---------- */
+  --fs-56:56px;
+  --fs-32:32px;
+  --fs-20:20px;
+  --fs-16:16px;
+  --fs-14:14px;
+  --fs-12:12px;
+  --lh-display:1.12;
+  --lh-headline:1.24;
+  --lh-title:1.35;
+  --lh-body:1.5;
+  --lh-label:1.35;
+
+  /* ---------- 间距 4 / 8 / 12 / 16 / 24 / 32 / 48 ---------- */
+  --sp-1:4px;
+  --sp-2:8px;
+  --sp-3:12px;
+  --sp-4:16px;
+  --sp-5:24px;
+  --sp-6:32px;
+  --sp-7:48px;
+
+  /* ---------- 形状 4 / 8 / 12 / 16 / 20 / 24 / full ---------- */
+  --r-4:4px;
+  --r-8:8px;
+  --r-12:12px;
+  --r-16:16px;
+  --r-20:20px;
+  --r-24:24px;
+  --r-full:999px;
+
+  /* ---------- 动效：弹簧近似 ---------- */
+  /* stiffness 800 / damping 0.65 的位移曲线，Chromium 支持 linear() */
+  --spring:linear(0, .006, .025, .058, .101, .154, .214, .279, .347, .416, .484, .549,
+    .610, .666, .717, .762, .801, .835, .864, .888, .908, .925, .939, .951, .960,
+    .968, .974, .980, .985, .989, .993, .997, 1.001, 1.004, 1.007, 1.009, 1.011,
+    1.012, 1.012, 1.012, 1.011, 1.010, 1.009, 1.007, 1.005, 1.003, 1.001, 1.000,
+    .999, .998, .998, .998, .999, .999, 1.000, 1.000, 1);
+  --ease:cubic-bezier(.2,0,0,1);
+  --dur-page:380ms;
+  --dur-hover:140ms;
+  --dur-press:110ms;
+  --press-scale:.97;
+  --focus-scale:1.02;
+
+  /* ---------- 字体 ---------- */
+  --font:"MiSans","OPPOSans","PingFang SC","HarmonyOS Sans SC","Microsoft YaHei UI",system-ui,sans-serif;
+  --mono:"Cascadia Mono","Consolas","Bahnschrift",monospace;
+}
+
+/* ---------- 浅色 ---------- */
+[data-theme="light"]{
+  --md-surface:#F7F4EF;
+  --md-surface-container-lowest:#FFFFFF;
+  --md-surface-container-low:#FCF9F4;
+  --md-surface-container:#F1ECE3;
+  --md-surface-container-high:#E8E1D6;
+  --md-surface-container-highest:#DDD4C6;
+  --md-on-surface:#1C222A;
+  --md-on-surface-variant:#4E5A68;
+  --md-outline:#7A7468;
+  --md-outline-variant:#CFC6B8;
+  --md-primary:#8C5312;
+  --md-on-primary:#FFF8EC;
+  --md-primary-container:color-mix(in srgb, var(--md-primary) 22%, var(--md-surface));
+  --md-on-primary-container:color-mix(in srgb, var(--md-primary) 10%, var(--md-on-surface));
+  --md-secondary-container:#E7E0D4;
+  --md-on-secondary-container:#2C2A25;
+  --md-error:#B33A3A;
+  --md-rim:rgba(255,255,255,.72);
+  --md-rim-strong:rgba(255,255,255,.9);
+  --md-state-hover:rgba(28,34,42,.06);
+  --md-state-focus:rgba(28,34,42,.10);
+  --md-state-press:rgba(28,34,42,.12);
+  --md-scrim:rgba(40,34,26,.35);
+}
+
+/* ==========================================================================
+   Material Web Components（@material/web 2.5）系统令牌映射
+   官方组件读 --md-sys-color-* / --md-sys-shape-*，这里把它们接到本项目的
+   语义变量上，深浅色与强调色切换时组件自动跟随。
+   ========================================================================== */
+:root,
+[data-theme="light"]{
+  --md-sys-color-primary:var(--md-primary);
+  --md-sys-color-on-primary:var(--md-on-primary);
+  --md-sys-color-primary-container:var(--md-primary-container);
+  --md-sys-color-on-primary-container:var(--md-on-primary-container);
+  --md-sys-color-secondary:var(--md-on-surface-variant);
+  --md-sys-color-on-secondary:var(--md-surface);
+  --md-sys-color-secondary-container:var(--md-secondary-container);
+  --md-sys-color-on-secondary-container:var(--md-on-secondary-container);
+  --md-sys-color-tertiary:var(--md-primary);
+  --md-sys-color-on-tertiary:var(--md-on-primary);
+  --md-sys-color-surface:var(--md-surface);
+  --md-sys-color-on-surface:var(--md-on-surface);
+  --md-sys-color-on-surface-variant:var(--md-on-surface-variant);
+  --md-sys-color-surface-dim:var(--md-surface-container-lowest);
+  --md-sys-color-surface-bright:var(--md-surface-container-highest);
+  --md-sys-color-surface-container-lowest:var(--md-surface-container-lowest);
+  --md-sys-color-surface-container-low:var(--md-surface-container-low);
+  --md-sys-color-surface-container:var(--md-surface-container);
+  --md-sys-color-surface-container-high:var(--md-surface-container-high);
+  --md-sys-color-surface-container-highest:var(--md-surface-container-highest);
+  --md-sys-color-surface-variant:var(--md-surface-container-high);
+  --md-sys-color-outline:var(--md-outline);
+  --md-sys-color-outline-variant:var(--md-outline-variant);
+  --md-sys-color-error:var(--md-error);
+  --md-sys-color-on-error:var(--md-surface);
+  --md-sys-color-shadow:#000;
+  --md-sys-color-scrim:#000;
+  --md-sys-color-inverse-surface:var(--md-on-surface);
+  --md-sys-color-inverse-on-surface:var(--md-surface);
+  --md-sys-color-inverse-primary:var(--md-primary-container);
+
+  --md-sys-shape-corner-none:0px;
+  --md-sys-shape-corner-extra-small:var(--r-4);
+  --md-sys-shape-corner-small:var(--r-8);
+  --md-sys-shape-corner-medium:var(--r-12);
+  --md-sys-shape-corner-large:var(--r-16);
+  --md-sys-shape-corner-extra-large:var(--r-24);
+  --md-sys-shape-corner-full:var(--r-full);
+
+  --md-sys-typescale-label-large-size:var(--fs-14);
+  --md-sys-typescale-label-medium-size:var(--fs-12);
+  --md-sys-typescale-body-large-size:var(--fs-16);
+  --md-sys-typescale-body-medium-size:var(--fs-14);
+  --md-sys-typescale-title-large-size:var(--fs-20);
+  --md-sys-typescale-headline-small-size:var(--fs-32);
+  --md-sys-typescale-display-small-size:var(--fs-56);
+}
+
+/* 官方组件统一用项目字体 */
+md-filled-button,md-filled-tonal-button,md-outlined-button,md-text-button,md-elevated-button,
+md-icon-button,md-filled-icon-button,md-filled-tonal-icon-button,md-fab,
+md-slider,md-switch,md-list,md-list-item,md-dialog,md-tabs,md-primary-tab,md-secondary-tab,
+md-chip-set,md-filter-chip,md-assist-chip,md-suggestion-chip,md-linear-progress,md-divider,
+md-icon,md-radio,md-outlined-segmented-button-set,md-outlined-segmented-button,
+md-filled-card,md-outlined-card,md-badge{
+  font-family:var(--font);
+}
+md-icon{--md-icon-font-size:24px}
+
+/* ==========================================================================
+   M3 组件尺寸补丁（追加，不改动以上既有变量）
+   官方按钮默认 40px，这里统一抬到 48px；FAB 由 .play-fab 单独设 64px。
+   ========================================================================== */
+md-icon{--md-icon-size:24px}
+md-filled-button{--md-filled-button-container-height:48px}
+md-filled-tonal-button{--md-filled-tonal-button-container-height:48px}
+md-outlined-button{--md-outlined-button-container-height:48px}
+md-text-button{--md-text-button-container-height:48px}
+md-elevated-button{--md-elevated-button-container-height:48px}
