@@ -108,3 +108,80 @@
   --md-state-press:rgba(28,34,42,.12);
   --md-scrim:rgba(40,34,26,.35);
 }
+
+/* ==========================================================================
+   Material Web Components（@material/web 2.5）系统令牌映射
+   官方组件读 --md-sys-color-* / --md-sys-shape-*，这里把它们接到本项目的
+   语义变量上，深浅色与强调色切换时组件自动跟随。
+   ========================================================================== */
+:root,
+[data-theme="light"]{
+  --md-sys-color-primary:var(--md-primary);
+  --md-sys-color-on-primary:var(--md-on-primary);
+  --md-sys-color-primary-container:var(--md-primary-container);
+  --md-sys-color-on-primary-container:var(--md-on-primary-container);
+  --md-sys-color-secondary:var(--md-on-surface-variant);
+  --md-sys-color-on-secondary:var(--md-surface);
+  --md-sys-color-secondary-container:var(--md-secondary-container);
+  --md-sys-color-on-secondary-container:var(--md-on-secondary-container);
+  --md-sys-color-tertiary:var(--md-primary);
+  --md-sys-color-on-tertiary:var(--md-on-primary);
+  --md-sys-color-surface:var(--md-surface);
+  --md-sys-color-on-surface:var(--md-on-surface);
+  --md-sys-color-on-surface-variant:var(--md-on-surface-variant);
+  --md-sys-color-surface-dim:var(--md-surface-container-lowest);
+  --md-sys-color-surface-bright:var(--md-surface-container-highest);
+  --md-sys-color-surface-container-lowest:var(--md-surface-container-lowest);
+  --md-sys-color-surface-container-low:var(--md-surface-container-low);
+  --md-sys-color-surface-container:var(--md-surface-container);
+  --md-sys-color-surface-container-high:var(--md-surface-container-high);
+  --md-sys-color-surface-container-highest:var(--md-surface-container-highest);
+  --md-sys-color-surface-variant:var(--md-surface-container-high);
+  --md-sys-color-outline:var(--md-outline);
+  --md-sys-color-outline-variant:var(--md-outline-variant);
+  --md-sys-color-error:var(--md-error);
+  --md-sys-color-on-error:var(--md-surface);
+  --md-sys-color-shadow:#000;
+  --md-sys-color-scrim:#000;
+  --md-sys-color-inverse-surface:var(--md-on-surface);
+  --md-sys-color-inverse-on-surface:var(--md-surface);
+  --md-sys-color-inverse-primary:var(--md-primary-container);
+
+  --md-sys-shape-corner-none:0px;
+  --md-sys-shape-corner-extra-small:var(--r-4);
+  --md-sys-shape-corner-small:var(--r-8);
+  --md-sys-shape-corner-medium:var(--r-12);
+  --md-sys-shape-corner-large:var(--r-16);
+  --md-sys-shape-corner-extra-large:var(--r-24);
+  --md-sys-shape-corner-full:var(--r-full);
+
+  --md-sys-typescale-label-large-size:var(--fs-14);
+  --md-sys-typescale-label-medium-size:var(--fs-12);
+  --md-sys-typescale-body-large-size:var(--fs-16);
+  --md-sys-typescale-body-medium-size:var(--fs-14);
+  --md-sys-typescale-title-large-size:var(--fs-20);
+  --md-sys-typescale-headline-small-size:var(--fs-32);
+  --md-sys-typescale-display-small-size:var(--fs-56);
+}
+
+/* 官方组件统一用项目字体 */
+md-filled-button,md-filled-tonal-button,md-outlined-button,md-text-button,md-elevated-button,
+md-icon-button,md-filled-icon-button,md-filled-tonal-icon-button,md-fab,
+md-slider,md-switch,md-list,md-list-item,md-dialog,md-tabs,md-primary-tab,md-secondary-tab,
+md-chip-set,md-filter-chip,md-assist-chip,md-suggestion-chip,md-linear-progress,md-divider,
+md-icon,md-radio,md-outlined-segmented-button-set,md-outlined-segmented-button,
+md-filled-card,md-outlined-card,md-badge{
+  font-family:var(--font);
+}
+md-icon{--md-icon-font-size:24px}
+
+/* ==========================================================================
+   M3 组件尺寸补丁（追加，不改动以上既有变量）
+   官方按钮默认 40px，这里统一抬到 48px；FAB 由 .play-fab 单独设 64px。
+   ========================================================================== */
+md-icon{--md-icon-size:24px}
+md-filled-button{--md-filled-button-container-height:48px}
+md-filled-tonal-button{--md-filled-tonal-button-container-height:48px}
+md-outlined-button{--md-outlined-button-container-height:48px}
+md-text-button{--md-text-button-container-height:48px}
+md-elevated-button{--md-elevated-button-container-height:48px}

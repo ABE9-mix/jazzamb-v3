@@ -1,0 +1,18 @@
+# M3 Relayout — READY
+
+- 完成时间: 2026-12-09 10:27 (Asia/Shanghai)
+- 负责文件:
+  - web/templates/player.html（重写为 M3 App Shell）
+  - web/templates/components.css（保留 titlebar/screen/snackbar，移除自绘按钮/滑块/开关/分段/胶囊）
+  - web/templates/tokens.css（追加 M3 组件尺寸补丁，未删既有变量）
+  - web/templates/m3-shell.css（新增：导航轨 + 内容区 + 组件无边框/组件令牌）
+- 依赖: web/static/m3/jc-m3.js（@material/web 2.5，ESM bundle，未改动）
+- 布局: 44px 自绘标题栏（保留） + 88px 左侧导航轨（现在/演奏/设置） + 内容区（面板切换 180ms 淡入，max 1120px 居中）
+- 视觉规范（Lead 追加）: 去 1px 描边/分割线；层次靠 surface-container 色阶；设置为一整块 md-list 容器；分段改为自绘 tonal（无描边）；气氛胶囊改 elevated（无描边）；仅保留焦点环、滑块轨道、进度条与标题栏窗口边界线
+- 预览参数: ?screen=now|play|settings|onboarding ; ?theme=dark|light ; ?accent=brand|stage
+- 验收:
+  - python -m py_compile web/app.py -> OK
+  - serve.py --port 5506 --no-audio 启动，/api/health OK（未触碰 5400/5401）
+  - check_design（1280x800 & 1024x700）now-dark / now-light / play-dark / settings-dark / onboarding-dark 全部 0 问题
+  - Edge headless 截图确认 md-* 组件真实渲染（fab/slider/switch/chip/segmented 均由 M3 渲染）
+- 截图: web/.runtime/m3/{now-dark,now-light,play,play-melody,settings,onboarding}.png ; data/m3check.png
