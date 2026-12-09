@@ -18,3 +18,7 @@ dist/stage/
 dist/*.zip
 dist/*.txt
 dist/*.log
+
+# 体验版构建产物
+build_trial/
+dist_trial/

@@ -99,7 +99,7 @@ Write-Info "项目根目录 : $root"
 Write-Info "暂存目录   : $stageDir"
 Write-Info "输出 ZIP   : $zipPath"
 
-$requiredFiles = @("serve.py", "motif_server.py", "studio.py", "run.py")
+$requiredFiles = @("serve.py", "motif_server.py", "studio.py", "run.py", "desktop_app.py", "trial_boot.py")
 foreach ($name in $requiredFiles) {
     $full = Join-Path $root $name
     if (-not (Test-Path $full)) { throw "缺少必需源码文件: $full" }

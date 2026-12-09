@@ -60,7 +60,10 @@ except Exception:
 
 PROTOCOL_VERSION = "1.0"
 SCHEMA_VERSION = 2
-DEFAULT_MOTIF_FILE = ROOT / "data" / "motifs" / "current.json"
+DEFAULT_MOTIF_FILE = Path(os.environ.get(
+    "JAZZAMB_MOTIF_FILE",
+    str(ROOT / "data" / "motifs" / "current.json"),
+))
 MOBILE_TEMPLATE = ROOT / "web" / "templates" / "mobile.html"
 DEFAULT_SSL_CERT = ROOT / "data" / "certs" / "motif-cert.pem"
 DEFAULT_SSL_KEY = ROOT / "data" / "certs" / "motif-key.pem"

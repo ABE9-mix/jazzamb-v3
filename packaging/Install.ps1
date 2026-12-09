@@ -362,7 +362,7 @@ $cmdLines = @(
     "if not exist ""%PY%"" set ""PY=python""",
     "cd /d ""%ROOT%""",
     "if ""%~1""=="""" (",
-    "    ""%PY%"" ""%ROOT%studio.py"" --anchor none",
+    "    ""%PY%"" ""%ROOT%desktop_app.py""",
     ") else (",
     "    ""%PY%"" ""%ROOT%serve.py"" %*",
     ")",
@@ -433,7 +433,7 @@ Write-Host ""
 Write-Host "启动方式：" -ForegroundColor Cyan
 Write-Host "  1. 双击桌面/开始菜单的 JazzAmbient 快捷方式；"
 Write-Host "  2. 或双击安装目录下的 JazzAmbient.cmd；"
-Write-Host "  3. 浏览器打开 http://127.0.0.1:5400（默认端口）。"
+Write-Host "  3. 直接运行 desktop_app.py 打开桌面播放器。"
 Write-Host ""
 Write-Host "临时端口测试（不占用默认 5400）：" -ForegroundColor Cyan
 Write-Host ('  "' + $cmdPath + '" --port 5498 --no-audio')

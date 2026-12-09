@@ -60,6 +60,11 @@ from jazzamb.engine.arrangement import build_arrangement, ArrangementGenerator
 #: stem 渲染目录。可用 JAZZAMB_STEM_DIR 覆盖 —— 起第二个实例做端到端验证时
 #: 指向临时目录，避免覆盖正在播放的实例所用的 WAV。
 OUT = Path(os.environ.get("JAZZAMB_STEM_DIR", str(ROOT / "data" / "segments" / "stems")))
+
+#: 生成后端：transformer（完整版，需 446MB 模型）/ rag（体验版，纯规则，秒级启动）
+BACKEND = os.environ.get("JAZZAMB_BACKEND", "transformer").strip().lower()
+if BACKEND not in ("transformer", "rag"):
+    BACKEND = "transformer"
 OUT.mkdir(parents=True, exist_ok=True)
 
 SR = 44100
@@ -993,7 +998,7 @@ def _build_stems(plan):
         print(f"[serve] stem 缓存读取已关闭（--no-cache），本次仍会写回 {key}", flush=True)
 
     t_gen = time.perf_counter()
-    gen = ParallelArrangementGenerator(plan, seed=seed, backend="transformer")
+    gen = ParallelArrangementGenerator(plan, seed=seed, backend=BACKEND)
     stems = gen.batch_generate()
     gen_sec = time.perf_counter() - t_gen
 
