@@ -8,7 +8,7 @@ from pathlib import Path
 
 import websockets
 
-PORT = 9403
+PORT = 9404
 OUT = Path(r"F:\Audio\jazzamb-v3\data")
 
 JS_CLICK = "document.getElementById('livePlay').click(); 'clicked'"
