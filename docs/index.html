@@ -259,35 +259,7 @@
   @keyframes icon-breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.035)}}
 
   /* ===================== 实时渲染试听 ===================== */
-  .live{background:var(--surface);border-radius:var(--radius);padding:44px 40px}
-  .live-stage{height:230px;position:relative}
-  #liveSpectrum{width:100%;height:100%;display:block}
-  .live-bar{display:flex;align-items:center;gap:18px;margin-top:26px}
-  .live-play{
-    width:56px;height:56px;border-radius:50%;border:0;flex:none;cursor:pointer;
-    background:var(--accent);color:var(--mark-fg);display:grid;place-items:center;
-    transition:transform .12s ease,filter .15s ease;
-  }
-  .live-play:hover{filter:brightness(1.08)}
-  .live-play:active{transform:scale(.96)}
-  .live-play svg{width:22px;height:22px}
-  .live-track{flex:1;height:6px;border-radius:3px;background:var(--surface-3);position:relative;cursor:pointer}
-  .live-track i{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--accent);border-radius:3px}
-  .live-time{font-size:14px;color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
-  .live-chips{display:flex;gap:10px;margin-top:22px;flex-wrap:wrap}
-  .live-chip{
-    height:44px;padding:0 18px;border-radius:999px;border:0;cursor:pointer;
-    background:var(--surface-2);color:var(--muted);font-size:14px;font-family:inherit;
-    transition:background .15s ease,color .15s ease,transform .12s ease;
-  }
-  .live-chip:hover{color:var(--text)}
-  .live-chip:active{transform:scale(.97)}
-  .live-chip[aria-checked="true"]{background:var(--accent);color:var(--mark-fg);font-weight:500}
-  .live-now{margin-top:16px;font-size:14px;color:var(--muted);line-height:1.8}
-  .live-note{margin-top:26px;font-size:14px;color:var(--dim);line-height:1.95;max-width:44em}
   @media(max-width:680px){
-    .live{padding:28px 22px}
-    .live-stage{height:170px}
     .icon-tile{width:min(260px,100%)}
   }
 
@@ -297,6 +269,24 @@
   #iconCloud{position:absolute;inset:0;width:100%;height:100%;display:block}
   .icon-fallback{position:relative;z-index:1;transition:opacity .5s ease}
   .icon-tile.clouded .icon-fallback{opacity:0}
+
+
+  /* ===================== 复刻 EXE 界面的演示框 ===================== */
+  .demo-frame{
+    position:relative;width:100%;border-radius:var(--radius);overflow:hidden;
+    background:var(--surface);
+    box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 12%,transparent);
+  }
+  .demo-frame iframe{
+    display:block;border:0;width:1280px;height:800px;transform-origin:top left;
+    background:var(--surface);
+  }
+  .demo-foot{
+    margin-top:18px;display:flex;justify-content:space-between;align-items:center;
+    gap:20px;flex-wrap:wrap;font-size:14px;color:var(--dim);line-height:1.8;
+  }
+  .demo-open{color:var(--accent);white-space:nowrap}
+  .demo-open:hover{text-decoration:underline}
 
 </style>
 <script src="assets/fx/jc-pointcloud.js"></script>
@@ -367,46 +357,25 @@
 
   <!-- ================= DEMOS ================= -->
     <section id="listen">
-      <div class="wrap">
-        <div class="sec-head">
-          <div>
-            <div class="eyebrow">Listen first</div>
-            <h2>体验即时即兴音乐</h2>
-          </div>
-          <p>下面三段不是采样素材，也不是循环拼接，而是项目里完整的 Transformer 引擎逐小节生成、FluidSynth 渲染的原始结果。播放时频谱由本页实时绘制。</p>
+    <div class="wrap">
+      <div class="sec-head">
+        <div>
+          <div class="eyebrow">Live demo</div>
+          <h2>体验即时即兴音乐</h2>
         </div>
-
-        <div class="live">
-          <div class="live-stage"><canvas id="liveSpectrum" aria-label="实时频谱地平线"></canvas></div>
-          <div class="live-bar">
-            <button class="live-play" id="livePlay" type="button" aria-label="播放">
-              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
-            </button>
-            <div class="live-track" id="liveTrack"><i id="liveFill"></i></div>
-            <span class="live-time" id="liveTime">00:00 / 00:00</span>
-          </div>
-          <div class="live-chips" id="liveChips" role="radiogroup" aria-label="试听曲目">
-            <button class="live-chip" type="button" role="radio" aria-checked="true"
-                    data-src="assets/audio/demo-jp-club.mp3"
-                    data-name="日系俱乐部爵士"
-                    data-meta="Modern JP Club Jazz · 108 BPM · 32 小节">日系俱乐部爵士</button>
-            <button class="live-chip" type="button" role="radio" aria-checked="false"
-                    data-src="assets/audio/demo-us-swing.mp3"
-                    data-name="美式摇摆"
-                    data-meta="Traditional US Swing · 132 BPM · 32 小节">美式摇摆</button>
-            <button class="live-chip" type="button" role="radio" aria-checked="false"
-                    data-src="assets/audio/demo-peak.mp3"
-                    data-name="高潮段 · B"
-                    data-meta="Peak Section · 全声部进入 · 18 小节">高潮段 · B</button>
-          </div>
-          <div class="live-now" id="liveNow">选择曲目后点击播放</div>
-          <p class="live-note">
-            以上三段为完整引擎（Transformer）逐小节生成；体验版 EXE 的实时演奏默认走轻量规则引擎，启动约 2 秒。
-            需要实时 Transformer 生成，请下载完整版（含 446 MB 权重）。
-          </p>
-        </div>
+        <p>下面就是桌面版界面本身：点播放键听预录的三段引擎输出，频谱、地平线、小节号都由页面实时绘制；左侧导航轨可以切到演奏和设置。</p>
       </div>
-    </section>
+
+      <div class="demo-frame" id="demoFrame">
+        <iframe id="demoIframe" src="demo/index.html?screen=now" title="Juke 桌面版界面演示"
+                width="1280" height="800" allow="autoplay"></iframe>
+      </div>
+      <div class="demo-foot">
+        <span class="demo-hint">演示里是预录的三段引擎输出（日系俱乐部爵士 / 美式摇摆 / 高潮段），不是实时生成。</span>
+        <a class="demo-open" href="demo/index.html" target="_blank" rel="noopener">在新窗口打开完整演示</a>
+      </div>
+    </div>
+  </section>
 
   <!-- ================= IDEA ================= -->
   <section id="idea">
@@ -741,10 +710,9 @@
 
 <script>
 /* ---------- 主题色缓存 ---------- */
-const themeCache = { accent: '232,163,61', dim: '124,138,156', value: '' };
+const themeCache = { accent: '232,163,61', value: '' };
 function refreshTheme() {
-  const cs = getComputedStyle(document.documentElement);
-  const raw = cs.getPropertyValue('--accent').trim();
+  const raw = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
   if (raw && raw !== themeCache.value) {
     themeCache.value = raw;
     let h = raw.replace('#', '');
@@ -757,155 +725,22 @@ new MutationObserver(refreshTheme).observe(document.documentElement,
   { attributes: true, attributeFilter: ['data-theme'] });
 refreshTheme();
 
-/* ---------- 共享音频分析（Web Audio） ---------- */
-const audio = new Audio();
-audio.preload = 'none';
-let actx = null, analyser = null, bins = null;
-function ensureAudio() {
-  if (actx) return;
-  const AC = window.AudioContext || window.webkitAudioContext;
-  if (!AC) return;
-  actx = new AC();
-  analyser = actx.createAnalyser();
-  analyser.fftSize = 256;
-  analyser.smoothingTimeConstant = 0.8;
-  bins = new Uint8Array(analyser.frequencyBinCount);
-  try {
-    actx.createMediaElementSource(audio).connect(analyser);
-    analyser.connect(actx.destination);
-  } catch (e) { analyser = null; }
+const demoFrame = document.getElementById('demoFrame');
+const demoIframe = document.getElementById('demoIframe');
+/* 演示框初始主题跟随本页 */
+if (demoIframe) {
+  const th = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+  demoIframe.src = 'demo/index.html?screen=now&theme=' + th;
 }
-let silentFrames = 0;
-/* 降级曲线：按播放时间推算的占位频谱，仅在分析器拿不到数据时使用 */
-function fallbackBands(count, t) {
-  const out = new Array(count);
-  for (let i = 0; i < count; i++) {
-    const f = i / count;
-    const env = Math.pow(1 - f, 1.6);
-    const wob = 0.55 + 0.45 * Math.sin(t * 5.1 + i * 0.42) * Math.sin(t * 2.3 + i * 0.13);
-    out[i] = Math.max(0, env * wob * 0.72);
-  }
-  return out;
+function fitDemo() {
+  if (!demoFrame || !demoIframe) return;
+  const w = demoFrame.clientWidth;
+  const scale = Math.min(1, w / 1280);
+  demoIframe.style.transform = 'scale(' + scale + ')';
+  demoFrame.style.height = Math.round(800 * scale) + 'px';
 }
-function readBands(count, playing) {
-  const out = new Array(count).fill(0);
-  if (analyser) {
-    analyser.getByteFrequencyData(bins);
-    const step = Math.max(1, Math.floor(bins.length * 0.72 / count));
-    let energy = 0;
-    for (let i = 0; i < count; i++) {
-      let peak = 0;
-      for (let k = 0; k < step; k++) {
-        const v = bins[Math.min(bins.length - 1, i * step + k)] || 0;
-        if (v > peak) peak = v;
-      }
-      out[i] = peak / 255;
-      energy += out[i];
-    }
-    silentFrames = energy > 0.001 ? 0 : silentFrames + 1;
-  } else {
-    silentFrames = 999;
-  }
-  if (playing && silentFrames > 20) {
-    return fallbackBands(count, audio.currentTime || 0);
-  }
-  return out;
-}
-function audioLevel(bands) {
-  let sum = 0;
-  for (let i = 0; i < bands.length; i++) sum += bands[i];
-  return bands.length ? sum / bands.length : 0;
-}
-
-/* ---------- 播放器控件 ---------- */
-const livePlay = document.getElementById('livePlay');
-const liveFill = document.getElementById('liveFill');
-const liveTime = document.getElementById('liveTime');
-const liveTrack = document.getElementById('liveTrack');
-const liveNow = document.getElementById('liveNow');
-const chips = Array.from(document.querySelectorAll('.live-chip'));
-const ICON_PLAY = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
-const ICON_PAUSE = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>';
-function fmt(sec) {
-  if (!isFinite(sec) || sec < 0) return '00:00';
-  return String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(Math.floor(sec % 60)).padStart(2, '0');
-}
-function selectTrack(chip) {
-  chips.forEach((c) => c.setAttribute('aria-checked', c === chip ? 'true' : 'false'));
-  audio.src = chip.dataset.src;
-  audio.load();
-  liveNow.textContent = chip.dataset.name + ' — ' + chip.dataset.meta;
-  liveFill.style.width = '0%';
-  liveTime.textContent = '00:00 / 00:00';
-  livePlay.innerHTML = ICON_PLAY;
-  livePlay.setAttribute('aria-label', '播放 ' + chip.dataset.name);
-}
-chips.forEach((c) => c.addEventListener('click', () => {
-  const wasPlaying = !audio.paused && audio.currentSrc;
-  selectTrack(c);
-  if (wasPlaying) { audio.play().catch(() => {}); }
-}));
-livePlay.addEventListener('click', () => {
-  ensureAudio();
-  if (actx && actx.state === 'suspended') actx.resume();
-  if (!audio.src) selectTrack(chips[0]);
-  if (audio.paused) audio.play().catch(() => {}); else audio.pause();
-});
-audio.addEventListener('play', () => { livePlay.innerHTML = ICON_PAUSE; livePlay.setAttribute('aria-label', '暂停'); });
-audio.addEventListener('pause', () => { livePlay.innerHTML = ICON_PLAY; });
-audio.addEventListener('timeupdate', () => {
-  if (!audio.duration) return;
-  liveFill.style.width = (audio.currentTime / audio.duration * 100) + '%';
-  liveTime.textContent = fmt(audio.currentTime) + ' / ' + fmt(audio.duration);
-});
-audio.addEventListener('ended', () => { livePlay.innerHTML = ICON_PLAY; liveFill.style.width = '0%'; });
-liveTrack.addEventListener('click', (e) => {
-  if (!audio.duration) return;
-  const r = liveTrack.getBoundingClientRect();
-  audio.currentTime = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * audio.duration;
-});
-selectTrack(chips[0]);
-
-/* ---------- 频谱地平线（试听区） ---------- */
-const specCanvas = document.getElementById('liveSpectrum');
-const specCtx = specCanvas.getContext('2d');
-const BARS = 48;
-const cur = new Float32Array(BARS);
-function sizeCanvas(cv) {
-  const r = cv.getBoundingClientRect();
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  cv.width = Math.max(1, Math.round(r.width * dpr));
-  cv.height = Math.max(1, Math.round(r.height * dpr));
-  return { w: r.width, h: r.height, dpr };
-}
-let specSize = sizeCanvas(specCanvas);
-function drawSpectrum(bands, playing) {
-  const { w, h, dpr } = specSize;
-  specCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  specCtx.clearRect(0, 0, w, h);
-  const base = h - 26;
-  let max = 0;
-  for (let i = 0; i < BARS; i++) {
-    const goal = playing ? bands[i] : 0;
-    cur[i] += (goal - cur[i]) * (goal > cur[i] ? 0.42 : 0.09);
-    if (cur[i] > max) max = cur[i];
-  }
-  const rgb = themeCache.accent;
-  specCtx.fillStyle = 'rgba(' + rgb + ',0.28)';
-  specCtx.fillRect(0, base, w, 1);
-  const gap = 3;
-  const bw = Math.max(2, (w - gap * (BARS - 1)) / BARS);
-  const usable = Math.max(24, base - 20);
-  for (let i = 0; i < BARS; i++) {
-    const x = i * (bw + gap);
-    const bh = Math.max(2, cur[i] * usable);
-    const alpha = 1 - (i / BARS) * 0.5;
-    specCtx.fillStyle = 'rgba(' + rgb + ',' + alpha.toFixed(3) + ')';
-    specCtx.fillRect(x, base - bh, bw, bh);
-    specCtx.fillStyle = 'rgba(' + rgb + ',0.10)';
-    specCtx.fillRect(x, base + 3, bw, Math.min(18, bh * 0.35));
-  }
-}
+fitDemo();
+window.addEventListener('resize', () => { fitDemo(); if (iconCloud) iconCloud.resize(); });
 
 /* ---------- Hero 图标：点云聚合（3D-ready，见 jc-pointcloud.js） ---------- */
 /* 图标 08 · J = 萨克斯 —— 轮廓取自 Material Design Icons · saxophone（Apache-2.0），水平镜像 */
@@ -919,42 +754,33 @@ const JUKE_ICON = {
   ]
 };
 let iconCloud = null;
-function initIconCloud() {
+(function initIconCloud() {
   const cv = document.getElementById('iconCloud');
   const tile = document.getElementById('iconTile');
   if (!cv || !window.JukePointCloud) return;
   try {
     const src = JukePointCloud.sampleIcon(JUKE_ICON, { size: 200 });
     iconCloud = new JukePointCloud.PointCloud(cv, {
-      dist: 2.7,
-      tintSize: 1.9,
-      tintAlpha: 0.42,
+      dist: 2.7, tintSize: 1.9, tintAlpha: 0.42,
       accent: themeCache.accent,
       onReady: function () { if (tile) tile.classList.add('clouded'); }
     });
     iconCloud.setSource(src);
     iconCloud.start();
   } catch (e) { iconCloud = null; }
-}
-initIconCloud();
-new MutationObserver(() => { if (iconCloud) iconCloud.setAccent(themeCache.accent); })
-  .observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-
-/* ---------- 主循环 ---------- */
-const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-function frame() {
-  const playing = !audio.paused && !audio.ended && audio.currentSrc !== '';
-  const bands = readBands(BARS, playing);
-  const level = audioLevel(bands);
-  drawSpectrum(bands, playing);
-  if (iconCloud) iconCloud.setAudio(bands, playing ? level : 0);
-  requestAnimationFrame(frame);
-}
-window.addEventListener('resize', () => {
-  specSize = sizeCanvas(specCanvas);
-  if (iconCloud) iconCloud.resize();
-});
-requestAnimationFrame(frame);
+})();
+new MutationObserver(() => {
+  if (iconCloud) iconCloud.setAccent(themeCache.accent);
+  /* 页面切深浅色时同步给演示框 */
+  if (demoIframe && demoIframe.contentWindow) {
+    try {
+      demoIframe.contentWindow.postMessage({
+        type: 'juke-theme',
+        theme: document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'
+      }, '*');
+    } catch (e) { /* 忽略 */ }
+  }
+}).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
 </script>
 <script>

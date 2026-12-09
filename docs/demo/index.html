@@ -11,6 +11,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>JazzAmbient</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%23E8A33D'/%3E%3Cpath d='M9 18V5l10-2v13' fill='none' stroke='%23241703' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='6.5' cy='18' r='2.5' fill='%23241703'/%3E%3Ccircle cx='16.5' cy='16' r='2.5' fill='%23241703'/%3E%3C/svg%3E">
 <script>
 /* 首帧前先定主题，避免深→浅切换时的颜色过渡被截到（也消除 FOUC） */
 (function () {
@@ -237,6 +238,11 @@ md-filled-button[disabled]{background:transparent;color:inherit}
   .mood-bar{min-height:58px;padding-bottom:var(--sp-3)}
   .play-actions{height:76px}
 }
+</style>
+<style>
+  @font-face{font-family:"MiSans";src:url("fonts/MiSans-Light.woff2") format("woff2");font-weight:300;font-style:normal;font-display:swap}
+  @font-face{font-family:"MiSans";src:url("fonts/MiSans-Medium.woff2") format("woff2");font-weight:500;font-style:normal;font-display:swap}
+  @font-face{font-family:"MiSans";src:url("fonts/MiSans-Demibold.woff2") format("woff2");font-weight:600;font-style:normal;font-display:swap}
 </style>
 </head>
 <body>
@@ -676,6 +682,16 @@ md-filled-button[disabled]{background:transparent;color:inherit}
   function bindSeg(segEl, onChange) {
     segButtons(segEl).forEach((btn, i) => btn.addEventListener('click', () => onChange(i)));
   }
+  /* 嵌入发布页时，跟随父页面的深浅色切换 */
+  window.addEventListener('message', function (e) {
+    const msg = e.data;
+    if (!msg || msg.type !== 'juke-theme') return;
+    if (msg.theme !== 'light' && msg.theme !== 'dark') return;
+    themeMode = msg.theme;
+    try { localStorage.setItem(STORE_THEME, themeMode); } catch (err) {}
+    applyTheme();
+  });
+
   function applyTheme() {
     const resolved = themeMode === 'system'
       ? (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
@@ -1238,78 +1254,48 @@ md-filled-button[disabled]{background:transparent;color:inherit}
       }
     } catch (error) { /* 旧服务没有频谱接口时保持待命 */ }
   }
-  function roundedTopBar(ctx, x, y, width, height, radius) {
-    const r = Math.min(radius, width / 2, Math.max(0, height));
-    ctx.beginPath();
-    ctx.moveTo(x, y + height); ctx.lineTo(x, y + r);
-    ctx.quadraticCurveTo(x, y, x + r, y);
-    ctx.lineTo(x + width - r, y);
-    ctx.quadraticCurveTo(x + width, y, x + width, y + r);
-    ctx.lineTo(x + width, y + height); ctx.closePath(); ctx.fill();
-  }
   function drawSpectrum(now) {
     if (!spectrum.ctx || !spectrum.width || !spectrum.height || state.screen !== 'now') return;
     const ctx = spectrum.ctx, width = spectrum.width, height = spectrum.height;
     const elapsed = spectrum.last ? Math.min(0.1, (now - spectrum.last) / 1000) : 0.016;
     spectrum.last = now;
-    const time = now / 1000;
     ctx.setTransform(spectrum.dpr, 0, 0, spectrum.dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
+
     const running = !!state.running;
-    let maximum = 0;
-    for (let i = 0; i < 48; i++) {
+    const COLS = 48;
+    for (let i = 0; i < COLS; i++) {
       const goal = running ? spectrum.target[i] : 0;
-      const factor = goal > spectrum.current[i] ? 1 - Math.pow(1 - 0.32, elapsed * 60) : 1 - Math.pow(1 - 0.055, elapsed * 60);
+      const factor = goal > spectrum.current[i]
+        ? 1 - Math.pow(1 - 0.32, elapsed * 60)
+        : 1 - Math.pow(1 - 0.055, elapsed * 60);
       spectrum.current[i] += (goal - spectrum.current[i]) * Math.max(0, Math.min(1, factor));
-      maximum = Math.max(maximum, spectrum.current[i]);
-    }
-    const baseline = Math.max(40, height - 24);
-    ctx.fillStyle = 'rgba(' + accentRgb() + ',0.30)';
-    ctx.fillRect(0, baseline, width, 1);
-    ctx.fillStyle = 'rgba(95,111,134,0.30)';
-    [40, 200, 1000, 5000, 12000].forEach((frequency) => {
-      const x = Math.round(width * Math.log(frequency / 40) / Math.log(16000 / 40));
-      ctx.fillRect(Math.min(width - 1, Math.max(0, x)), baseline + 1, 1, 8);
-    });
-
-    const idle = spectrum.rms < 0.005 && maximum < 0.012;
-    if (idle) {
-      const x = width * (0.5 + 0.35 * Math.sin(time * (Math.PI * 2 / 8)));
-      const breath = (Math.sin(time * 0.55) + 1) / 2;
-      const glow = ctx.createRadialGradient(x, baseline, 1, x, baseline, 10 + 6 * breath);
-      glow.addColorStop(0, 'rgba(' + accentRgb() + ',' + (0.75 + 0.2 * breath).toFixed(3) + ')');
-      glow.addColorStop(0.4, 'rgba(' + accentRgb() + ',0.22)');
-      glow.addColorStop(1, 'rgba(' + accentRgb() + ',0)');
-      ctx.fillStyle = glow;
-      ctx.beginPath(); ctx.arc(x, baseline, 16 + 6 * breath, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(x, baseline, 2.2, 0, Math.PI * 2); ctx.fillStyle = 'rgba(' + accentRgb() + ',0.95)'; ctx.fill();
-      return;
     }
 
-    const gap = 2;
-    const barWidth = Math.max(1, (width - gap * 47) / 48);
-    const usable = Math.max(20, baseline - 24);
-    const reflectionBase = baseline + 1;
-    const reflectionMax = Math.max(10, height - reflectionBase - 6);
-    ctx.save();
-    ctx.filter = 'blur(6px)';
-    for (let i = 0; i < 48; i++) {
-      const value = spectrum.current[i];
-      if (value <= 0.001) continue;
-      const alpha = (0.55 + 0.45 * (1 - i / 47)) * 0.12;
-      const h = Math.max(1, value * reflectionMax * 0.7);
-      ctx.fillStyle = 'rgba(' + accentRgb() + ',' + alpha.toFixed(3) + ')';
-      ctx.fillRect(i * (barWidth + gap), reflectionBase, barWidth, h);
-    }
-    ctx.restore();
+    /* 网点阵列：48 列 × N 行，点亮高度 = 该频段电平；未点亮为暗点，待机即整片暗点 */
+    const gapR = 0.5;
+    const d = Math.max(2, width / (COLS + (COLS - 1) * gapR));
+    const pitch = d * (1 + gapR);
+    const rows = Math.max(6, Math.min(20, Math.floor((height - 6) / pitch)));
+    const gridW = COLS * pitch - d * gapR;
+    const gridH = rows * pitch - d * gapR;
+    const ox = (width - gridW) / 2;
+    const oy = height - gridH - 3;
+    const rgb = accentRgb();
+    const r = d / 2;
 
-    for (let i = 0; i < 48; i++) {
-      const value = spectrum.current[i];
-      if (value <= 0.001) continue;
-      const barHeight = Math.max(1, value * usable);
-      const alpha = 0.45 + 0.55 * (1 - i / 47);
-      ctx.fillStyle = 'rgba(' + accentRgb() + ',' + alpha.toFixed(3) + ')';
-      roundedTopBar(ctx, i * (barWidth + gap), baseline - barHeight, barWidth, barHeight, 2);
+    for (let c = 0; c < COLS; c++) {
+      const lit = spectrum.current[c] * rows;
+      const x = ox + c * pitch + r;
+      for (let k = 0; k < rows; k++) {
+        const y = oy + gridH - r - k * pitch;
+        const isLit = k + 0.5 <= lit;
+        const alpha = isLit ? (k + 1 > lit - 0.5 ? 1 : 0.82) : 0.07;
+        ctx.fillStyle = 'rgba(' + rgb + ',' + alpha.toFixed(3) + ')';
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
   }
 

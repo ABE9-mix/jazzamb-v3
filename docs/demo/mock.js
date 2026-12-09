@@ -192,8 +192,8 @@
   /* file:// 下 fetch/XHR 都被禁，而且 <audio> 指向 file:// 时 createMediaElementSource
      会因跨源输出静音（实测 analyser 全 0）。所以 file:// 走 audio/<name>.mp3.js 里的
      base64 → Blob URL（同源，Web Audio 可分析）；http(s) 直接用相对路径的 mp3。 */
-  function resolveAudioUrl(file) {
-    if (!IS_FILE) return Promise.resolve('audio/' + file);
+  function resolveAudioUrl(file, forceBlob) {
+    if (!IS_FILE && !forceBlob) return Promise.resolve('audio/' + file);
     if (urlCache[file]) return Promise.resolve(urlCache[file]);
     return loadScript('audio/' + file + '.js').then(() => {
       const bag = window.__JC_AUDIO_B64 || {};
@@ -261,6 +261,45 @@
     } catch (err) {
       /* 自动播放策略或换源打断：下一次点击再试 */
     }
+  }
+  /* 跨源兜底：被跨域 iframe 嵌入时，同源相对路径的 mp3 也会被 Web Audio 判成跨源
+     （createMediaElementSource 输出全 0）。播放中连续 2 秒「元素在走、分析器却是
+     数字静音」就改用 audio/<name>.mp3.js 里的 Blob URL，位置接着放。 */
+  let silentChecks = 0;
+  async function swapToBlob() {
+    const track = currentTrack();
+    const at = audioEl ? audioEl.currentTime : 0;
+    const wasRunning = state.running;
+    let url;
+    try { url = await resolveAudioUrl(track.file, true); } catch (err) { return; }
+    if (!audioEl) return;
+    audioEl.src = url;
+    audioEl.loop = true;
+    audioEl.load();
+    await new Promise((resolve) => {
+      let done = false;
+      const finish = () => { if (!done) { done = true; resolve(); } };
+      audioEl.addEventListener('loadedmetadata', finish, { once: true });
+      audioEl.addEventListener('error', finish, { once: true });
+      setTimeout(finish, 4000);
+    });
+    try { audioEl.currentTime = at; } catch (err) { /* 忽略 */ }
+    if (wasRunning && state.running) await startPlaybackNow();
+  }
+  if (!IS_FILE) {
+    let probe = null;
+    setInterval(() => {
+      if (!analyser || !audioEl || !state.running || audioEl.paused || audioEl.currentTime < 0.3) { silentChecks = 0; return; }
+      if (!probe || probe.length !== analyser.fftSize) probe = new Float32Array(analyser.fftSize);
+      analyser.getFloatTimeDomainData(probe);      // 自己探一次（页面不在「现在」屏时不会轮询 /api/spectrum）
+      let peak = 0;
+      for (let i = 0; i < probe.length; i++) { const abs = probe[i] < 0 ? -probe[i] : probe[i]; if (abs > peak) peak = abs; }
+      silentChecks = peak === 0 ? silentChecks + 1 : 0;
+      if (silentChecks >= 2 && audioEl.src.indexOf('blob:') !== 0) {
+        silentChecks = 0;
+        enqueue(swapToBlob);
+      }
+    }, 1000);
   }
   /* /api/rack/start：立刻置 running（UI 不等音频），实际起播排进队列 */
   function requestStart() {
@@ -347,13 +386,39 @@
     return round(barSec - (ct % barSec), 3);
   }
 
+  /* ---------- 4b. 软件渲染兜底（headless / 无 GPU） ---------- */
+  /* player.html 画频谱倒影时用 ctx.filter = 'blur(6px)'。有 GPU 时无感；但无 GPU
+     （headless --disable-gpu）下它会把主线程拖到 ~8fps，点击 / 定时器全部跟着迟滞。
+     这里只在「帧间隔连续超标」时屏蔽这一处模糊：倒影 alpha ≤ 0.12，肉眼看不出差别，
+     频谱柱、基线、刻度一律不动；有 GPU 的机器不会触发。 */
+  (function guardCanvasBlur() {
+    const proto = window.CanvasRenderingContext2D && window.CanvasRenderingContext2D.prototype;
+    const desc = proto && Object.getOwnPropertyDescriptor(proto, 'filter');
+    if (!desc || typeof desc.set !== 'function' || typeof requestAnimationFrame !== 'function') return;
+    let enabled = true, slowFrames = 0, last = 0;
+    const tick = (now) => {
+      const dt = last ? now - last : 16;
+      last = now;
+      slowFrames = dt > 45 ? slowFrames + 1 : Math.max(0, slowFrames - 2);
+      if (slowFrames >= 12) enabled = false;          // 约 1 秒的持续掉帧才判定为软件渲染
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    try {
+      Object.defineProperty(proto, 'filter', {
+        configurable: true, enumerable: desc.enumerable, get: desc.get,
+        set(value) { if (!enabled && /blur/.test(String(value))) return; desc.set.call(this, value); }
+      });
+    } catch (err) { /* 改不了就照原样画 */ }
+  })();
+
   /* ---------- 5. 频谱（SpectrumTap 的 JS 版，数据来自 AnalyserNode） ---------- */
   const spec = {
     fftSize: 2048, bands: 48, fps: 30,
     fMin: 40, fMax: 16000, dbFloor: -78, dbCeil: -22,
     attack: 0.55, release: 0.12, agcRelease: 0.995, agcFloor: 0.015, gamma: 1.7,
     values: new Float32Array(48), agc: 0.05, rms: 0, peak: 0, ts: 0, frames: 0, last: 0,
-    edges: null, freq: null, time: null, history: [], dbPeak: -200,
+    edges: null, freq: null, time: null, history: [], dbPeak: -200, rawSilent: true,
     setup(sampleRate, bins) {
       this.freq = new Float32Array(bins);
       this.time = new Float32Array(this.fftSize);
@@ -398,8 +463,9 @@
         }
         this.rms = Math.sqrt(sum / this.time.length);
         this.peak = peak;
+        this.rawSilent = peak === 0;              // 元素在播却是数字静音 = 被判成跨源
       } else {
-        this.rms = 0; this.peak = 0; this.dbPeak = -200;
+        this.rms = 0; this.peak = 0; this.dbPeak = -200; this.rawSilent = true;
       }
       /* 逐帧 AGC：跟踪本帧最强频段，慢速回落，保证弱信号也有起伏 */
       let framePeak = 0;
