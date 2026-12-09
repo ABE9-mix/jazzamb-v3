@@ -110,7 +110,7 @@
   .nav-cta:hover{filter:brightness(1.08)}
 
   /* ---------- hero ---------- */
-  .hero{padding:344px 0 122px;position:relative;overflow:hidden}
+  .hero{padding:380px 0 122px;position:relative;overflow:hidden}
   .hero::before{content:"";position:absolute;inset:-20% -10% auto auto;width:860px;height:860px;background:radial-gradient(circle,var(--accent-soft),transparent 62%);pointer-events:none}
   .hero-grid{display:grid;grid-template-columns:1.02fr .98fr;gap:88px;align-items:center;position:relative}
   .hero h1{font-size:64px;line-height:1.12;letter-spacing:-.028em;font-weight:600;max-width:12em}
@@ -235,7 +235,7 @@
   }
   @media(max-width:680px){
     .wrap,.nav-inner{padding:0 22px}
-    .hero{padding:176px 0 64px}
+    .hero{padding:120px 0 64px}
     .hero h1{font-size:42px}
     section{padding:80px 0}
     .sec-head h2{font-size:28px}
@@ -301,12 +301,13 @@
     content:"INDOOR AMBIENT\A JAZZ ENGINE";
     /* 上移到导航后方（导航是毛玻璃，横幅透过它仍然成立），不压标题与图标 */
     position:absolute;left:50%;top:26px;transform:translateX(-50%);z-index:0;
-    font-size:clamp(60px,10vw,176px);font-weight:800;font-style:italic;
+    /* 13.4vw：1440 下约 193px，"INDOOR AMBIENT" 只溢出 1~2 个字母 */
+    font-size:clamp(40px,13.4vw,232px);font-weight:800;font-style:italic;
     letter-spacing:.01em;line-height:1.04;white-space:pre;text-align:center;
     color:var(--text);opacity:.038;pointer-events:none;
   }
   @media(max-width:680px){
-    .hero::after{top:20px;font-size:clamp(40px,13vw,64px);opacity:.034}
+    .hero::after{top:20px;opacity:.034}
   }
 
 </style>
