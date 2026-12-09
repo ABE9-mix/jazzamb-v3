@@ -21,6 +21,7 @@
   @font-face{font-family:"MiSans Web";src:url("assets/fonts/MiSans-Light.woff2") format("woff2");font-weight:300;font-style:normal;font-display:swap}
   @font-face{font-family:"MiSans Web";src:url("assets/fonts/MiSans-Medium.woff2") format("woff2");font-weight:500;font-style:normal;font-display:swap}
   @font-face{font-family:"MiSans Web";src:url("assets/fonts/MiSans-Demibold.woff2") format("woff2");font-weight:600;font-style:normal;font-display:swap}
+  @font-face{font-family:"MiSans Web";src:url("assets/fonts/MiSans-Heavy.woff2") format("woff2");font-weight:800;font-style:normal;font-display:swap}
 
   /* ===================== 主题变量 ===================== */
   :root{
@@ -93,7 +94,8 @@
   header.nav{position:sticky;top:0;z-index:50;background:var(--nav-bg);backdrop-filter:blur(16px)}
   .nav-inner{max-width:var(--max);margin:0 auto;padding:0 56px;height:76px;display:flex;align-items:center;justify-content:space-between;gap:24px}
   .brand{display:flex;align-items:center;gap:12px;font-weight:500;letter-spacing:.02em;font-size:16px}
-  .mark{width:30px;height:30px;border-radius:9px;background:var(--accent);color:var(--mark-fg);display:grid;place-items:center;font-weight:600;font-size:16px}
+  .mark{width:30px;height:30px;display:grid;place-items:center;flex:none;color:var(--accent)}
+  .mark svg{width:100%;height:100%;display:block}
   .nav-links{display:flex;gap:10px;font-size:14px;color:var(--muted);font-weight:300}
   .nav-links a{padding:10px 14px;border-radius:8px;transition:.18s}
   .nav-links a:hover{color:var(--text);background:var(--surface-2)}
@@ -126,7 +128,6 @@
   .device{position:relative;border-radius:20px;overflow:hidden;border:1px solid var(--line-strong);background:var(--surface);box-shadow:var(--device-shadow)}
   .device img{width:100%}
   .device::after{content:"";position:absolute;inset:0;border-radius:20px;box-shadow:inset 0 1px 0 rgba(255,255,255,.06);pointer-events:none}
-  .device-cap{margin-top:18px;font-size:12px;color:var(--dim);display:flex;justify-content:space-between}
 
   /* ---------- section ---------- */
   section{padding:132px 0}
@@ -252,7 +253,6 @@
   /* ===================== Hero 图标 + 音频粒子背景 ===================== */
   .hero{position:relative;overflow:hidden}
   .hero-icon{margin:0;display:flex;flex-direction:column;align-items:center;gap:22px;width:100%}
-  .hero-icon .device-cap{width:100%;gap:24px}
   .icon-tile{
     width:min(340px,100%);aspect-ratio:1;border-radius:24%;
     background:linear-gradient(155deg,var(--accent-soft),transparent 72%);
@@ -294,6 +294,20 @@
   .demo-open{color:var(--accent);white-space:nowrap}
   .demo-open:hover{text-decoration:underline}
 
+
+  /* ---------- Hero 横幅背景大字（装饰性，低透明度） ---------- */
+  .hero::after{
+    content:"INDOOR AMBIENT JAZZ ENGINE";
+    /* left:50% + translateX(-50%) 保证超出屏幕时仍然居中（text-align 做不到） */
+    position:absolute;left:50%;top:74px;transform:translateX(-50%);z-index:0;
+    font-size:clamp(64px,10.4vw,180px);font-weight:800;font-style:italic;
+    letter-spacing:.01em;line-height:1;white-space:nowrap;
+    color:var(--text);opacity:.038;pointer-events:none;
+  }
+  @media(max-width:680px){
+    .hero::after{top:66px;opacity:.034}
+  }
+
 </style>
 <script src="assets/fx/jc-pointcloud.js"></script>
 </head>
@@ -301,7 +315,7 @@
 
 <header class="nav">
   <div class="nav-inner">
-    <a class="brand" href="#top"><span class="mark">J</span> Juke</a>
+    <a class="brand" href="#top"><span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-opacity=".4" d="M12 1A11 11 0 1 1 12 23A11 11 0 1 1 12 1Z"/><path fill="currentColor" transform="translate(24 0) scale(-1 1)" d="M4,2A1,1 0 0,0 3,3A1,1 0 0,0 4,4A3,3 0 0,1 7,7V8.66L7,15.5C7,19.1 9.9,22 13.5,22C17.1,22 20,19.1 20,15.5V13A1,1 0 0,0 21,12A1,1 0 0,0 20,11H14A1,1 0 0,0 13,12A1,1 0 0,0 14,13V15A1,1 0 0,1 13,16A1,1 0 0,1 12,15V11A1,1 0 0,0 13,10A1,1 0 0,0 12,9V8A1,1 0 0,0 13,7A1,1 0 0,0 12,6V5.5A3.5,3.5 0 0,0 8.5,2H4Z"/></svg></span> Juke</a>
     <nav class="nav-links">
       <a href="#listen">试听</a>
       <a href="#idea">理念</a>
@@ -330,7 +344,6 @@
     <div class="hero-fx" id="heroFx" aria-hidden="true"></div>
     <div class="wrap hero-grid">
       <div>
-        <div class="eyebrow">Indoor Ambient Jazz Engine</div>
         <h1>房间里<br>有一支<em>会听的乐队</em></h1>
         <p class="lede">
           Juke 是一台室内氛围音乐源。它不播放歌单，而是根据房间的光线、声音、有没有人，以及你随手弹下的几个音，
@@ -356,7 +369,6 @@
                     d="M4,2A1,1 0 0,0 3,3A1,1 0 0,0 4,4A3,3 0 0,1 7,7V8.66L7,15.5C7,19.1 9.9,22 13.5,22C17.1,22 20,19.1 20,15.5V13A1,1 0 0,0 21,12A1,1 0 0,0 20,11H14A1,1 0 0,0 13,12A1,1 0 0,0 14,13V15A1,1 0 0,1 13,16A1,1 0 0,1 12,15V11A1,1 0 0,0 13,10A1,1 0 0,0 12,9V8A1,1 0 0,0 13,7A1,1 0 0,0 12,6V5.5A3.5,3.5 0 0,0 8.5,2H4Z"/>
             </svg>
         </div>
-        <div class="device-cap"><span>Juke · Material 两色图标</span><span>萨克斯 / 爵士</span></div>
       </figure>
     </div>
   </section>
