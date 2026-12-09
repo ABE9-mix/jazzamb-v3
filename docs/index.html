@@ -73,7 +73,7 @@
   /* ---------- section ---------- */
   section{padding:96px 0;border-top:1px solid var(--line)}
   .sec-head{display:flex;justify-content:space-between;align-items:flex-end;gap:40px;margin-bottom:52px}
-  .sec-head h2{font-size:40px;line-height:1.18;letter-spacing:-.02em;font-weight:700;max-width:16em}
+  .sec-head h2{font-size:40px;line-height:1.18;letter-spacing:-.02em;font-weight:700;max-width:16em;text-wrap:balance}
   .sec-head p{max-width:30em;color:var(--muted);font-size:15px}
 
   /* ---------- demos ---------- */
@@ -306,7 +306,7 @@
         </article>
 
         <p class="demo-note">
-          体验版 EXE 内置同一批试听曲；实时演奏部分默认走轻量规则引擎，约为完整引擎 80% 的语汇丰富度。
+          以上三段为完整引擎（Transformer）逐小节生成；体验版 EXE 的实时演奏默认走轻量规则引擎，启动约 2 秒。
           需要实时 Transformer 生成，请下载完整版（含 446 MB 权重）。
         </p>
       </div>
@@ -356,7 +356,7 @@
       <div class="sec-head">
         <div>
           <div class="eyebrow">The loop</div>
-          <h2>用户状态 → 环境状态 → 音乐 → 用户</h2>
+          <h2 style="font-size:34px;white-space:nowrap;max-width:none">用户状态 → 环境状态 → 音乐 → 用户</h2>
         </div>
         <p>它不是“播放器 + 传感器”，而是一个闭环：房间改变音乐，音乐反过来改变房间里的人。</p>
       </div>
@@ -563,10 +563,10 @@
           <p class="sub">Windows 10/11 64 位，解压即用。实时演奏走轻量规则引擎，启动约 2 秒；完整质量试听见本页上方三段 demo。</p>
           <div class="dl-meta">
             <div><span>文件</span><span>Juke-Trial-Windows-x64.exe</span></div>
-            <div><span>体积</span><span>{{TRIAL_SIZE}}</span></div>
+            <div><span>体积</span><span>60.7 MB（63,633,120 字节）</span></div>
             <div><span>运行要求</span><span>Win10/11 · 8GB 内存 · WebView2</span></div>
           </div>
-          <a class="btn btn-primary" href="{{TRIAL_URL}}">下载体验版</a>
+          <a class="btn btn-primary" href="https://github.com/ABE9-mix/jazzamb-v3/releases/download/v7.1/Juke-Trial-Windows-x64.exe">下载体验版</a>
         </div>
 
         <div class="dl-card">
@@ -575,10 +575,10 @@
           <p class="sub">含 446 MB Transformer 权重与完整依赖，实时生成五声部爵士。首次启动约 20 秒，之后缓存命中约 1.5 秒。</p>
           <div class="dl-meta">
             <div><span>文件</span><span>Juke-Full-Setup-v7.1.zip</span></div>
-            <div><span>体积</span><span>{{FULL_SIZE}}</span></div>
+            <div><span>体积</span><span>374.4 MB</span></div>
             <div><span>运行要求</span><span>Python 3.10 · torch · 支持 CUDA 更佳</span></div>
           </div>
-          <a class="btn btn-ghost" href="{{FULL_URL}}">下载完整版</a>
+          <a class="btn btn-ghost" href="https://github.com/ABE9-mix/jazzamb-v3/releases/download/v7.1/Juke-Full-Setup-v7.1.zip">下载完整版</a>
         </div>
       </div>
 
@@ -701,25 +701,6 @@
   });
 })();
 
-/* ---------- 进入视口时淡入 ---------- */
-(function () {
-  const items = document.querySelectorAll('section .wrap > *, .demo, .scene, .shot');
-  items.forEach((el) => {
-    el.style.opacity = '0';
-    el.style.transform = 'translateY(14px)';
-    el.style.transition = 'opacity .5s ease, transform .5s cubic-bezier(.2,.8,.2,1)';
-  });
-  const io = new IntersectionObserver((entries) => {
-    entries.forEach((e) => {
-      if (e.isIntersecting) {
-        e.target.style.opacity = '1';
-        e.target.style.transform = 'none';
-        io.unobserve(e.target);
-      }
-    });
-  }, { threshold: 0.08 });
-  items.forEach((el) => io.observe(el));
-})();
 </script>
 </body>
 </html>
