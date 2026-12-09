@@ -22,3 +22,7 @@ dist/*.log
 # 体验版构建产物
 build_trial/
 dist_trial/
+
+# 前端构建依赖（不随仓库分发）
+web/m3-build/node_modules/
+web/m3-build/package-lock.json

@@ -127,7 +127,7 @@ Copy-Tree -Source (Join-Path $root "jazzamb") -Destination (Join-Path $stageDir 
 Write-Info "jazzamb\"
 
 Copy-Tree -Source (Join-Path $root "web") -Destination (Join-Path $stageDir "web") `
-    -ExcludeDirs @("__pycache__", ".runtime") -ExcludeFiles @("*.pyc", "*.pyo")
+    -ExcludeDirs @("__pycache__", ".runtime", "m3-build") -ExcludeFiles @("*.pyc", "*.pyo")
 Write-Info "web\（不含 .runtime 历史状态）"
 
 $scriptsDest = Join-Path $stageDir "scripts"
