@@ -39,6 +39,9 @@
     --nav-bg:rgba(11,14,18,.82);
     --mark-fg:#1A1206;
     --device-shadow:0 40px 90px -30px rgba(0,0,0,.85);
+  /* 演示窗两层阴影：硬（贴边，强化形状）+ 软（拉开层级） */
+  --frame-shadow-hard:0 3px 0 0 rgba(0,0,0,.9);
+  --frame-shadow-soft:0 34px 76px -26px rgba(0,0,0,.78);
     --ok:#38C172;
     --warn:#FFB020;
     --err:#E05252;
@@ -63,6 +66,8 @@
     --nav-bg:rgba(247,244,239,.86);
     --mark-fg:#FFF8EC;
     --device-shadow:0 30px 70px -30px rgba(60,45,25,.35);
+  --frame-shadow-hard:0 3px 0 0 rgba(60,45,25,.34);
+  --frame-shadow-soft:0 34px 76px -26px rgba(60,45,25,.30);
     --ok:#1E7A46;
     --warn:#8A5A00;
     --err:#B33A3A;
@@ -275,7 +280,8 @@
   .demo-frame{
     position:relative;width:100%;border-radius:var(--radius);overflow:hidden;
     background:var(--surface);
-    box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 12%,transparent);
+    /* 硬阴影在上（贴边、零模糊，强化圆角矩形的形状），软阴影在下（拉开与背景的层级） */
+    box-shadow:var(--frame-shadow-hard),var(--frame-shadow-soft);
   }
   .demo-frame iframe{
     display:block;border:0;width:1280px;height:800px;transform-origin:top left;
