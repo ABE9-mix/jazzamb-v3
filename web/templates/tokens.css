@@ -1,10 +1,15 @@
 /* ==========================================================================
-   JazzAmbient 设计令牌
-   风格概念：一条会呼吸的地平线
+   JazzAmbient 设计令牌 · Material 3 Expressive
+   参考 qiin2333/moonlight-vplus 的实现思路：
+     · 深浅色 + 系统跟随，强调色可"跟随内容"
+     · 形状阶梯 4 / 8 / 12 / 16 / 20 / 24
+     · 弹簧动效（stiffness 800 / press scale 0.97 / focus 1.02）
+     · 色调层（surface-container 递进）+ 内缘高光，不靠阴影堆层级
    ========================================================================== */
 :root{
-  /* 颜色角色（深色） */
+  /* ---------- 颜色角色（深色，默认） ---------- */
   --md-surface:#0B0E12;
+  --md-surface-container-lowest:#07090D;
   --md-surface-container-low:#10141A;
   --md-surface-container:#151A21;
   --md-surface-container-high:#1C232C;
@@ -12,28 +17,35 @@
   --md-on-surface:#E6EBF2;
   --md-on-surface-variant:#A8B4C4;
   --md-outline:#6B7A8C;
-  --md-outline-variant:#5F6F86;
+  --md-outline-variant:#3E4A5A;
   --md-primary:#E8A33D;
   --md-on-primary:#241703;
-  --md-primary-container:#5A3E14;
-  --md-on-primary-container:#FFDDB0;
+  --md-primary-container:color-mix(in srgb, var(--md-primary) 26%, var(--md-surface));
+  --md-on-primary-container:color-mix(in srgb, var(--md-primary) 8%, var(--md-on-surface));
   --md-secondary-container:#2B3948;
   --md-on-secondary-container:#D6E3F3;
+  --md-error:#F2B8B5;
+  --md-rim:rgba(255,255,255,.07);
+  --md-rim-strong:rgba(255,255,255,.12);
+  --md-state-hover:rgba(230,235,242,.08);
+  --md-state-focus:rgba(230,235,242,.12);
+  --md-state-press:rgba(230,235,242,.14);
+  --md-scrim:rgba(0,0,0,.55);
 
-  /* 类型阶梯：56 / 32 / 20 / 16 / 14 / 12 */
+  /* ---------- 类型阶梯 56 / 32 / 20 / 16 / 14 / 12 ---------- */
   --fs-56:56px;
   --fs-32:32px;
   --fs-20:20px;
   --fs-16:16px;
   --fs-14:14px;
   --fs-12:12px;
-  --lh-display:1.15;
-  --lh-headline:1.25;
+  --lh-display:1.12;
+  --lh-headline:1.24;
   --lh-title:1.35;
   --lh-body:1.5;
   --lh-label:1.35;
 
-  /* 间距 4 / 8 / 12 / 16 / 24 / 32 / 48 */
+  /* ---------- 间距 4 / 8 / 12 / 16 / 24 / 32 / 48 ---------- */
   --sp-1:4px;
   --sp-2:8px;
   --sp-3:12px;
@@ -42,19 +54,57 @@
   --sp-6:32px;
   --sp-7:48px;
 
-  /* 圆角 4 / 8 / 12 / 16 / 999 */
+  /* ---------- 形状 4 / 8 / 12 / 16 / 20 / 24 / full ---------- */
   --r-4:4px;
   --r-8:8px;
   --r-12:12px;
   --r-16:16px;
+  --r-20:20px;
+  --r-24:24px;
   --r-full:999px;
 
-  /* 动效 */
-  --ease:cubic-bezier(.2,.8,.2,1);
-  --dur-page:400ms;
-  --dur-hover:120ms;
-  --dur-press:80ms;
+  /* ---------- 动效：弹簧近似 ---------- */
+  /* stiffness 800 / damping 0.65 的位移曲线，Chromium 支持 linear() */
+  --spring:linear(0, .006, .025, .058, .101, .154, .214, .279, .347, .416, .484, .549,
+    .610, .666, .717, .762, .801, .835, .864, .888, .908, .925, .939, .951, .960,
+    .968, .974, .980, .985, .989, .993, .997, 1.001, 1.004, 1.007, 1.009, 1.011,
+    1.012, 1.012, 1.012, 1.011, 1.010, 1.009, 1.007, 1.005, 1.003, 1.001, 1.000,
+    .999, .998, .998, .998, .999, .999, 1.000, 1.000, 1);
+  --ease:cubic-bezier(.2,0,0,1);
+  --dur-page:380ms;
+  --dur-hover:140ms;
+  --dur-press:110ms;
+  --press-scale:.97;
+  --focus-scale:1.02;
 
-  --font:"Segoe UI Variable","Segoe UI","PingFang SC","Microsoft YaHei UI",system-ui,sans-serif;
+  /* ---------- 字体 ---------- */
+  --font:"MiSans","OPPOSans","PingFang SC","HarmonyOS Sans SC","Microsoft YaHei UI",system-ui,sans-serif;
   --mono:"Cascadia Mono","Consolas","Bahnschrift",monospace;
+}
+
+/* ---------- 浅色 ---------- */
+[data-theme="light"]{
+  --md-surface:#F7F4EF;
+  --md-surface-container-lowest:#FFFFFF;
+  --md-surface-container-low:#FCF9F4;
+  --md-surface-container:#F1ECE3;
+  --md-surface-container-high:#E8E1D6;
+  --md-surface-container-highest:#DDD4C6;
+  --md-on-surface:#1C222A;
+  --md-on-surface-variant:#4E5A68;
+  --md-outline:#7A7468;
+  --md-outline-variant:#CFC6B8;
+  --md-primary:#8C5312;
+  --md-on-primary:#FFF8EC;
+  --md-primary-container:color-mix(in srgb, var(--md-primary) 22%, var(--md-surface));
+  --md-on-primary-container:color-mix(in srgb, var(--md-primary) 10%, var(--md-on-surface));
+  --md-secondary-container:#E7E0D4;
+  --md-on-secondary-container:#2C2A25;
+  --md-error:#B33A3A;
+  --md-rim:rgba(255,255,255,.72);
+  --md-rim-strong:rgba(255,255,255,.9);
+  --md-state-hover:rgba(28,34,42,.06);
+  --md-state-focus:rgba(28,34,42,.10);
+  --md-state-press:rgba(28,34,42,.12);
+  --md-scrim:rgba(40,34,26,.35);
 }
