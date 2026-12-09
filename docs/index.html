@@ -778,18 +778,39 @@ function ensureAudio() {
     analyser.connect(actx.destination);
   } catch (e) { analyser = null; }
 }
-function readBands(count) {
-  const out = new Array(count).fill(0);
-  if (!analyser) return out;
-  analyser.getByteFrequencyData(bins);
-  const step = Math.max(1, Math.floor(bins.length * 0.72 / count));
+let silentFrames = 0;
+/* 降级曲线：按播放时间推算的占位频谱，仅在分析器拿不到数据时使用 */
+function fallbackBands(count, t) {
+  const out = new Array(count);
   for (let i = 0; i < count; i++) {
-    let peak = 0;
-    for (let k = 0; k < step; k++) {
-      const v = bins[Math.min(bins.length - 1, i * step + k)] || 0;
-      if (v > peak) peak = v;
+    const f = i / count;
+    const env = Math.pow(1 - f, 1.6);
+    const wob = 0.55 + 0.45 * Math.sin(t * 5.1 + i * 0.42) * Math.sin(t * 2.3 + i * 0.13);
+    out[i] = Math.max(0, env * wob * 0.72);
+  }
+  return out;
+}
+function readBands(count, playing) {
+  const out = new Array(count).fill(0);
+  if (analyser) {
+    analyser.getByteFrequencyData(bins);
+    const step = Math.max(1, Math.floor(bins.length * 0.72 / count));
+    let energy = 0;
+    for (let i = 0; i < count; i++) {
+      let peak = 0;
+      for (let k = 0; k < step; k++) {
+        const v = bins[Math.min(bins.length - 1, i * step + k)] || 0;
+        if (v > peak) peak = v;
+      }
+      out[i] = peak / 255;
+      energy += out[i];
     }
-    out[i] = peak / 255;
+    silentFrames = energy > 0.001 ? 0 : silentFrames + 1;
+  } else {
+    silentFrames = 999;
+  }
+  if (playing && silentFrames > 20) {
+    return fallbackBands(count, audio.currentTime || 0);
   }
   return out;
 }
@@ -946,7 +967,7 @@ function drawFx(bands, level) {
 const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 function frame() {
   const playing = !audio.paused && !audio.ended && audio.currentSrc !== '';
-  const bands = readBands(BARS);
+  const bands = readBands(BARS, playing);
   const level = audioLevel(bands);
   drawSpectrum(bands, playing);
   if (!reduce) drawFx(bands, playing ? level : 0);
