@@ -8,7 +8,7 @@ from pathlib import Path
 
 import websockets
 
-PORT = 9470
+PORT = 9471
 OUT = Path(r"F:\Audio\jazzamb-v3\data")
 
 JS = r"""
@@ -70,8 +70,8 @@ async def main() -> int:
         print("浅色:", json.dumps(light, ensure_ascii=False))
         print("  截图", await shot("frame-light.png"))
 
-        ok = ("0px 3px 0px" in dark["boxShadow"] and "76px" in dark["boxShadow"]
-              and "0px 3px 0px" in light["boxShadow"] and "76px" in light["boxShadow"])
+        ok = ("8px -2px" in dark["boxShadow"] and "76px" in dark["boxShadow"]
+              and "8px -2px" in light["boxShadow"] and "76px" in light["boxShadow"])
         print()
         print("RESULT:", "PASS — 两层阴影（硬 + 软）" if ok else "FAIL")
         return 0 if ok else 1
