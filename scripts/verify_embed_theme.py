@@ -7,7 +7,7 @@ from pathlib import Path
 
 import websockets
 
-PORT = 9450
+PORT = 9460
 
 JS = r"""
 (() => {
@@ -30,7 +30,7 @@ JS_CLICK = "document.getElementById('demoIframe').contentDocument.getElementById
 
 async def main() -> int:
     tabs = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{PORT}/json", timeout=10).read())
-    t = next((x for x in tabs if "docs/index.html" in x.get("url", "")), None)
+    t = next((x for x in tabs if "abe9-mix.github.io" in x.get("url", "") or "docs/index.html" in x.get("url", "")), None)
     if not t:
         print("找不到页面")
         return 2
