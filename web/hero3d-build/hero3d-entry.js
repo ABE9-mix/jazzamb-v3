@@ -22,15 +22,8 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 
 const ELEV = 27 * Math.PI / 180;   /* 俯视角：正面偏高 */
-const YAW_LISTEN = -60 * Math.PI / 180;            /* 顺时针（俯视）60° */
-const LOOK_HERO = new THREE.Vector3(0.06, 0.0, 0.10);   /* hero：看向旋钮/按键一带 */
-/* 旋钮 + 按键带中心（模型本地坐标）；转到试听后镜头对上它 */
-const OP_CENTER = new THREE.Vector3(0.095, 0.02, 0.32);
-const LOOK_LISTEN = new THREE.Vector3(
-  OP_CENTER.x * Math.cos(YAW_LISTEN) + OP_CENTER.z * Math.sin(YAW_LISTEN),
-  OP_CENTER.y,
-  -OP_CENTER.x * Math.sin(YAW_LISTEN) + OP_CENTER.z * Math.cos(YAW_LISTEN)
-);
+const YAW_LISTEN = -60 * Math.PI / 180;           /* 顺时针（俯视）60° */
+const SHIFT_LISTEN = 0.42;                        /* 试听屏：模型整体向右偏移（世界单位） */
 
 function mount(canvas, opts) {
   opts = opts || {};
@@ -140,39 +133,21 @@ function mount(canvas, opts) {
 
   composer.addPass(new OutputPass());
 
-  /* 最终合成：
-     · 光晕（网页强调色）在画布中心最强，向四边衰减到 0 —— 与网页背景渐变过渡，看不到矩形边界
-     · 轻微 S 曲线拉一点材质对比度 */
+  /* 最终合成：只输出模型本身（无光晕、无地面阴影），轻微 S 曲线拉材质对比度 */
   const finalPass = new ShaderPass({
     uniforms: {
       tDiffuse: { value: null },
-      uGlowColor: { value: new THREE.Color(0xe8a33d) },
-      uGlowStrength: { value: 0.32 },
-      uContrast: { value: 1.18 },
-      uShadowStrength: { value: 0.55 }
+      uContrast: { value: 1.18 }
     },
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }',
     fragmentShader: [
       'uniform sampler2D tDiffuse;',
-      'uniform vec3 uGlowColor;',
-      'uniform float uGlowStrength;',
       'uniform float uContrast;',
-      'uniform float uShadowStrength;',
       'varying vec2 vUv;',
       'void main() {',
       '  vec4 c = texture2D( tDiffuse, vUv );',
       '  c.rgb = clamp( ( c.rgb - 0.5 ) * uContrast + 0.5, 0.0, 1.0 );',
-      '  vec2 q = ( vUv - 0.5 ) * vec2( 1.12, 1.62 );',
-      '  float glow = exp( -dot( q, q ) * 6.0 ) * uGlowStrength;',
-      '  /* 地面阴影：模型脚下的一枚椭圆软阴影；alpha 只到 uShadowStrength，横幅文字仍透出 */',
-      '  vec2 s = ( vUv - vec2( 0.5, 0.160 ) ) / vec2( 0.475, 0.105 );',
-      '  float sh = pow( clamp( 1.0 - length( s ), 0.0, 1.0 ), 1.35 ) * uShadowStrength;',
-      '  vec3 p1 = uGlowColor * glow * ( 1.0 - sh );',
-      '  float a1 = sh + glow * ( 1.0 - sh );',
-      '  float af = c.a + a1 * ( 1.0 - c.a );',
-      '  vec3 pf = c.rgb * c.a + p1 * ( 1.0 - c.a );',
-      '  vec3 rgb = pf / max( af, 1e-4 );',
-      '  gl_FragColor = vec4( rgb, clamp( af, 0.0, 1.0 ) );',
+      '  gl_FragColor = vec4( c.rgb, c.a );',
       '}'
     ].join('\n')
   });
@@ -181,8 +156,6 @@ function mount(canvas, opts) {
   /* ---------------- 状态 ---------------- */
   let model = null;
   let pivot = null;
-  let shadowPlane = null;
-  let contact = null;
   let baseDist = 3;
   let size = new THREE.Vector3(2, 0.2, 0.77);
 
@@ -259,7 +232,7 @@ function mount(canvas, opts) {
     parts.atmo = (typeof idx === 'number' && idx >= 0) ? Math.round(idx) : -1;
   };
 
-  /* 用包围盒 8 个角算相机距离：让模型投影占 NDC 的 ~88% */
+  /* 用包围盒 8 个角算相机距离：让模型投影约占屏宽 2/3（NDC 0.67） */
   function fitCamera() {
     const target = new THREE.Vector3(0, 0, 0);
     const dir = new THREE.Vector3(0, Math.sin(ELEV), Math.cos(ELEV)).normalize();
@@ -277,11 +250,11 @@ function mount(canvas, opts) {
         maxN = Math.max(maxN, Math.abs(v.x), Math.abs(v.y));
       }
       if (maxN < 0.0001) break;
-      const k = maxN / 0.88;
+      const k = maxN / 0.67;
       if (Math.abs(k - 1) < 0.005) break;
       d *= k;
     }
-    baseDist = d * 1.07;
+    baseDist = d;
     camera.near = Math.max(0.01, d * 0.05);
     camera.far = d * 6;
     camera.updateProjectionMatrix();
@@ -291,16 +264,12 @@ function mount(canvas, opts) {
     if (!model) return;
     const prevAuto = renderer.autoClear;
     scene.overrideMaterial = maskMat;
-    if (shadowPlane) shadowPlane.visible = false;
-    if (contact) contact.visible = false;
     renderer.setRenderTarget(maskRT);
     renderer.setClearColor(0x000000, 0);
     renderer.clear();
     renderer.render(scene, camera);
     renderer.setRenderTarget(null);
     scene.overrideMaterial = null;
-    if (shadowPlane) shadowPlane.visible = true;
-    if (contact) contact.visible = true;
     renderer.autoClear = prevAuto;
   }
 
@@ -343,36 +312,6 @@ function mount(canvas, opts) {
     scene.updateMatrixWorld(true);
     buildParts();
 
-    /* 地面：影子承接面 + 软接触阴影 */
-    const floorY = -size.y / 2 - 0.002;
-    shadowPlane = new THREE.Mesh(
-      new THREE.PlaneGeometry(size.x * 2.4, size.z * 2.6),
-      new THREE.ShadowMaterial({ color: 0x000000, opacity: 0.34 })
-    );
-    shadowPlane.rotation.x = -Math.PI / 2;
-    shadowPlane.position.y = floorY;
-    shadowPlane.receiveShadow = true;
-    scene.add(shadowPlane);
-
-    /* 径向渐变接触阴影（在阴影贴图上再补一层柔化的落地感） */
-    const cc = document.createElement('canvas');
-    cc.width = 512; cc.height = 256;
-    const cx = cc.getContext('2d');
-    const grd = cx.createRadialGradient(256, 128, 16, 256, 128, 250);
-    grd.addColorStop(0, 'rgba(0,0,0,0.55)');
-    grd.addColorStop(0.55, 'rgba(0,0,0,0.28)');
-    grd.addColorStop(1, 'rgba(0,0,0,0)');
-    cx.fillStyle = grd;
-    cx.fillRect(0, 0, 512, 256);
-    const ccTex = new THREE.CanvasTexture(cc);
-    contact = new THREE.Mesh(
-      new THREE.PlaneGeometry(size.x * 1.35, size.z * 1.45),
-      new THREE.MeshBasicMaterial({ map: ccTex, transparent: true, depthWrite: false, opacity: 0.9 })
-    );
-    contact.rotation.x = -Math.PI / 2;
-    contact.position.y = floorY - 0.0005;
-    scene.add(contact);
-
     resize();
     api.ready = true;
     api.model = model;
@@ -384,12 +323,20 @@ function mount(canvas, opts) {
   });
 
   /* ---------------- 滚动 → 模型顺时针转 60°，镜头从 hero 视角对到旋钮/按键 ---------------- */
-  let scrollTarget = 0, scrollCur = 0;
-  const lookCur = new THREE.Vector3().copy(LOOK_HERO);
+  let scrollTarget = 0, scrollCur = 0, canvasAlpha = -1;
   const listenEl = document.getElementById('listen');
   function readScroll() {
     const base = Math.max(1, (listenEl && listenEl.offsetTop) || window.innerHeight || 1);
     scrollTarget = Math.max(0, Math.min(1, window.scrollY / base));
+    /* 全屏画布：滚出试听段后淡出，免得挡住后面的内容 */
+    if (listenEl) {
+      const bottom = listenEl.offsetTop + listenEl.offsetHeight;
+      const a = 1 - Math.max(0, Math.min(1, (window.scrollY - (bottom - window.innerHeight * 0.9)) / (window.innerHeight * 0.35)));
+      if (Math.abs(a - canvasAlpha) > 0.002) {
+        canvasAlpha = a;
+        canvas.style.opacity = a.toFixed(3);
+      }
+    }
   }
   window.addEventListener('scroll', readScroll, { passive: true });
   window.addEventListener('resize', readScroll);
@@ -413,9 +360,9 @@ function mount(canvas, opts) {
       const sc = Math.max(0, Math.min(1, scrollCur));
       const eased = 1 - Math.pow(1 - sc, 3);
       pivot.rotation.y = eased * YAW_LISTEN;
-      lookCur.copy(LOOK_HERO).lerp(LOOK_LISTEN, eased);
+      pivot.position.x = eased * SHIFT_LISTEN;
       camera.position.set(0, Math.sin(ELEV) * baseDist, Math.cos(ELEV) * baseDist);
-      camera.lookAt(lookCur);
+      camera.lookAt(0, 0, 0);
       updateParts(dt);
       renderMask();
       composer.render();
@@ -458,10 +405,7 @@ function mount(canvas, opts) {
       rim.intensity = 0.6;
       fill.intensity = 0.2;
       top.intensity = 5;
-      finalPass.uniforms.uGlowColor.value.set(0x8c5312);
-      finalPass.uniforms.uGlowStrength.value = 0.14;
       finalPass.uniforms.uContrast.value = 1.06;
-      finalPass.uniforms.uShadowStrength.value = 0.34;
     } else {
       /* 暗色：深底 + 强高光 */
       scene.environmentIntensity = 0.45;
@@ -470,10 +414,7 @@ function mount(canvas, opts) {
       rim.intensity = 2.0;
       fill.intensity = 0.08;
       top.intensity = 9;
-      finalPass.uniforms.uGlowColor.value.set(0xe8a33d);
-      finalPass.uniforms.uGlowStrength.value = 0.32;
       finalPass.uniforms.uContrast.value = 1.18;
-      finalPass.uniforms.uShadowStrength.value = 0.55;
     }
   };
 
