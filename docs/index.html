@@ -133,12 +133,10 @@
     color:rgba(26,18,6,.76);align-self:end;flex-wrap:wrap}
   .hero-meta b{color:var(--hero-ink);font-weight:600;font-variant-numeric:tabular-nums}
 
-  /* 标题：位于模型正下方居中，墨色 + 奶油投影 */
-  .hero-title{grid-column:1 / -1;grid-row:2;justify-self:center;align-self:end;z-index:4;
-    margin:0 0 2px;font-size:clamp(28px,3.4vw,46px);line-height:1.1;font-weight:800;
-    letter-spacing:-.02em;white-space:nowrap;color:var(--hero-ink);
-    text-shadow:.05em .05em 0 #F6E7CF}
-  .hero-title .jt{font-style:italic;letter-spacing:.01em;margin-right:.12em}
+  /* 标题：沿用原标语样式（墨色 / 600 / 紧字距），左对齐介绍与按钮，字号放大 */
+  .hero-title{grid-column:1 / span 9;grid-row:2;justify-self:start;align-self:end;z-index:4;
+    margin:0 0 2px;font-size:clamp(44px,5.2vw,72px);line-height:1.1;font-weight:600;
+    letter-spacing:-.028em;white-space:nowrap;color:var(--hero-ink)}
   .hero-amp-label{grid-column:10 / span 3;grid-row:4;justify-self:end;align-self:end;
     display:flex;flex-direction:column;align-items:flex-end;gap:4px;text-align:right}
   .hero-amp-label .k{font-family:var(--mono);font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:rgba(26,18,6,.8)}
@@ -298,6 +296,7 @@
     .hero-meta{margin-top:2px;gap:18px}
     .hero-amp-label{align-items:flex-start;text-align:left;margin-top:2px}
     .hero h1{font-size:40px}
+    .hero-title{font-size:40px}
     #listen{min-height:0;display:block;padding:70px 0 60px;overflow:visible}
     .listen-head h2{font-size:28px}
     .listen-float{width:100%;margin-left:0}
@@ -383,7 +382,7 @@
   <section class="hero" id="hero" style="border-top:0">
     <div class="hero-stage">
       <div class="hero-grid">
-        <h2 class="hero-title"><span class="jt">Juke</span>自动乐队爵士</h2>
+        <h2 class="hero-title">Juke自动乐队爵士</h2>
         <p class="lede">
           Juke 是一台室内氛围音乐源。它不播放歌单，而是根据房间的光线、声音、有没有人，以及你随手弹下的几个音，
           持续生成一整套爵士乐——不重复、可调节、永不打断。
