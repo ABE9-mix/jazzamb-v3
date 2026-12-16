@@ -1446,6 +1446,13 @@ md-filled-button[disabled]{background:transparent;color:inherit}
     loadVolume();
   }
 
+  /* 供父页面（介绍页）读取：音量 / 播放 / 气氛 → 驱动右侧功放模型 */
+  window.__jukeDemo = {
+    get volume() { return state.volume; },
+    get running() { return state.running; },
+    get atmosphere() { return state.atmosphere; }
+  };
+
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 })();
