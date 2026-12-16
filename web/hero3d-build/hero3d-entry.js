@@ -36,7 +36,8 @@ function mount(canvas, opts) {
     return api;
   }
 
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  /* 1x 屏也超采样到 1.5x（高光带在掠射角下容易锯齿）；高分屏仍封顶 2x */
+  const dpr = Math.min(2, Math.max(1.5, window.devicePixelRatio || 1));
   renderer.setPixelRatio(dpr);
   renderer.setClearColor(0x000000, 0);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -88,7 +89,10 @@ function mount(canvas, opts) {
   scene.add(top); scene.add(top.target);
 
   /* ---------------- 后期：RenderPass → GTAO → Bloom → Output ---------------- */
-  const composer = new EffectComposer(renderer);
+  /* 合成链的离屏目标开 4x MSAA：WebGLRenderer 的 antialias 只作用于默认帧缓冲，
+     EffectComposer 的 RT 默认没有 MSAA */
+  const msaaRT = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+  const composer = new EffectComposer(renderer, msaaRT);
   composer.setPixelRatio(dpr);
 
   const renderPass = new RenderPass(scene, camera);
@@ -295,35 +299,39 @@ function mount(canvas, opts) {
     if (opts.onFail) opts.onFail(err);
   });
 
-  /* ---------------- 指针视差 ---------------- */
-  const pointer = { x: 0, y: 0 };
-  const cur = { x: 0, y: 0 };
-  window.addEventListener('pointermove', (e) => {
-    const r = canvas.getBoundingClientRect();
-    if (!r.width || !r.height) return;
-    const nx = ((e.clientX - r.left) / r.width) * 2 - 1;
-    const ny = ((e.clientY - r.top) / r.height) * 2 - 1;
-    if (Math.abs(nx) > 1.4 || Math.abs(ny) > 1.4) { pointer.x = 0; pointer.y = 0; return; }
-    pointer.x = Math.max(-1, Math.min(1, nx));
-    pointer.y = Math.max(-1, Math.min(1, ny));
-  });
+  /* ---------------- 滚动 → 相机高度（取代鼠标响应） ---------------- */
+  let scrollTarget = 0, scrollCur = 0;
+  const heroEl = canvas.closest('.hero');
+  const ELEV_SCROLL = 12 * Math.PI / 180;   /* 滚过 hero，俯视角抬升 12° */
+  function readScroll() {
+    if (!heroEl) return;
+    const r = heroEl.getBoundingClientRect();
+    const span = Math.max(1, Math.min(window.innerHeight * 0.4, r.height * 0.4));
+    scrollTarget = Math.max(0, Math.min(1, -r.top / span));
+  }
+  window.addEventListener('scroll', readScroll, { passive: true });
+  window.addEventListener('resize', readScroll);
+  readScroll();
 
   /* ---------------- 主循环 ---------------- */
   let raf = 0;
   let running = false;
   let t0 = performance.now();
+  let lastFrame = 0;
   let visible = true;
 
   function frame(now) {
     if (!running) return;
     const t = (now - t0) / 1000;
-    cur.x += (pointer.x - cur.x) * 0.05;
-    cur.y += (pointer.y - cur.y) * 0.05;
+    const dt = lastFrame ? Math.min(0.5, (now - lastFrame) / 1000) : 0.016;
+    lastFrame = now;
+    /* 时间常数 ~0.29s：与帧率无关 */
+    scrollCur += (scrollTarget - scrollCur) * (1 - Math.exp(-dt * 3.5));
 
     if (model) {
-      /* 极小的相机视差 + 自身缓慢浮动 */
-      const yaw = cur.x * 0.075 + Math.sin(t * 0.30) * 0.012;
-      const elev = ELEV + cur.y * 0.028;
+      /* 相机高度随滚动升高（不再跟随鼠标），保留极小自摆 + 缓慢浮动 */
+      const yaw = Math.sin(t * 0.30) * 0.012;
+      const elev = ELEV + scrollCur * ELEV_SCROLL;
       camera.position.set(
         Math.sin(yaw) * Math.cos(elev) * baseDist,
         Math.sin(elev) * baseDist,
@@ -336,6 +344,7 @@ function mount(canvas, opts) {
     }
     raf = requestAnimationFrame(frame);
   }
+
 
   function kick() {
     if (running) return;

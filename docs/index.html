@@ -86,7 +86,7 @@
   img{display:block;max-width:100%}
   p{text-align:justify;text-justify:inter-ideograph;hyphens:auto}
   .wrap{max-width:var(--max);margin:0 auto;padding:0 56px}
-  .eyebrow{font-size:12px;letter-spacing:.24em;text-transform:uppercase;color:var(--accent);font-weight:500}
+  .eyebrow{font-size:12px;letter-spacing:.24em;text-transform:uppercase;color:var(--dim);font-weight:500}
   .muted{color:var(--muted)}
   .dim{color:var(--dim)}
 
@@ -101,7 +101,7 @@
   .nav-links a:hover{color:var(--text);background:var(--surface-2)}
   .nav-right{display:flex;align-items:center;gap:12px}
   .theme-toggle{width:44px;height:44px;border-radius:50%;border:1px solid var(--line-strong);background:transparent;color:var(--muted);display:grid;place-items:center;cursor:pointer;transition:.18s}
-  .theme-toggle:hover{color:var(--text);border-color:var(--accent-line);background:var(--accent-soft)}
+  .theme-toggle:hover{color:var(--text);border-color:var(--line-strong);background:var(--surface-2)}
   .theme-toggle svg{width:19px;height:19px}
   .theme-toggle .icon-moon{display:none}
   [data-theme="light"] .theme-toggle .icon-sun{display:none}
@@ -114,14 +114,14 @@
   .hero::before{content:"";position:absolute;inset:-20% -10% auto auto;width:860px;height:860px;background:radial-gradient(circle,var(--accent-soft),transparent 62%);pointer-events:none}
   .hero-grid{display:block;position:relative;z-index:3}
   .hero h1{font-size:64px;line-height:1.12;letter-spacing:-.028em;font-weight:600;max-width:12em}
-  .hero h1 em{font-style:normal;color:var(--accent)}
+  .hero h1 em{font-style:normal;color:inherit}
   .hero .lede{margin-top:32px;font-size:16px;line-height:2;color:var(--muted);max-width:33em}
   .hero-actions{margin-top:44px;display:flex;gap:16px;flex-wrap:wrap}
   .btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;height:54px;padding:0 30px;border-radius:999px;font-weight:500;font-size:16px;transition:.18s}
   .btn-primary{background:var(--accent);color:var(--mark-fg)}
   .btn-primary:hover{filter:brightness(1.08);transform:translateY(-1px)}
   .btn-ghost{background:var(--surface-2);color:var(--text)}
-  .btn-ghost:hover{background:var(--accent-soft)}
+  .btn-ghost:hover{background:var(--surface-3)}
   .hero-meta{margin-top:34px;display:flex;gap:34px;font-size:14px;color:var(--dim);flex-wrap:wrap}
   .hero-meta b{color:var(--muted);font-weight:500}
 
@@ -130,35 +130,41 @@
   .device::after{content:"";position:absolute;inset:0;border-radius:20px;box-shadow:inset 0 1px 0 rgba(255,255,255,.06);pointer-events:none}
 
   /* ---------- section ---------- */
-  section{padding:132px 0}
-  .sec-head{display:flex;justify-content:space-between;align-items:flex-end;gap:72px;margin-bottom:76px}
-  .sec-head h2{font-size:42px;line-height:1.24;letter-spacing:-.02em;font-weight:600;max-width:15em;text-wrap:balance}
-  .sec-head p{max-width:29em;color:var(--muted);font-size:16px;line-height:1.95}
+  section{padding:112px 0}
+  .sec-head{display:grid;grid-template-columns:minmax(0,1.24fr) minmax(0,.76fr);align-items:end;column-gap:72px;margin-bottom:60px}
+  .sec-head>div{padding-bottom:4px}
+  .sec-head h2{font-size:42px;line-height:1.18;letter-spacing:-.022em;font-weight:600;max-width:12.5em;text-wrap:balance}
+  .sec-head p{max-width:26em;justify-self:end;color:var(--muted);font-size:16px;line-height:1.9;text-wrap:pretty}
 
   /* ---------- concept ---------- */
   .concept{display:grid;grid-template-columns:.92fr 1.08fr;gap:96px;align-items:start}
-  .reason{display:flex;gap:26px;padding:34px 0}
-  .reason:last-child{}
-  .reason .num{font-family:var(--mono);font-size:12px;color:var(--accent);padding-top:6px;width:30px;flex:none}
+  .reason{display:flex;gap:26px;padding:30px 0}
+  .reason:first-child{padding-top:0}
+  .reason:last-child{padding-bottom:0}
+  .reason .num{font-family:var(--mono);font-size:12px;color:var(--dim);padding-top:6px;width:30px;flex:none}
   .reason h3{font-size:20px;font-weight:500;margin-bottom:10px;line-height:1.5}
   .reason p{color:var(--muted);font-size:16px;line-height:1.95}
 
+
+  @media(min-width:1081px){
+    .concept>div:first-child{position:sticky;top:116px}
+  }
   /* ---------- loop ---------- */
-  .loop-box{background:var(--surface);border-radius:var(--radius);padding:60px 56px}
+  .loop-box{background:var(--surface);border-radius:var(--radius);padding:52px 52px}
   .loop{display:grid;grid-template-columns:repeat(4,1fr);gap:0;align-items:stretch;position:relative}
   .loop-step{padding:0 26px;position:relative}
   .loop-step:first-child{padding-left:0}
   .loop-step:last-child{padding-right:0}
   .loop-step:not(:last-child)::after{content:"";position:absolute;right:-5px;top:30px;width:10px;height:10px;border-top:1px solid var(--accent-line);border-right:1px solid var(--accent-line);transform:rotate(45deg)}
-  .loop-step .k{font-family:var(--mono);font-size:12px;color:var(--accent);letter-spacing:.14em}
-  .loop-step h4{font-size:20px;margin:14px 0 10px;font-weight:500}
+  .loop-step .k{font-family:var(--mono);font-size:12px;color:var(--dim);letter-spacing:.14em}
+  .loop-step h4{font-size:20px;margin:14px 0 10px;font-weight:500;letter-spacing:-.01em}
   .loop-step p{font-size:14px;color:var(--muted);line-height:1.9}
   .loop-foot{margin-top:44px;padding-top:8px;font-size:16px;color:var(--dim);line-height:1.95}
   .loop-foot b{color:var(--text);font-weight:500}
 
   /* ---------- scenarios ---------- */
   .scenes{display:grid;grid-template-columns:repeat(4,1fr);gap:26px}
-  .scene{border-radius:var(--radius);padding:36px 30px;background:linear-gradient(180deg,var(--surface),transparent)}
+  .scene{border-radius:var(--radius);padding:34px 30px 30px;background:linear-gradient(180deg,var(--surface),transparent)}
   .scene .icon{width:36px;height:36px;color:var(--accent)}
   .scene h4{font-size:20px;margin:22px 0 10px;font-weight:500}
   .scene p{font-size:14px;color:var(--muted);line-height:1.9}
@@ -170,32 +176,33 @@
   .shot.wide{grid-column:1/-1}
   .shot img{width:100%}
   .shot figcaption{padding:18px 22px;font-size:14px;color:var(--muted);display:flex;justify-content:space-between;gap:14px;line-height:1.7}
+  .shot figcaption span{order:-1}
   .shot figcaption span{color:var(--dim);font-family:var(--mono);font-size:12px}
 
   /* ---------- architecture ---------- */
   .arch{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
   .arch-cell{padding:36px 30px;background:var(--surface);border-radius:var(--radius)}
   .arch-cell:last-child{}
-  .arch-cell .n{font-family:var(--mono);font-size:12px;color:var(--accent)}
+  .arch-cell .n{font-family:var(--mono);font-size:12px;color:var(--dim)}
   .arch-cell h4{font-size:20px;margin:14px 0 10px;font-weight:500}
   .arch-cell p{font-size:14px;color:var(--muted);line-height:1.9}
   .specs{margin-top:30px;display:grid;grid-template-columns:repeat(5,1fr);gap:24px}
-  .spec{background:var(--surface-2);border-radius:12px;padding:26px 22px}
-  .spec b{display:block;font-size:28px;font-weight:600;letter-spacing:-.02em;color:var(--accent);line-height:1.2}
-  .spec span{display:block;margin-top:10px;font-size:12px;color:var(--muted);line-height:1.7}
+  .spec{background:var(--surface-2);border-radius:12px;padding:24px 22px 22px}
+  .spec b{display:block;font-size:28px;font-weight:600;letter-spacing:-.02em;color:var(--text);line-height:1.2}
+  .spec span{display:block;margin-top:10px;font-size:12px;color:var(--muted);line-height:1.65}
 
   /* ---------- hardware ---------- */
   .hw{display:grid;grid-template-columns:1fr 1fr;gap:88px;align-items:center}
   .cmf-row{display:flex;gap:12px;margin:32px 0}
   .cmf{flex:1;border-radius:10px;height:96px;display:flex;align-items:flex-end;padding:12px;font-family:var(--mono);font-size:12px;color:rgba(255,255,255,.88)}
-  .hw-list{display:grid;grid-template-columns:1fr 1fr;gap:20px 32px;margin-top:34px}
+  .hw-list{display:grid;grid-template-columns:1fr 1fr;gap:22px 32px;margin-top:36px}
   .hw-item{font-size:14px;color:var(--muted);line-height:1.8}
   .hw-item b{display:block;color:var(--text);font-size:12px;letter-spacing:.1em;text-transform:uppercase;margin-bottom:5px;font-weight:500}
 
   /* ---------- download ---------- */
   .dl{display:grid;grid-template-columns:1fr 1fr;gap:30px}
-  .dl-card{border-radius:var(--radius);padding:46px 42px;background:var(--surface);display:flex;flex-direction:column}
-  .dl-card.primary{background:linear-gradient(180deg,var(--accent-soft),var(--surface) 60%);box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent)}
+  .dl-card{border-radius:var(--radius);padding:44px 40px;background:var(--surface);display:flex;flex-direction:column}
+  .dl-card.primary{background:var(--surface-2)}
   .dl-card h3{font-size:20px;margin:10px 0 12px;font-weight:500}
   .dl-card .sub{font-size:14px;color:var(--muted);min-height:52px;line-height:1.9}
   .dl-meta{margin:28px 0;display:flex;flex-direction:column;gap:12px;font-size:14px;color:var(--dim)}
@@ -206,20 +213,19 @@
 
   /* ---------- roadmap ---------- */
   .road{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
-  .road-item{padding:28px 24px;background:var(--surface);border-radius:var(--radius)}
+  .road-item{padding:28px 24px 26px;background:var(--surface);border-radius:var(--radius)}
   .road-item:last-child{}
-  .road-item .v{font-family:var(--mono);font-size:12px;color:var(--accent)}
-  .road-item h4{font-size:20px;margin:14px 0 8px;font-weight:500}
+  .road-item .v{font-family:var(--mono);font-size:12px;color:var(--dim)}
+  .road-item h4{font-size:20px;margin:14px 0 8px;font-weight:500;letter-spacing:-.01em}
   .road-item p{font-size:14px;color:var(--muted);line-height:1.9}
   .st-ok{color:var(--ok)}
   .st-warn{color:var(--warn)}
   .st-err{color:var(--err)}
-  .road-item.done h4::after{content:"DONE";font-size:12px;letter-spacing:.1em;color:#2F7A52;background:rgba(62,158,108,.14);border:0;border-radius:4px;padding:2px 7px;margin-left:10px;vertical-align:middle;font-weight:500}
+  .road-item.done h4::after{content:"DONE";font-size:12px;letter-spacing:.1em;color:var(--dim);background:var(--surface-3);border:0;border-radius:4px;padding:2px 7px;margin-left:10px;vertical-align:middle;font-weight:500}
   [data-theme="light"] .st-ok{color:var(--ok)}
   .st-warn{color:var(--warn)}
   .st-err{color:var(--err)}
-  .road-item.done h4::after{color:#2F7A52;border-color:rgba(47,122,82,.45)}
-
+  
   footer{padding:80px 0 64px;font-size:14px;color:var(--dim)}
   .foot{display:flex;justify-content:space-between;gap:40px;flex-wrap:wrap}
   .foot a:hover{color:var(--text)}
@@ -231,7 +237,8 @@
     .loop{grid-template-columns:1fr 1fr;gap:36px}
     .loop-step::after{display:none}
     .hero h1{font-size:42px}
-    .sec-head{flex-direction:column;align-items:flex-start;gap:24px}
+    .sec-head{grid-template-columns:1fr;row-gap:18px;column-gap:0}
+    .sec-head p{justify-self:start}
   }
   @media(max-width:680px){
     .wrap,.nav-inner{padding:0 22px}
@@ -282,7 +289,8 @@
     margin-top:18px;display:flex;justify-content:space-between;align-items:center;
     gap:20px;flex-wrap:wrap;font-size:14px;color:var(--dim);line-height:1.8;
   }
-  .demo-open{color:var(--accent);white-space:nowrap}
+  .demo-open{color:var(--text);white-space:nowrap;text-decoration:underline;text-decoration-color:var(--line-strong);text-underline-offset:4px}
+  .demo-open:hover{text-decoration-color:var(--accent)}
   .demo-open:hover{text-decoration:underline}
 
 
@@ -365,7 +373,7 @@
     <div class="wrap">
       <div class="sec-head">
         <div>
-          <div class="eyebrow">Live demo</div>
+          <div class="eyebrow">01 / Live demo</div>
           <h2>体验即时即兴音乐</h2>
         </div>
         <p>下面就是桌面版界面本身：点播放键听预录的三段引擎输出，频谱、地平线、小节号都由页面实时绘制；左侧导航轨可以切到演奏和设置。</p>
@@ -386,7 +394,7 @@
   <section id="idea">
     <div class="wrap concept">
       <div>
-        <div class="eyebrow">Why jazz</div>
+        <div class="eyebrow">02 / Why jazz</div>
         <h2 style="font-size:42px;line-height:1.18;letter-spacing:-.02em;margin-top:10px">爵士的自由度<br>不同于氛围电子或歌单</h2>
         <p class="muted" style="margin-top:22px;font-size:16px;line-height:1.8">
           爵士不是审美偏好，是工程判断：它的结构天然带着“呼吸”，它的规则可以被写成护栏，
@@ -424,7 +432,7 @@
     <div class="wrap">
       <div class="sec-head">
         <div>
-          <div class="eyebrow">The loop</div>
+          <div class="eyebrow">03 / The loop</div>
           <h2>用户状态 → 环境状态 → 音乐 → 用户</h2>
         </div>
         <p>它不是“播放器 + 传感器”，而是一个闭环：房间改变音乐，音乐反过来改变房间里的人。</p>
@@ -465,7 +473,7 @@
     <div class="wrap">
       <div class="sec-head">
         <div>
-          <div class="eyebrow">Scenarios</div>
+          <div class="eyebrow">04 / Scenarios</div>
           <h2>四个场景，四套默认值</h2>
         </div>
         <p>不是四个歌单，是四组音乐参数的起点。之后的一切由房间和你继续改写。</p>
@@ -504,7 +512,7 @@
     <div class="wrap">
       <div class="sec-head">
         <div>
-          <div class="eyebrow">Interface</div>
+          <div class="eyebrow">05 / Interface</div>
           <h2>三屏，只留三个动作</h2>
         </div>
         <p>基于官方 <code style="font-family:var(--mono);font-size:14px">@material/web</code> 组件构建，左侧导航轨 + 深浅双色；BPM、密度、张力、五通道音量全部隐藏，用户只做三件事：让它响、换个气氛、想玩时弹一段。</p>
@@ -539,7 +547,7 @@
     <div class="wrap">
       <div class="sec-head">
         <div>
-          <div class="eyebrow">Engine</div>
+          <div class="eyebrow">06 / Engine</div>
           <h2>四层解耦，换掉任何一层都不影响其他层</h2>
         </div>
         <p>从环境到声音是一条单向管线；播放层独立于生成层，所以重新编曲时旧曲可以继续演。</p>
@@ -580,7 +588,7 @@
   <section>
     <div class="wrap hw">
       <div>
-        <div class="eyebrow">Hardware concept</div>
+        <div class="eyebrow">07 / Hardware concept</div>
         <h2 style="font-size:42px;line-height:1.18;letter-spacing:-.02em;margin-top:10px">一台卧式功放，<br>不是带屏智能音箱</h2>
         <p class="muted" style="margin-top:20px;font-size:16px;line-height:1.8">
           100 mm 高，低于坐姿视线；360 mm 宽，能把左右声道拉开成听音三角。
@@ -607,12 +615,12 @@
           情绪关键词：深夜、克制、醇厚、亲密、耐看。
         </p>
         <div style="margin-top:26px;display:flex;flex-direction:column;gap:12px;font-size:14px;color:var(--dim)">
-          <div style="display:flex;justify-content:space-between;border-bottom:1px dashed var(--line);padding-bottom:8px"><span>启动中</span><span class="st-warn">琥珀 · 慢呼吸</span></div>
-          <div style="display:flex;justify-content:space-between;border-bottom:1px dashed var(--line);padding-bottom:8px"><span>就绪</span><span class="st-ok">绿 · 常亮 20%</span></div>
+          <div style="display:flex;justify-content:space-between;padding-bottom:8px"><span>启动中</span><span class="st-warn">琥珀 · 慢呼吸</span></div>
+          <div style="display:flex;justify-content:space-between;padding-bottom:8px"><span>就绪</span><span class="st-ok">绿 · 常亮 20%</span></div>
           <div style="display:flex;justify-content:space-between"><span>离线</span><span class="st-err">红 · 1Hz 双闪</span></div>
         </div>
         <p style="margin-top:24px;font-size:12px;color:var(--dim)">
-          完整三视图、CMF 采购参数与 BOM 见仓库 <a href="https://github.com/ABE9-mix/jazzamb-v3/blob/main/docs/HARDWARE_CONCEPT.md" target="_blank" rel="noopener" style="color:var(--accent)">docs/HARDWARE_CONCEPT.md</a>
+          完整三视图、CMF 采购参数与 BOM 见仓库 <a href="https://github.com/ABE9-mix/jazzamb-v3/blob/main/docs/HARDWARE_CONCEPT.md" target="_blank" rel="noopener" style="color:var(--text);text-decoration:underline;text-underline-offset:3px">docs/HARDWARE_CONCEPT.md</a>
         </p>
       </div>
     </div>
@@ -623,7 +631,7 @@
     <div class="wrap">
       <div class="sec-head">
         <div>
-          <div class="eyebrow">Download</div>
+          <div class="eyebrow">08 / Download</div>
           <h2>两个版本，按你的机器选</h2>
         </div>
         <p>体验版开箱即用；完整版需要本地 Python 3.10 + 支持 CUDA 的显卡（可选），但能实时跑 Transformer。</p>
@@ -656,8 +664,8 @@
       </div>
 
       <p class="req">
-        端侧部署：模型可导出 ONNX，RK3576 走 RKNN INT8；后端探测 <code style="font-family:var(--mono);font-size:12px;color:var(--muted)">python -m jazzamb.engine.accel</code>，说明见 <a href="https://github.com/ABE9-mix/jazzamb-v3/blob/main/docs/ACCELERATION.md" target="_blank" rel="noopener" style="color:var(--accent)">docs/ACCELERATION.md</a>。<br>
-        源码与构建脚本：<a href="https://github.com/ABE9-mix/jazzamb-v3" target="_blank" rel="noopener" style="color:var(--accent)">github.com/ABE9-mix/jazzamb-v3</a> ·
+        端侧部署：模型可导出 ONNX，RK3576 走 RKNN INT8；后端探测 <code style="font-family:var(--mono);font-size:12px;color:var(--muted)">python -m jazzamb.engine.accel</code>，说明见 <a href="https://github.com/ABE9-mix/jazzamb-v3/blob/main/docs/ACCELERATION.md" target="_blank" rel="noopener" style="color:var(--text);text-decoration:underline;text-underline-offset:3px">docs/ACCELERATION.md</a>。<br>
+        源码与构建脚本：<a href="https://github.com/ABE9-mix/jazzamb-v3" target="_blank" rel="noopener" style="color:var(--text);text-decoration:underline;text-underline-offset:3px">github.com/ABE9-mix/jazzamb-v3</a> ·
         模型权重不随仓库分发，按 README 放置到 <code style="font-family:var(--mono);font-size:12px;color:var(--muted)">models/midi-model-tv2o-medium/</code> ·
         体验版为 RAG 轻量引擎，音色与和声复杂度低于完整版，试听曲为完整引擎渲染。
       </p>
@@ -669,7 +677,7 @@
     <div class="wrap">
       <div class="sec-head">
         <div>
-          <div class="eyebrow">Roadmap</div>
+          <div class="eyebrow">09 / Roadmap</div>
           <h2>现在到硬件化，还差三步</h2>
         </div>
         <p>软件闭环已经跑通；接下来是传感器、嵌入式与动作识别。</p>
@@ -703,7 +711,7 @@
 <footer>
   <div class="wrap foot">
     <div>
-      <div class="brand" style="margin-bottom:10px"><span class="mark">J</span> Juke</div>
+      <div class="brand" style="margin-bottom:10px"><span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-opacity=".4" d="M12 1A11 11 0 1 1 12 23A11 11 0 1 1 12 1Z"/><path fill="currentColor" transform="translate(24 0) scale(-1 1)" d="M4,2A1,1 0 0,0 3,3A1,1 0 0,0 4,4A3,3 0 0,1 7,7V8.66L7,15.5C7,19.1 9.9,22 13.5,22C17.1,22 20,19.1 20,15.5V13A1,1 0 0,0 21,12A1,1 0 0,0 20,11H14A1,1 0 0,0 13,12A1,1 0 0,0 14,13V15A1,1 0 0,1 13,16A1,1 0 0,1 12,15V11A1,1 0 0,0 13,10A1,1 0 0,0 12,9V8A1,1 0 0,0 13,7A1,1 0 0,0 12,6V5.5A3.5,3.5 0 0,0 8.5,2H4Z"/></svg></span> Juke</div>
       <div>一个关于“环境音乐能不能变成基础设施”的实验。</div>
     </div>
     <div style="text-align:right">
