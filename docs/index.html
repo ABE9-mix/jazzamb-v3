@@ -111,13 +111,33 @@
   .nav-cta{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 20px;border-radius:999px;background:var(--accent);color:var(--mark-fg);font-weight:500;font-size:14px;transition:.18s}
   .nav-cta:hover{filter:brightness(1.08)}
 
-  /* ---------- hero：大橙块 + 右侧模型主体 + 左侧叠加软件 demo ---------- */
+  /* ---------- hero：大橙块 + 12 列国际主义网格（标题 / 正文 / 操作 / 参数 / 标注 分块） ---------- */
   .hero{position:relative;padding:0;background:var(--hero-bg);color:var(--hero-ink)}
   .hero-stage{position:relative;height:calc(100vh - 76px);min-height:640px;overflow:hidden}
-  .hero h1{font-size:clamp(42px,4.53vw,64px);line-height:1.1;letter-spacing:-.028em;font-weight:600;max-width:12em;color:var(--hero-ink);white-space:nowrap}
+
+  .hero-grid{position:absolute;left:0;right:0;top:26px;bottom:28px;z-index:4;
+    max-width:1240px;margin:0 auto;padding:0 56px;
+    display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:24px;
+    grid-template-rows:auto 1fr auto auto;row-gap:16px}
+
+  .hero h1{grid-column:1 / span 9;grid-row:1;
+    font-size:clamp(42px,4.53vw,64px);line-height:1.06;letter-spacing:-.03em;font-weight:600;
+    color:var(--hero-ink);white-space:nowrap}
   .hero h1 em{font-style:normal;color:inherit}
-  .hero .lede{margin-top:16px;font-size:16px;line-height:1.85;color:rgba(26,18,6,.76);max-width:31em}
-  .hero-actions{margin-top:22px;display:flex;gap:14px;flex-wrap:wrap}
+
+  .hero .lede{grid-column:1 / span 4;grid-row:3;margin:0;font-size:16px;line-height:1.75;
+    color:rgba(26,18,6,.78);max-width:none}
+
+  .hero-actions{grid-column:1 / span 4;grid-row:4;display:flex;gap:12px;flex-wrap:wrap;align-self:end}
+  .hero-meta{grid-column:5 / span 5;grid-row:4;margin:0;display:flex;gap:28px;font-size:14px;line-height:1.5;
+    color:rgba(26,18,6,.76);align-self:end;flex-wrap:wrap}
+  .hero-meta b{color:var(--hero-ink);font-weight:600;font-variant-numeric:tabular-nums}
+
+  .hero-amp-label{grid-column:10 / span 3;grid-row:4;justify-self:end;align-self:end;
+    display:flex;flex-direction:column;align-items:flex-end;gap:4px;text-align:right}
+  .hero-amp-label .k{font-family:var(--mono);font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:rgba(26,18,6,.8)}
+  .hero-amp-label .t{font-size:16px;color:var(--hero-ink);letter-spacing:.02em}
+
   .btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;height:54px;padding:0 30px;border-radius:999px;font-weight:500;font-size:16px;transition:.18s}
   .btn-primary{background:var(--accent);color:var(--mark-fg)}
   .btn-primary:hover{filter:brightness(1.08);transform:translateY(-1px)}
@@ -128,15 +148,6 @@
   .hero .btn-primary:hover{filter:brightness(1.18)}
   .hero .btn-ghost{background:rgba(26,18,6,.10);color:var(--hero-ink)}
   .hero .btn-ghost:hover{background:rgba(26,18,6,.18)}
-  .hero-meta{margin-top:18px;display:flex;gap:26px;font-size:14px;color:rgba(26,18,6,.76);flex-wrap:wrap}
-  .hero-meta b{color:var(--hero-ink);font-weight:600}
-
-  /* 文案（左上） */
-  .hero-copy{position:absolute;left:56px;top:26px;z-index:4;width:min(540px,44vw)}
-
-  .hero-amp-label{position:absolute;right:56px;bottom:40px;z-index:4;display:flex;flex-direction:column;align-items:flex-end;gap:6px;text-align:right}
-  .hero-amp-label .k{font-family:var(--mono);font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:rgba(26,18,6,.8)}
-  .hero-amp-label .t{font-size:16px;color:var(--hero-ink);letter-spacing:.02em}
 
   /* ---------- 全局唯一模型画布：铺满整屏的 fixed 层（模型始终位于画面中间） ---------- */
   #ampCanvas{position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:2;
@@ -148,7 +159,7 @@
   .listen-head{margin-bottom:22px}
   .listen-head .eyebrow{margin-bottom:12px}
   .listen-head h2{font-size:42px;line-height:1.18;letter-spacing:-.02em;font-weight:600}
-  .listen-float{width:min(560px,44vw)}
+  .listen-float{width:min(800px,56vw);margin-left:-88px}
   .listen-float .demo-frame{box-shadow:var(--frame-shadow-hard),var(--frame-shadow-soft)}
   .listen-foot{margin-top:14px;text-align:right}
   .listen-foot .demo-open{display:inline-block;padding:6px 0}
@@ -260,7 +271,6 @@
 
   @media(max-width:1080px){
     .concept,.hw{grid-template-columns:1fr;gap:56px}
-    .hero-copy{width:min(460px,46vw)}
     .listen-float{width:min(480px,46vw)}
     .scenes,.specs,.dl,.road{grid-template-columns:1fr 1fr}
     .arch{grid-template-columns:1fr 1fr}
@@ -275,13 +285,16 @@
     /* 小屏：hero 改回文档流（文案 → 模型 → demo 纵向） */
     .hero{height:auto}
     .hero-stage{height:auto;min-height:0;overflow:visible;padding:30px 22px 40px;display:flex;flex-direction:column}
-    .hero-copy{position:static;width:auto;order:1}
-    .hero-copy h1{white-space:normal}
-    .hero-amp-label{position:static;order:3;align-items:flex-start;text-align:left;margin-top:10px}
-    .hero h1{font-size:42px}
+    .hero-grid{position:static;max-width:none;padding:0;display:flex;flex-direction:column;gap:16px}
+    .hero-grid h1{white-space:normal}
+    .hero .lede{max-width:none}
+    .hero-actions{margin-top:4px}
+    .hero-meta{margin-top:2px;gap:18px}
+    .hero-amp-label{align-items:flex-start;text-align:left;margin-top:2px}
+    .hero h1{font-size:40px}
     #listen{min-height:0;display:block;padding:70px 0 60px;overflow:visible}
     .listen-head h2{font-size:28px}
-    .listen-float{width:100%}
+    .listen-float{width:100%;margin-left:0}
     section{padding:80px 0}
     .sec-head h2{font-size:28px}
     .scenes,.specs,.dl,.road,.arch,.shots,.hw-list{grid-template-columns:1fr}
@@ -328,6 +341,7 @@
     .hero-stage::after{top:20px;opacity:.05}
   }
 
+
 </style>
 <script src="assets/js/hero3d.js"></script>
 </head>
@@ -362,7 +376,7 @@
   <!-- ================= HERO ================= -->
   <section class="hero" id="hero" style="border-top:0">
     <div class="hero-stage">
-      <div class="hero-copy">
+      <div class="hero-grid">
         <h1>房间里<br>有一支<em>会听的乐队</em></h1>
         <p class="lede">
           Juke 是一台室内氛围音乐源。它不播放歌单，而是根据房间的光线、声音、有没有人，以及你随手弹下的几个音，
@@ -377,12 +391,10 @@
           <span><b>5</b> 声部独立通道</span>
           <span><b>150s</b> 内可重新编曲</span>
         </div>
-      </div>
-
-
-      <div class="hero-amp-label">
-        <span class="k">Concept-01</span>
-        <span class="t">自动合成器功放</span>
+        <div class="hero-amp-label">
+          <span class="k">Concept-01</span>
+          <span class="t">自动合成器功放</span>
+        </div>
       </div>
     </div>
   </section>

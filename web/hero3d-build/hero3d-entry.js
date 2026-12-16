@@ -23,7 +23,7 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 
 const ELEV = 27 * Math.PI / 180;   /* 俯视角：正面偏高 */
 const YAW_LISTEN = -60 * Math.PI / 180;           /* 顺时针（俯视）60° */
-const SHIFT_LISTEN = 0.42;                        /* 试听屏：模型整体向右偏移（世界单位） */
+const SHIFT_LISTEN = 0.84;                        /* 试听屏：模型整体向右偏移（世界单位） */
 
 function mount(canvas, opts) {
   opts = opts || {};
