@@ -110,9 +110,9 @@
   .nav-cta:hover{filter:brightness(1.08)}
 
   /* ---------- hero ---------- */
-  .hero{padding:380px 0 122px;position:relative;overflow:hidden}
+  .hero{padding:400px 0 122px;position:relative;overflow:hidden}
   .hero::before{content:"";position:absolute;inset:-20% -10% auto auto;width:860px;height:860px;background:radial-gradient(circle,var(--accent-soft),transparent 62%);pointer-events:none}
-  .hero-grid{display:grid;grid-template-columns:1.02fr .98fr;gap:88px;align-items:center;position:relative}
+  .hero-grid{display:block;position:relative;z-index:3}
   .hero h1{font-size:64px;line-height:1.12;letter-spacing:-.028em;font-weight:600;max-width:12em}
   .hero h1 em{font-style:normal;color:var(--accent)}
   .hero .lede{margin-top:32px;font-size:16px;line-height:2;color:var(--muted);max-width:33em}
@@ -235,7 +235,7 @@
   }
   @media(max-width:680px){
     .wrap,.nav-inner{padding:0 22px}
-    .hero{padding:120px 0 64px}
+    .hero{padding:150px 0 64px}
     .hero h1{font-size:42px}
     section{padding:80px 0}
     .sec-head h2{font-size:28px}
@@ -250,31 +250,22 @@
   @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 
-  /* ===================== Hero 图标 + 音频粒子背景 ===================== */
+  /* ===================== Hero 3D 功放 ===================== */
   .hero{position:relative;overflow:hidden}
-  .hero-icon{margin:0;display:flex;flex-direction:column;align-items:center;gap:22px;width:100%}
-  .icon-tile{
-    width:min(340px,100%);aspect-ratio:1;border-radius:24%;
-    background:linear-gradient(155deg,var(--accent-soft),transparent 72%);
-    display:grid;place-items:center;
-    box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 14%,transparent);
-    animation:icon-breathe 7s ease-in-out infinite;
+  /* 居中：left 50% + 横向居中；top = 横幅(::after) 两行文字的中线（top 26px + 1.04 × 字号） */
+  .hero-amp{
+    position:absolute;left:50%;z-index:2;margin:0;pointer-events:none;
+    top:calc(26px + 1.04 * clamp(40px,13.4vw,232px));
+    transform:translate(-50%,-50%);
+    width:min(840px,74vw);
   }
-  .icon-tile svg{width:66%;height:66%;display:block}
-  @keyframes icon-breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.035)}}
-
-  /* ===================== 实时渲染试听 ===================== */
+  .hero-amp canvas{display:block;width:100%;height:auto;aspect-ratio:16/6.4}
+  .hero-amp-poster{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none;transition:opacity .6s ease}
+  .hero-amp.live .hero-amp-poster{opacity:0}
   @media(max-width:680px){
-    .icon-tile{width:min(260px,100%)}
+    .hero-amp{top:calc(20px + 1.04 * 13.4vw);width:94vw}
+    .hero-amp canvas{aspect-ratio:16/7}
   }
-
-
-  /* ---------- 图标：点云画布 + SVG 兜底 ---------- */
-  .icon-tile{position:relative}
-  #iconCloud{position:absolute;inset:0;width:100%;height:100%;display:block}
-  .icon-fallback{position:relative;z-index:1;transition:opacity .5s ease}
-  .icon-tile.clouded .icon-fallback{opacity:0}
-
 
   /* ===================== 复刻 EXE 界面的演示框 ===================== */
   .demo-frame{
@@ -311,7 +302,7 @@
   }
 
 </style>
-<script src="assets/fx/jc-pointcloud.js"></script>
+<script src="assets/js/hero3d.js"></script>
 </head>
 <body>
 
@@ -344,6 +335,10 @@
   <!-- ================= HERO ================= -->
   <section class="hero" style="border-top:0">
     <div class="hero-fx" id="heroFx" aria-hidden="true"></div>
+    <figure class="hero-amp" id="heroAmp">
+          <canvas id="heroAmpCanvas" role="img" aria-label="Juke 功放：正面偏高视角的三维产品图"></canvas>
+          <img class="hero-amp-poster" src="assets/img/hero-amp-poster.webp" alt="" aria-hidden="true">
+        </figure>
     <div class="wrap hero-grid">
       <div>
         <h1>房间里<br>有一支<em>会听的乐队</em></h1>
@@ -361,17 +356,7 @@
           <span><b>150s</b> 内可重新编曲</span>
         </div>
       </div>
-      <figure class="hero-icon">
-        <div class="icon-tile" id="iconTile" role="img" aria-label="Juke 图标：一支萨克斯构成的 J">
-            <canvas id="iconCloud"></canvas>
-          <svg class="icon-fallback" viewBox="0 0 24 24" aria-hidden="true">
-              <!-- 图标 08 · J = 萨克斯：轮廓取自 Material Design Icons · saxophone（Apache-2.0），水平镜像 -->
-              <path fill="var(--accent)" fill-opacity=".4" d="M12 1A11 11 0 1 1 12 23A11 11 0 1 1 12 1Z"/>
-              <path fill="var(--accent)" transform="translate(24 0) scale(-1 1)"
-                    d="M4,2A1,1 0 0,0 3,3A1,1 0 0,0 4,4A3,3 0 0,1 7,7V8.66L7,15.5C7,19.1 9.9,22 13.5,22C17.1,22 20,19.1 20,15.5V13A1,1 0 0,0 21,12A1,1 0 0,0 20,11H14A1,1 0 0,0 13,12A1,1 0 0,0 14,13V15A1,1 0 0,1 13,16A1,1 0 0,1 12,15V11A1,1 0 0,0 13,10A1,1 0 0,0 12,9V8A1,1 0 0,0 13,7A1,1 0 0,0 12,6V5.5A3.5,3.5 0 0,0 8.5,2H4Z"/>
-            </svg>
-        </div>
-      </figure>
+
     </div>
   </section>
 
@@ -760,37 +745,24 @@ function fitDemo() {
   demoFrame.style.height = Math.round(800 * scale) + 'px';
 }
 fitDemo();
-window.addEventListener('resize', () => { fitDemo(); if (iconCloud) iconCloud.resize(); });
+window.addEventListener('resize', () => { fitDemo(); });
 
-/* ---------- Hero 图标：点云聚合（3D-ready，见 jc-pointcloud.js） ---------- */
-/* 图标 08 · J = 萨克斯 —— 轮廓取自 Material Design Icons · saxophone（Apache-2.0），水平镜像 */
-const SAX_D = 'M4,2A1,1 0 0,0 3,3A1,1 0 0,0 4,4A3,3 0 0,1 7,7V8.66L7,15.5C7,19.1 9.9,22 13.5,22C17.1,22 20,19.1 20,15.5V13A1,1 0 0,0 21,12A1,1 0 0,0 20,11H14A1,1 0 0,0 13,12A1,1 0 0,0 14,13V15A1,1 0 0,1 13,16A1,1 0 0,1 12,15V11A1,1 0 0,0 13,10A1,1 0 0,0 12,9V8A1,1 0 0,0 13,7A1,1 0 0,0 12,6V5.5A3.5,3.5 0 0,0 8.5,2H4Z';
-const DISC_D = 'M12 1A11 11 0 1 1 12 23A11 11 0 1 1 12 1Z';
-const JUKE_ICON = {
-  viewBox: 24,
-  layers: [
-    { d: DISC_D, step: 4, tone: 0 },
-    { d: SAX_D, matrix: [-1, 0, 0, 1, 24, 0], step: 2, tone: 1 }
-  ]
-};
-let iconCloud = null;
-(function initIconCloud() {
-  const cv = document.getElementById('iconCloud');
-  const tile = document.getElementById('iconTile');
-  if (!cv || !window.JukePointCloud) return;
-  try {
-    const src = JukePointCloud.sampleIcon(JUKE_ICON, { size: 200 });
-    iconCloud = new JukePointCloud.PointCloud(cv, {
-      dist: 2.7, tintSize: 1.9, tintAlpha: 0.42,
-      accent: themeCache.accent,
-      onReady: function () { if (tile) tile.classList.add('clouded'); }
-    });
-    iconCloud.setSource(src);
-    iconCloud.start();
-  } catch (e) { iconCloud = null; }
+/* ---------- Hero 3D 功放：three.js（见 assets/js/hero3d.js） ---------- */
+let heroAmp = null;
+(function initHeroAmp() {
+  const cv = document.getElementById('heroAmpCanvas');
+  const box = document.getElementById('heroAmp');
+  if (!cv || !window.JukeHero3D) return;
+  heroAmp = JukeHero3D.mount(cv, {
+    url: 'assets/models/juke-amp.glb',
+    onReady: function () { if (box) box.classList.add('live'); },
+    onFail: function () { if (box) box.classList.add('failed'); }
+  });
+  if (heroAmp && heroAmp.setTheme) heroAmp.setTheme(document.documentElement.dataset.theme === 'light');
+  window.__heroAmp = heroAmp;
 })();
 new MutationObserver(() => {
-  if (iconCloud) iconCloud.setAccent(themeCache.accent);
+  if (heroAmp && heroAmp.setTheme) heroAmp.setTheme(document.documentElement.dataset.theme === 'light');
   /* 页面切深浅色时同步给演示框 */
   if (demoIframe && demoIframe.contentWindow) {
     try {

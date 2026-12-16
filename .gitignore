@@ -1,5 +1,5 @@
 # 模型权重（446MB，不随仓库分发）
-models/
+/models/
 # 生成产物（WAV/MIDI 片段，运行时可重建）
 data/
 # 本地工具链（FluidSynth 二进制、midi-model 源码）
@@ -26,3 +26,5 @@ dist_trial/
 # 前端构建依赖（不随仓库分发）
 web/m3-build/node_modules/
 web/m3-build/package-lock.json
+web/hero3d-build/node_modules/
+web/hero3d-build/package-lock.json
