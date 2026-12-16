@@ -22,6 +22,15 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 
 const ELEV = 27 * Math.PI / 180;   /* 俯视角：正面偏高 */
+const YAW_LISTEN = -60 * Math.PI / 180;            /* 顺时针（俯视）60° */
+const LOOK_HERO = new THREE.Vector3(0.06, 0.0, 0.10);   /* hero：看向旋钮/按键一带 */
+/* 旋钮 + 按键带中心（模型本地坐标）；转到试听后镜头对上它 */
+const OP_CENTER = new THREE.Vector3(0.095, 0.02, 0.32);
+const LOOK_LISTEN = new THREE.Vector3(
+  OP_CENTER.x * Math.cos(YAW_LISTEN) + OP_CENTER.z * Math.sin(YAW_LISTEN),
+  OP_CENTER.y,
+  -OP_CENTER.x * Math.sin(YAW_LISTEN) + OP_CENTER.z * Math.cos(YAW_LISTEN)
+);
 
 function mount(canvas, opts) {
   opts = opts || {};
@@ -194,7 +203,7 @@ function mount(canvas, opts) {
       const kc = kb.getCenter(new THREE.Vector3());
       const pv = new THREE.Group();
       pv.position.copy(kc);
-      scene.add(pv);
+      pivot.add(pv);
       pv.attach(knob);
       /* 指针：贴在旋钮顶面，让旋转真正可见 */
       const markMat = new THREE.MeshStandardMaterial({ color: 0xffd18a, emissive: 0xe8a33d, emissiveIntensity: 1.4, roughness: 0.4, metalness: 0.0 });
@@ -213,7 +222,7 @@ function mount(canvas, opts) {
       const c = bb.getCenter(new THREE.Vector3());
       const pv = new THREE.Group();
       pv.position.copy(c);
-      scene.add(pv);
+      pivot.add(pv);
       pv.attach(b);
       const mat = b.material.clone();
       mat.emissive = new THREE.Color(0xe8a33d);
@@ -272,7 +281,7 @@ function mount(canvas, opts) {
       if (Math.abs(k - 1) < 0.005) break;
       d *= k;
     }
-    baseDist = d;
+    baseDist = d * 1.07;
     camera.near = Math.max(0.01, d * 0.05);
     camera.far = d * 6;
     camera.updateProjectionMatrix();
@@ -374,13 +383,13 @@ function mount(canvas, opts) {
     if (opts.onFail) opts.onFail(err);
   });
 
-  /* ---------------- 滚动 → 相机高度（取代鼠标响应） ---------------- */
-  let scrollTarget = 0, scrollCur = 0, hpShown = -1;
-  const heroEl = canvas.closest('.hero') || document.querySelector('.hero');
-  const ELEV_SCROLL = 14 * Math.PI / 180;   /* 滚出一屏，俯视角抬升 14° */
+  /* ---------------- 滚动 → 模型顺时针转 60°，镜头从 hero 视角对到旋钮/按键 ---------------- */
+  let scrollTarget = 0, scrollCur = 0;
+  const lookCur = new THREE.Vector3().copy(LOOK_HERO);
+  const listenEl = document.getElementById('listen');
   function readScroll() {
-    if (!heroEl) return;
-    scrollTarget = Math.max(0, Math.min(1, window.scrollY / Math.max(1, window.innerHeight)));
+    const base = Math.max(1, (listenEl && listenEl.offsetTop) || window.innerHeight || 1);
+    scrollTarget = Math.max(0, Math.min(1, window.scrollY / base));
   }
   window.addEventListener('scroll', readScroll, { passive: true });
   window.addEventListener('resize', readScroll);
@@ -397,19 +406,16 @@ function mount(canvas, opts) {
     if (!running) return;
     const dt = lastFrame ? Math.min(0.5, (now - lastFrame) / 1000) : 0.016;
     lastFrame = now;
-    /* 时间常数 ~0.29s 的指数平滑 + easeOutCubic 距离曲线：稳定、非线性的过渡，没有摆动 */
+    /* 时间常数 ~0.29s 的指数平滑 + easeOutCubic：稳定的非线性过渡，无呼吸摆动、无缩放 */
     scrollCur += (scrollTarget - scrollCur) * (1 - Math.exp(-dt * 3.5));
-    if (heroEl && Math.abs(scrollCur - hpShown) > 0.002) {
-      hpShown = scrollCur;
-      heroEl.style.setProperty('--hp', scrollCur.toFixed(3));
-    }
 
     if (model) {
       const sc = Math.max(0, Math.min(1, scrollCur));
       const eased = 1 - Math.pow(1 - sc, 3);
-      const elev = ELEV + eased * ELEV_SCROLL;
-      camera.position.set(0, Math.sin(elev) * baseDist, Math.cos(elev) * baseDist);
-      camera.lookAt(0, 0, 0);
+      pivot.rotation.y = eased * YAW_LISTEN;
+      lookCur.copy(LOOK_HERO).lerp(LOOK_LISTEN, eased);
+      camera.position.set(0, Math.sin(ELEV) * baseDist, Math.cos(ELEV) * baseDist);
+      camera.lookAt(lookCur);
       updateParts(dt);
       renderMask();
       composer.render();

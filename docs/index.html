@@ -40,6 +40,9 @@
     --nav-bg:rgba(11,14,18,.82);
     --mark-fg:#1A1206;
     --device-shadow:0 40px 90px -30px rgba(0,0,0,.85);
+    --hero-bg:#E8A33D;
+    --hero-ink:#1A1206;
+    --amp-w:min(1080px,78vw);
   /* 演示窗两层阴影：硬（贴边，强化形状）+ 软（拉开层级） */
   --frame-shadow-hard:0 5px 8px -2px rgba(0,0,0,.95);
   --frame-shadow-soft:0 34px 76px -26px rgba(0,0,0,.78);
@@ -109,30 +112,53 @@
   .nav-cta{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 20px;border-radius:999px;background:var(--accent);color:var(--mark-fg);font-weight:500;font-size:14px;transition:.18s}
   .nav-cta:hover{filter:brightness(1.08)}
 
-  /* ---------- hero ---------- */
-  .hero{position:relative;padding:0}
-  .hero-stage{position:relative;height:calc(100vh - 76px);min-height:600px;overflow:hidden}
-  .hero-stage::before{content:"";position:absolute;inset:-20% -10% auto auto;width:860px;height:860px;background:radial-gradient(circle,var(--accent-soft),transparent 62%);pointer-events:none;z-index:0}
-  .hero h1{font-size:64px;line-height:1.12;letter-spacing:-.028em;font-weight:600;max-width:12em}
+  /* ---------- hero：大橙块 + 右侧模型主体 + 左侧叠加软件 demo ---------- */
+  .hero{position:relative;padding:0;background:var(--hero-bg);color:var(--hero-ink)}
+  .hero-stage{position:relative;height:calc(100vh - 76px);min-height:640px;overflow:hidden}
+  .hero h1{font-size:clamp(42px,4.53vw,64px);line-height:1.1;letter-spacing:-.028em;font-weight:600;max-width:12em;color:var(--hero-ink);white-space:nowrap}
   .hero h1 em{font-style:normal;color:inherit}
-  .hero .lede{margin-top:20px;font-size:16px;line-height:1.9;color:var(--muted);max-width:32em}
-  .hero-actions{margin-top:26px;display:flex;gap:16px;flex-wrap:wrap}
+  .hero .lede{margin-top:16px;font-size:16px;line-height:1.85;color:rgba(26,18,6,.76);max-width:31em}
+  .hero-actions{margin-top:22px;display:flex;gap:14px;flex-wrap:wrap}
   .btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;height:54px;padding:0 30px;border-radius:999px;font-weight:500;font-size:16px;transition:.18s}
   .btn-primary{background:var(--accent);color:var(--mark-fg)}
   .btn-primary:hover{filter:brightness(1.08);transform:translateY(-1px)}
   .btn-ghost{background:var(--surface-2);color:var(--text)}
   .btn-ghost:hover{background:var(--surface-3)}
-  .hero-meta{margin-top:24px;display:flex;gap:34px;font-size:14px;color:var(--dim);flex-wrap:wrap}
-  .hero-meta b{color:var(--muted);font-weight:500}
-  /* 文案浮在模型之上；--hp 为滚动进度（0..1，由 JS 写入 hero） */
-  .hero-copy{position:absolute;left:56px;bottom:34px;z-index:4;width:min(560px,46vw);
-    opacity:clamp(0,calc(1 - (var(--hp,0) - .55) * 2.4),1)}
-  .hero-copy::before{content:"";position:absolute;left:-56px;right:-140px;top:-46px;bottom:-34px;z-index:0;pointer-events:none;
-    background:radial-gradient(120% 115% at 0% 100%,var(--bg) 0%,color-mix(in srgb,var(--bg) 72%,transparent) 42%,transparent 72%)}
-  .hero-copy>*{position:relative;z-index:1}
-  .hero-amp-label{position:absolute;right:56px;bottom:44px;z-index:4;display:flex;flex-direction:column;align-items:flex-end;gap:6px;text-align:right}
-  .hero-amp-label .k{font-family:var(--mono);font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--dim)}
-  .hero-amp-label .t{font-size:16px;color:var(--text);letter-spacing:.02em}
+  /* 橙底上的按钮：深色主按钮 / 深色半透明次按钮 */
+  .hero .btn-primary{background:var(--hero-ink);color:#F6E7CF}
+  .hero .btn-primary:hover{filter:brightness(1.18)}
+  .hero .btn-ghost{background:rgba(26,18,6,.10);color:var(--hero-ink)}
+  .hero .btn-ghost:hover{background:rgba(26,18,6,.18)}
+  .hero-meta{margin-top:18px;display:flex;gap:26px;font-size:14px;color:rgba(26,18,6,.76);flex-wrap:wrap}
+  .hero-meta b{color:var(--hero-ink);font-weight:600}
+
+  /* 文案（左上） */
+  .hero-copy{position:absolute;left:56px;top:26px;z-index:4;width:min(540px,44vw)}
+
+  /* 模型主体（右侧，出血压边）：hero 的落位 */
+  .hero-amp{position:absolute;right:-90px;top:50%;z-index:2;margin:0;pointer-events:none;
+    transform:translateY(-50%);width:var(--amp-w);aspect-ratio:16/6.4}
+  .hero-amp-poster{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none;transition:opacity .6s ease}
+  .hero-amp.live .hero-amp-poster{opacity:0}
+  .hero-amp-label{position:absolute;right:56px;bottom:40px;z-index:4;display:flex;flex-direction:column;align-items:flex-end;gap:6px;text-align:right}
+  .hero-amp-label .k{font-family:var(--mono);font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:rgba(26,18,6,.8)}
+  .hero-amp-label .t{font-size:16px;color:var(--hero-ink);letter-spacing:.02em}
+
+  /* ---------- 全局唯一模型画布：fixed 层 ---------- */
+  #ampCanvas{position:fixed;left:0;top:0;width:var(--amp-w);height:calc(var(--amp-w)/2.5);z-index:2;
+    pointer-events:none;opacity:0;will-change:transform;transition:opacity .35s ease}
+
+  /* ---------- 试听：左侧悬浮软件 demo 窗；右侧模型（同一固定画布） ---------- */
+  #listen{position:relative;z-index:3;min-height:100vh;display:flex;flex-direction:column;justify-content:center;padding:92px 0 64px;overflow:hidden}
+  #listen>.wrap{width:100%}
+  .listen-head{margin-bottom:22px}
+  .listen-head .eyebrow{margin-bottom:12px}
+  .listen-head h2{font-size:42px;line-height:1.18;letter-spacing:-.02em;font-weight:600}
+  .listen-float{width:min(560px,44vw)}
+  .listen-float .demo-frame{box-shadow:var(--frame-shadow-hard),var(--frame-shadow-soft)}
+  .listen-foot{margin-top:14px;text-align:right}
+  .listen-foot .demo-open{display:inline-block;padding:6px 0}
+  .listen-amp-slot{position:absolute;right:-90px;top:50%;transform:translateY(-50%);width:var(--amp-w);aspect-ratio:16/6.4;pointer-events:none}
 
   .device{position:relative;border-radius:20px;overflow:hidden;border:1px solid var(--line-strong);background:var(--surface);box-shadow:var(--device-shadow)}
   .device img{width:100%}
@@ -241,8 +267,8 @@
 
   @media(max-width:1080px){
     .concept,.hw{grid-template-columns:1fr;gap:56px}
-    .hero-copy{width:min(520px,60vw)}
-    .listen-grid{grid-template-columns:1fr;gap:40px}
+    .hero-copy{width:min(460px,46vw)}
+    .listen-float{width:min(480px,46vw)}
     .scenes,.specs,.dl,.road{grid-template-columns:1fr 1fr}
     .arch{grid-template-columns:1fr 1fr}
     .loop{grid-template-columns:1fr 1fr;gap:36px}
@@ -253,14 +279,19 @@
   }
   @media(max-width:680px){
     .wrap,.nav-inner{padding:0 22px}
-    /* 小屏退回普通文档流：模型在横幅处，文案在下面 */
-    .hero{height:auto;padding:150px 0 64px}
-    .hero-stage{position:static;height:auto;min-height:0;overflow:visible}
-    .hero-amp{position:absolute;top:calc(20px + 1.04 * 13.4vw);width:94vw}
-    .hero-copy{position:static;width:auto;opacity:1}
-    .hero-copy::before{display:none}
-    .hero-amp-label{position:static;margin:28px 0 0;align-items:flex-end}
+    /* 小屏：hero 改回文档流（文案 → 模型 → demo 纵向） */
+    .hero{height:auto}
+    .hero-stage{height:auto;min-height:0;overflow:visible;padding:30px 22px 40px;display:flex;flex-direction:column}
+    .hero-copy{position:static;width:auto;order:1}
+    .hero-copy h1{white-space:normal}
+    .hero-amp{position:relative;right:auto;top:auto;transform:none;width:var(--amp-w);order:2;margin:22px auto 6px}
+    .hero-amp-label{position:static;order:3;align-items:flex-start;text-align:left;margin-top:10px}
     .hero h1{font-size:42px}
+    #listen{min-height:0;display:block;padding:70px 0 60px;overflow:visible}
+    .listen-head h2{font-size:28px}
+    .listen-float{width:100%}
+    .listen-amp-slot{position:relative;right:auto;top:auto;transform:none;width:var(--amp-w);margin:22px auto 0}
+    :root{--amp-w:88vw}
     section{padding:80px 0}
     .sec-head h2{font-size:28px}
     .scenes,.specs,.dl,.road,.arch,.shots,.hw-list{grid-template-columns:1fr}
@@ -273,12 +304,6 @@
   }
   @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
-
-  /* ===================== Hero 3D 功放 ===================== */
-  .hero-amp{position:absolute;left:50%;top:41%;z-index:2;margin:0;pointer-events:none;
-    transform:translate(-50%,-50%);width:min(1320px,94vw);aspect-ratio:16/6.4}
-  .hero-amp-poster{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none;transition:opacity .6s ease}
-  .hero-amp.live .hero-amp-poster{opacity:0}
 
   /* ===================== 复刻 EXE 界面的演示框 ===================== */
   .demo-frame{
@@ -299,16 +324,6 @@
   .demo-open:hover{text-decoration-color:var(--accent)}
   .demo-open:hover{text-decoration:underline}
 
-  /* ---------- 试听区：左软件 UI，右侧是模型落位（hero 同一枚模型顺流下来） ---------- */
-  .listen-grid{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr);gap:32px;align-items:center}
-  .listen-ui{min-width:0}
-  .listen-amp-slot{width:100%;aspect-ratio:16/6.4}
-  /* 全局唯一的模型画布：固定层，JS 在 hero 落位与试听落位之间插值 */
-  #ampCanvas{position:fixed;left:0;top:0;width:1320px;height:528px;z-index:1;pointer-events:none;
-    transform-origin:0 0;will-change:transform}
-  #listen{position:relative;z-index:2}
-
-
   /* ---------- Hero 横幅背景大字（装饰性，低透明度） ---------- */
   .hero-stage::after{
     /* 两行，避免单行溢出太多只露出两个词；\A 在 white-space:pre 下换行 */
@@ -317,10 +332,10 @@
     /* 13.4vw：1440 下约 193px，"INDOOR AMBIENT" 只溢出 1~2 个字母 */
     font-size:clamp(40px,13.4vw,232px);font-weight:800;font-style:italic;
     letter-spacing:.01em;line-height:1.04;white-space:pre;text-align:center;
-    color:var(--text);opacity:.038;pointer-events:none;
+    color:var(--hero-ink);opacity:.055;pointer-events:none;
   }
   @media(max-width:680px){
-    .hero-stage::after{top:20px;opacity:.034}
+    .hero-stage::after{top:20px;opacity:.05}
   }
 
 </style>
@@ -355,11 +370,12 @@
 <main id="top">
 
   <!-- ================= HERO ================= -->
-  <section class="hero" style="border-top:0">
+  <section class="hero" id="hero" style="border-top:0">
     <div class="hero-stage">
       <figure class="hero-amp" id="heroAmp" role="img" aria-label="Juke Concept-01 自动合成器功放">
         <img class="hero-amp-poster" src="assets/img/hero-amp-poster.webp" alt="" aria-hidden="true">
       </figure>
+
       <div class="hero-copy">
         <h1>房间里<br>有一支<em>会听的乐队</em></h1>
         <p class="lede">
@@ -376,6 +392,8 @@
           <span><b>150s</b> 内可重新编曲</span>
         </div>
       </div>
+
+
       <div class="hero-amp-label">
         <span class="k">Concept-01</span>
         <span class="t">自动合成器功放</span>
@@ -383,31 +401,24 @@
     </div>
   </section>
 
-  <!-- ================= DEMOS ================= -->
-    <section id="listen">
+  <!-- ================= DEMO / 试听 ================= -->
+  <section id="listen">
     <div class="wrap">
-      <div class="sec-head">
-        <div>
-          <div class="eyebrow">01 / Live demo</div>
-          <h2>体验即时即兴音乐</h2>
-        </div>
-        <p>下面就是桌面版界面本身：点播放键听预录的三段引擎输出，频谱、地平线、小节号都由页面实时绘制；左侧导航轨可以切到演奏和设置。</p>
+      <div class="listen-head">
+        <div class="eyebrow">01 / Live demo</div>
+        <h2>体验即时即兴音乐</h2>
       </div>
-
-      <div class="listen-grid">
-        <div class="listen-ui">
-          <div class="demo-frame" id="demoFrame">
-            <iframe id="demoIframe" src="demo/index.html?screen=now" title="Juke 桌面版界面演示"
-                    width="1280" height="800" allow="autoplay"></iframe>
-          </div>
+      <div class="listen-float">
+        <div class="demo-frame" id="demoFrame">
+          <iframe id="demoIframe" src="demo/index.html?screen=now" title="Juke 桌面版界面演示"
+                  width="1280" height="800" allow="autoplay"></iframe>
         </div>
-        <div class="listen-amp-slot" id="listenAmpSlot" aria-hidden="true"></div>
-      </div>
-      <div class="demo-foot">
-        <span class="demo-hint">演示里是预录的三段引擎输出（日系俱乐部爵士 / 美式摇摆 / 高潮段），不是实时生成。</span>
-        <a class="demo-open" href="demo/index.html" target="_blank" rel="noopener">在新窗口打开完整演示</a>
+        <div class="listen-foot">
+          <a class="demo-open" href="demo/index.html" target="_blank" rel="noopener">在新窗口打开完整演示</a>
+        </div>
       </div>
     </div>
+    <div class="listen-amp-slot" id="listenAmpSlot" aria-hidden="true"></div>
   </section>
 
   <!-- ================= IDEA ================= -->
@@ -820,7 +831,7 @@ window.addEventListener('resize', () => { fitDemo(); });
   });
 })();
 
-/* ---------- Hero 3D 功放（同一枚模型：hero 居中放大 → 试听右侧落位） ---------- */
+/* ---------- Hero 3D 功放（右侧主体模型） ---------- */
 let heroAmp = null;
 (function initHeroAmp() {
   const cv = document.getElementById('ampCanvas');
@@ -841,21 +852,20 @@ let heroAmp = null;
   window.__heroAmp = heroAmp;
 })();
 
-/* 模型顺流：hero 落位 → 试听落位（同一画布 + 变换插值 + 时间平滑） */
+/* 模型跨 hero → 试听：同一张 fixed 画布只做位移（不缩放）；旋转/对焦由模块按滚动进度完成 */
 (function initAmpFlow() {
   const cv = document.getElementById('ampCanvas');
   const heroSlot = document.getElementById('heroAmp');
   const listenSlot = document.getElementById('listenAmpSlot');
   const listenEl = document.getElementById('listen');
   if (!cv || !heroSlot || !listenSlot || !listenEl) return;
-  const BASE_W = 1320;
   let A = null, B = null, split = 1;
 
   function measure() {
     const h = heroSlot.getBoundingClientRect();
     const l = listenSlot.getBoundingClientRect();
-    A = { x: h.left + window.scrollX, y: h.top + window.scrollY, w: h.width };
-    B = { x: l.left + window.scrollX, y: l.top + window.scrollY, w: l.width };
+    A = { x: h.left + window.scrollX, y: h.top + window.scrollY };
+    B = { x: l.left + window.scrollX, y: l.top + window.scrollY };
     split = Math.max(1, listenEl.offsetTop);
   }
   measure();
@@ -863,9 +873,9 @@ let heroAmp = null;
   window.addEventListener('load', measure);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(measure);
 
-  let cur = 0, last = 0;
+  let cur = 0, last = 0, shown = false;
   function frame(now) {
-    const dt = last ? Math.min(0.1, (now - last) / 1000) : 0.016;
+    const dt = last ? Math.min(0.5, (now - last) / 1000) : 0.016;
     last = now;
     const raw = Math.max(0, Math.min(1, window.scrollY / split));
     cur += (raw - cur) * (1 - Math.exp(-dt * 7));
@@ -873,14 +883,14 @@ let heroAmp = null;
     if (!A) measure();
     const x = A.x + (B.x - A.x) * cur;
     const y = A.y + (B.y - A.y) * cur - window.scrollY;
-    const w = A.w + (B.w - A.w) * cur;
-    cv.style.transform = 'translate(' + x.toFixed(2) + 'px,' + y.toFixed(2) + 'px) scale(' + (w / BASE_W).toFixed(4) + ')';
+    cv.style.transform = 'translate(' + x.toFixed(2) + 'px,' + y.toFixed(2) + 'px)';
+    if (!shown) { shown = true; cv.style.opacity = '1'; }
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
 })();
 
-/* 试听区：左侧软件 UI 的音量 / 播放 / 气氛 → 同一枚模型的旋钮、灯条、按键 */
+/* hero 左侧 demo UI 的音量 / 播放 / 气氛 → 右侧模型的旋钮、灯条、按键 */
 (function initAmpLinkage() {
   const iframe = document.getElementById('demoIframe');
   const ATMO = ['morning', 'day', 'evening', 'night', 'empty'];
