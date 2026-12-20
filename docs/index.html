@@ -3,908 +3,1675 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Juke · 房间里的一支乐队</title>
-<script>
-  (function () {
-    try {
-      var saved = localStorage.getItem("juke-theme");
-      var prefersLight = window.matchMedia("(prefers-color-scheme: light)").matches;
-      document.documentElement.dataset.theme = saved || (prefersLight ? "light" : "dark");
-    } catch (e) {
-      document.documentElement.dataset.theme = "dark";
-    }
-  })();
-</script>
-<meta name="description" content="Juke 是一台会听房间、也会听人的爵士氛围引擎。为居家、餐厅、酒吧持续生成不重复、可调节、永不打断的爵士乐。">
+<title>Juke · 自动乐队爵士</title>
+<meta name="description" content="Juke 是一台会听房间、也会听人的爵士氛围引擎。它不播放歌单，而是让一支爵士乐队，为这间房实时即兴。">
 <style>
-  /* ===================== MiSans 网页字体（子集） ===================== */
-  @font-face{font-family:"MiSans Web";src:url("assets/fonts/MiSans-Light.woff2") format("woff2");font-weight:300;font-style:normal;font-display:swap}
-  @font-face{font-family:"MiSans Web";src:url("assets/fonts/MiSans-Medium.woff2") format("woff2");font-weight:500;font-style:normal;font-display:swap}
-  @font-face{font-family:"MiSans Web";src:url("assets/fonts/MiSans-Demibold.woff2") format("woff2");font-weight:600;font-style:normal;font-display:swap}
-  @font-face{font-family:"MiSans Web";src:url("assets/fonts/MiSans-Heavy.woff2") format("woff2");font-weight:800;font-style:normal;font-display:swap}
+/* ==========================================================================
+   Juke · 介绍页重构稿（独立视觉体系）
+   01 封面 / 02 理念 / 03 试听 → sticky 3D 舞台；04 之后 → 纯文档流
+   ========================================================================== */
+@font-face{font-family:"MiSans Web";src:url("assets/fonts/MiSans-Light.woff2") format("woff2");font-weight:300;font-style:normal;font-display:swap}
+@font-face{font-family:"MiSans Web";src:url("assets/fonts/MiSans-Medium.woff2") format("woff2");font-weight:500;font-style:normal;font-display:swap}
+@font-face{font-family:"MiSans Web";src:url("assets/fonts/MiSans-Demibold.woff2") format("woff2");font-weight:600;font-style:normal;font-display:swap}
+@font-face{font-family:"MiSans Web";src:url("assets/fonts/MiSans-Heavy.woff2") format("woff2");font-weight:800;font-style:normal;font-display:swap}
 
-  /* ===================== 主题变量 ===================== */
-  :root{
-    --bg:#0B0E12;
-    --surface:#12161C;
-    --surface-2:#181E26;
-    --surface-3:#202832;
-    --line:rgba(255,255,255,.09);
-    --line-strong:rgba(255,255,255,.16);
-    --text:#E9EEF5;
-    --muted:#9AA7B8;
-    --dim:#7C8A9C;
-    --accent:#E8A33D;
-    --accent-soft:rgba(232,163,61,.12);
-    --accent-line:rgba(232,163,61,.35);
-    --nav-bg:rgba(11,14,18,.82);
-    --mark-fg:#1A1206;
-    --device-shadow:0 40px 90px -30px rgba(0,0,0,.85);
-    --hero-bg:#E8A33D;
-    --hero-ink:#1A1206;
-  /* 演示窗两层阴影：硬（贴边，强化形状）+ 软（拉开层级） */
-  --frame-shadow-hard:0 5px 8px -2px rgba(0,0,0,.95);
-  --frame-shadow-soft:0 34px 76px -26px rgba(0,0,0,.78);
-    --ok:#38C172;
-    --warn:#FFB020;
-    --err:#E05252;
-    --radius:14px;
-    --max:1240px;
-    --font:"MiSans Web","MiSans","OPPOSans","PingFang SC","HarmonyOS Sans SC","Microsoft YaHei",system-ui,sans-serif;
-    --mono:"Cascadia Mono","SFMono-Regular",Consolas,monospace;
+:root{
+  --bg:#0b0b0c;
+  --bg-deep:#080809;
+  --bg-alt:#0f0e0d;
+  --panel:#131211;
+  --text:#ece5d8;
+  --soft:#c9bfb0;
+  --muted:#a79d8d;
+  --dim:#948a7a;
+  --accent:#e8a33d;
+  --accent-bright:#f0b45a;
+  --accent-soft:rgba(232,163,61,.12);
+  --accent-line:rgba(232,163,61,.42);
+  --line:rgba(236,229,216,.16);
+  --line-soft:rgba(236,229,216,.085);
+  --ink-dark:#1a1308;
+  --ease:cubic-bezier(.2,.8,.2,1);
+
+  --font:"MiSans Web","MiSans","PingFang SC","HarmonyOS Sans SC","Microsoft YaHei",sans-serif;
+  --shell:1240px;
+  --pad:56px;
+  --gap:24px;
+
+  /* 全页仅 7 档计算字号：12 / 14 / 16 / 20 / quote / h2 / hero */
+  --fs-12:12px;
+  --fs-14:14px;
+  --fs-16:16px;
+  --fs-20:20px;
+  --fs-quote:clamp(24px,2.1vw,30px);
+  --fs-h2:clamp(48px,4.4vw,64px);
+  --fs-hero:clamp(64px,6.7vw,96px);
+}
+
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{background:var(--bg);overflow-x:clip;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{
+  background:var(--bg);color:var(--text);font-family:var(--font);
+  font-size:var(--fs-16);line-height:1.8;font-weight:300;letter-spacing:.01em;
+  -webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-rendering:optimizeLegibility;
+  overflow-x:clip;
+}
+img,svg,canvas,iframe{display:block}
+a{color:inherit;text-decoration:none;-webkit-tap-highlight-color:transparent}
+ul,ol{list-style:none}
+h1,h2,h3,h4{color:var(--text);font-weight:600}
+::selection{background:var(--accent);color:var(--ink-dark)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:4px;border-radius:4px}
+
+.shell{width:100%;max-width:var(--shell);margin:0 auto;padding-left:var(--pad);padding-right:var(--pad)}
+
+.label{
+  display:flex;align-items:center;gap:10px;
+  font-size:var(--fs-12);line-height:1.4;font-weight:500;letter-spacing:.18em;
+  text-transform:uppercase;color:var(--muted);
+}
+.label-num{color:var(--accent);font-weight:600;letter-spacing:.08em;flex:none}
+.label-sep{color:var(--dim);letter-spacing:0}
+
+.text-link{
+  display:inline-flex;align-items:center;gap:8px;min-height:44px;
+  font-size:var(--fs-14);line-height:1.4;font-weight:500;letter-spacing:.05em;color:var(--accent);
+  transition:color .25s var(--ease);
+}
+.text-link span{display:inline-block;transition:transform .25s var(--ease)}
+.text-link:hover{color:var(--accent-bright)}
+.text-link:hover span{transform:translate(2px,-2px)}
+
+/* ==========================================================================
+   STICKY STAGE
+   ========================================================================== */
+.stage{position:relative;height:480vh;height:480svh;background:var(--bg-deep)}
+.stage-view{
+  position:sticky;top:0;width:100%;height:100vh;height:100svh;overflow:hidden;isolation:isolate;
+  background:var(--bg-deep);--p:0;
+}
+
+.stage-bg{
+  position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden;
+  background:
+    radial-gradient(58% 52% at 66% 54%,rgba(232,163,61,.11) 0%,rgba(232,163,61,.04) 34%,transparent 70%),
+    radial-gradient(46% 44% at 22% 18%,rgba(236,229,216,.055) 0%,transparent 72%),
+    linear-gradient(180deg,#0d0c0c 0%,#0a0a0b 52%,#070708 100%);
+}
+.stage-horizon{
+  position:absolute;left:0;right:0;top:69%;height:1px;
+  background:linear-gradient(90deg,transparent 0%,rgba(236,229,216,.09) 20%,rgba(232,163,61,.18) 50%,rgba(236,229,216,.09) 80%,transparent 100%);
+}
+.stage-horizon::after{
+  content:"";position:absolute;left:16%;right:16%;top:-110px;height:220px;
+  background:radial-gradient(closest-side,rgba(232,163,61,.15),rgba(232,163,61,.04) 50%,transparent 100%);
+  filter:blur(18px);
+}
+.stage-grain{
+  position:absolute;inset:0;opacity:.16;mix-blend-mode:overlay;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E");
+  background-size:160px 160px;
+}
+
+/* 3D 画布（加载完成淡入） */
+#ampCanvas{
+  position:absolute;inset:0;z-index:2;width:100%;height:100%;
+  opacity:0;pointer-events:none;transition:opacity 1s var(--ease);
+}
+#stage[data-amp="ready"] #ampCanvas{opacity:1}
+
+/* 优雅降级：3D 不可用时的静态功放剪影 */
+.stage-fallback{
+  position:absolute;inset:0;z-index:1;display:grid;place-items:center;
+  pointer-events:none;opacity:0;visibility:hidden;transition:opacity .6s var(--ease);
+}
+#stage[data-amp="error"] .stage-fallback{opacity:1;visibility:visible}
+.fallback-amp{
+  position:relative;width:min(62vw,760px);height:clamp(96px,11vw,150px);
+  transform:translate(0,11vh);filter:drop-shadow(0 50px 70px rgba(0,0,0,.7));
+  transition:transform .8s var(--ease);will-change:transform;
+}
+#stage[data-amp="error"][data-scene="idea"] .fallback-amp{transform:translate(25vw,1vh) scale(1.5) rotate(-11deg)}
+#stage[data-amp="error"][data-scene="listen"] .fallback-amp{transform:translate(34vw,5vh) scale(2.15) rotate(-17deg)}
+.fb-top{
+  position:absolute;left:5%;right:5%;top:0;height:64%;
+  clip-path:polygon(5% 0,95% 0,100% 100%,0 100%);
+  background:linear-gradient(160deg,#5a5650 0%,#35322e 36%,#23211f 100%);
+  box-shadow:inset 0 1px 0 rgba(236,229,216,.25);
+}
+.fb-top::before,.fb-top::after{content:"";position:absolute;top:0;bottom:0;width:1px;background:rgba(8,8,9,.42)}
+.fb-top::before{left:38%}
+.fb-top::after{left:66%}
+.fb-front{
+  position:absolute;left:0;right:0;bottom:0;height:48%;border-radius:8px;
+  background:linear-gradient(180deg,#322f2c 0%,#1b1a18 55%,#111010 100%);
+  box-shadow:inset 0 1px 0 rgba(236,229,216,.13),0 16px 30px rgba(0,0,0,.4);
+}
+.fb-grille{
+  position:absolute;left:29%;bottom:13%;width:27%;height:20%;border-radius:999px;
+  background:repeating-linear-gradient(90deg,#8d877d 0 9%,#3a3733 9% 13%);
+  box-shadow:inset 0 0 0 1px rgba(236,229,216,.25),0 0 0 3px rgba(8,8,9,.25);
+}
+.fb-knob{
+  position:absolute;left:64%;bottom:27%;width:14%;aspect-ratio:1;border-radius:50%;
+  background:radial-gradient(circle at 36% 30%,#989288 0%,#4b4741 42%,#1e1c1a 100%);
+  box-shadow:0 0 0 1px rgba(232,163,61,.55),0 0 0 7px rgba(232,163,61,.09),inset 0 2px 3px rgba(255,255,255,.18),0 14px 20px rgba(0,0,0,.5);
+}
+
+/* 顶部极简导航（仅存在于舞台内，随舞台自然离场） */
+.stage-nav{
+  position:absolute;top:0;left:0;right:0;z-index:40;height:84px;pointer-events:none;
+  background:linear-gradient(180deg,rgba(8,8,9,.8) 0%,rgba(8,8,9,.34) 58%,rgba(8,8,9,0) 100%);
+}
+.stage-nav .nav-inner{height:100%;display:flex;align-items:center;justify-content:space-between;gap:24px;position:relative;pointer-events:auto}
+.nav-brand{
+  display:inline-flex;align-items:center;gap:10px;min-height:44px;
+  font-size:var(--fs-14);line-height:1.4;font-weight:600;letter-spacing:.18em;color:var(--text);
+}
+.nav-brand i{width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 4px rgba(232,163,61,.14);flex:none}
+.nav-center{
+  position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none;
+  font-size:var(--fs-12);line-height:1.4;letter-spacing:.24em;color:var(--dim);white-space:nowrap;
+}
+.nav-links{display:flex;align-items:center;gap:6px}
+.nav-links a{
+  position:relative;display:inline-flex;align-items:center;min-height:44px;padding:0 14px;
+  font-size:var(--fs-14);line-height:1.4;font-weight:500;letter-spacing:.08em;color:var(--soft);
+  transition:color .25s var(--ease);
+}
+.nav-links a::after{
+  content:"";position:absolute;left:14px;right:14px;bottom:8px;height:1px;background:var(--accent);
+  transform:scaleX(0);transform-origin:left;transition:transform .28s var(--ease);
+}
+.nav-links a:hover{color:var(--text)}
+.nav-links a:hover::after{transform:scaleX(1)}
+
+/* 右侧细线进度 */
+.stage-rail{
+  position:absolute;right:30px;top:50%;transform:translateY(-50%);z-index:23;
+  display:flex;align-items:stretch;gap:12px;pointer-events:none;
+}
+.rail-track{position:relative;width:1px;height:132px;background:var(--line);overflow:hidden}
+.rail-fill{
+  position:absolute;inset:0;background:linear-gradient(180deg,var(--accent),var(--accent-bright));
+  transform-origin:top;transform:scaleY(var(--p,0));
+}
+.rail-labels{
+ display:flex;flex-direction:column;justify-content:space-between;height:132px;
+  font-size:var(--fs-12);line-height:1;letter-spacing:.08em;color:var(--dim);font-variant-numeric:tabular-nums;
+}
+.rail-labels span{transition:color .3s var(--ease)}
+.rail-labels span.is-on{color:var(--accent)}
+
+/* 载入 / 降级状态 */
+.stage-status{
+  position:absolute;right:56px;bottom:72px;z-index:24;pointer-events:none;
+  display:inline-flex;align-items:center;gap:9px;
+  font-size:var(--fs-12);line-height:1.4;letter-spacing:.08em;color:var(--muted);
+  transition:opacity .4s var(--ease),visibility 0s linear 0s;
+}
+.stage-status i{width:5px;height:5px;border-radius:50%;background:var(--accent);flex:none;animation:statusPulse 1.8s ease-in-out infinite}
+#stage[data-amp="ready"] .stage-status{opacity:0;visibility:hidden;transition:opacity .4s var(--ease),visibility 0s linear .4s}
+#stage[data-amp="error"] .stage-status i{animation:none;opacity:.7}
+
+/* 场景层与切换 */
+.scene{
+  position:absolute;inset:0;z-index:10;opacity:0;visibility:hidden;transform:translateY(10px);
+  transition:opacity .32s var(--ease),transform .32s var(--ease),visibility 0s linear .32s;
+  pointer-events:none;
+}
+body[data-scene="hero"] .scene-hero,
+body[data-scene="idea"] .scene-idea,
+body[data-scene="listen"] .scene-listen{
+  opacity:1;visibility:visible;transform:none;
+  transition:opacity .32s var(--ease),transform .32s var(--ease),visibility 0s linear 0s;
+}
+.scene::before{content:"";position:absolute;inset:0;pointer-events:none}
+.scene a,.scene .demo-window{pointer-events:auto}
+.scene-shell{position:relative;height:100%}
+
+/* 01 封面 */
+.scene-hero::before{
+  background:linear-gradient(180deg,rgba(8,8,9,.88) 0%,rgba(8,8,9,.42) 24%,rgba(8,8,9,0) 46%,rgba(8,8,9,0) 78%,rgba(8,8,9,.78) 100%);
+}
+.hero-top{
+  display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--gap);align-items:end;
+  padding-top:clamp(112px,14.5vh,146px);
+}
+.hero-title-wrap{grid-column:1 / span 8}
+.hero-kicker{margin-bottom:20px}
+.hero-title{
+  font-size:var(--fs-hero);line-height:1.06;font-weight:800;letter-spacing:-.045em;
+  margin-left:-.02em;color:var(--text);white-space:nowrap;
+}
+.hero-dot{color:var(--accent);margin-left:.02em}
+.hero-descriptor{
+  display:flex;align-items:center;gap:16px;margin-top:22px;
+  font-size:var(--fs-20);line-height:1.4;font-weight:500;letter-spacing:.16em;color:var(--text);
+}
+.hero-rule{display:block;width:44px;height:1px;background:var(--accent);flex:none}
+.hero-en{
+  font-size:var(--fs-12);line-height:1.4;font-weight:500;letter-spacing:.2em;
+  text-transform:uppercase;color:var(--muted);margin-left:4px;
+}
+.hero-claim{
+  grid-column:9 / span 4;justify-self:start;padding-bottom:6px;
+  font-size:var(--fs-quote);line-height:1.42;font-weight:300;letter-spacing:.02em;color:var(--text);
+}
+.hero-bottom{
+  position:absolute;left:var(--pad);right:var(--pad);bottom:30px;
+  display:flex;align-items:flex-end;justify-content:space-between;gap:24px;
+}
+.scroll-cue{
+  display:inline-flex;align-items:center;gap:14px;min-height:48px;
+  font-size:var(--fs-12);line-height:1.4;font-weight:500;letter-spacing:.16em;color:var(--muted);
+  transition:color .25s var(--ease);
+}
+.scroll-cue:hover{color:var(--text)}
+.scroll-cue-en{color:var(--dim);margin-left:6px;letter-spacing:.2em}
+.scroll-line{position:relative;width:1px;height:46px;background:var(--line);overflow:hidden;flex:none}
+.scroll-line i{position:absolute;left:-1px;top:0;width:3px;height:12px;border-radius:2px;background:var(--accent);animation:cueDrop 2.2s cubic-bezier(.6,0,.3,1) infinite}
+.hero-meta{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:30px}
+.hero-meta li{display:inline-flex;align-items:baseline;gap:7px;font-size:var(--fs-12);line-height:1.4;letter-spacing:.06em;color:var(--muted);white-space:nowrap}
+.hero-meta b{font-size:var(--fs-14);line-height:1.4;font-weight:600;letter-spacing:.02em;color:var(--text);font-variant-numeric:tabular-nums}
+
+/* 02 理念 */
+.scene-idea::before,.scene-listen::before{
+  background:
+    linear-gradient(90deg,rgba(7,7,8,.96) 0%,rgba(7,7,8,.88) 24%,rgba(7,7,8,.62) 42%,rgba(7,7,8,.16) 60%,rgba(7,7,8,0) 74%),
+    linear-gradient(0deg,rgba(7,7,8,.9) 0%,rgba(7,7,8,.45) 22%,rgba(7,7,8,0) 42%);
+}
+.idea-copy{
+  position:absolute;left:var(--pad);bottom:86px;width:min(600px,calc(100% - var(--pad) * 2));
+  display:grid;align-items:end;
+}
+.idea-block{
+  grid-area:1 / 1;align-self:end;opacity:0;visibility:hidden;transform:translateY(16px);
+  transition:opacity .32s var(--ease),transform .32s var(--ease),visibility 0s linear .32s;
+  pointer-events:none;
+}
+.idea-block.is-active{
+  opacity:1;visibility:visible;transform:none;
+  transition:opacity .32s var(--ease),transform .32s var(--ease),visibility 0s linear 0s;
+}
+.idea-block .label{margin-bottom:18px}
+.idea-block h2{
+  font-size:var(--fs-h2);line-height:1.08;font-weight:600;letter-spacing:-.03em;
+  margin-bottom:22px;text-wrap:balance;
+}
+.hl{display:block}
+.idea-body{font-size:var(--fs-16);line-height:1.8;font-weight:300;color:var(--soft);max-width:32em;text-wrap:pretty}
+.rule-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:28px;margin-top:22px}
+.rule-list li{
+  display:flex;align-items:center;gap:9px;min-height:44px;border-top:1px solid var(--line);
+  font-size:var(--fs-14);line-height:1.4;font-weight:500;color:var(--muted);white-space:nowrap;
+}
+.rule-list span{font-size:var(--fs-12);line-height:1.4;font-weight:600;letter-spacing:.06em;color:var(--accent);flex:none}
+.rule-list b{font-weight:600;letter-spacing:.01em;color:var(--text)}
+.idea-foot{
+  display:flex;align-items:center;gap:10px;margin-top:24px;
+  font-size:var(--fs-14);line-height:1.5;font-weight:500;letter-spacing:.04em;color:var(--accent);
+}
+.idea-foot .dot{width:5px;height:5px;border-radius:50%;background:var(--accent);flex:none}
+
+/* 03 试听：操控面板特写 + 悬浮演示窗 */
+.listen-grid{
+  display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--gap);
+  padding-top:clamp(96px,12vh,118px);
+}
+.listen-head{grid-column:1 / span 9}
+.listen-head .label{margin-bottom:16px}
+.listen-head h2{
+  font-size:var(--fs-h2);line-height:1.08;font-weight:600;letter-spacing:-.03em;
+  margin-bottom:14px;text-wrap:balance;
+}
+.m-break{display:inline}
+.listen-desc{font-size:var(--fs-16);line-height:1.8;color:var(--soft);max-width:30em}
+
+.demo-window{
+  grid-column:1 / span 7;position:relative;z-index:2;
+  width:100%;max-width:600px;margin-top:22px;border-radius:18px;
+  border:1px solid rgba(236,229,216,.17);background:rgba(17,17,18,.9);
+  -webkit-backdrop-filter:blur(18px) saturate(125%);backdrop-filter:blur(18px) saturate(125%);
+  box-shadow:0 46px 100px -28px rgba(0,0,0,.88),0 16px 38px -18px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.09);
+}
+.demo-window::before{
+  content:"";position:absolute;inset:14px -10px -12px 24px;z-index:-1;border-radius:22px;
+  border:1px solid rgba(236,229,216,.09);
+  background:linear-gradient(135deg,rgba(236,229,216,.085),rgba(236,229,216,.02) 46%,rgba(232,163,61,.07));
+  transform:rotate(1.3deg);pointer-events:none;
+}
+.demo-bar{
+  height:36px;padding:0 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;
+  border-bottom:1px solid rgba(236,229,216,.1);border-radius:17px 17px 0 0;
+  background:linear-gradient(180deg,rgba(236,229,216,.075),rgba(236,229,216,.02));
+}
+.demo-bar-title{
+  font-size:var(--fs-12);line-height:1.4;font-weight:500;letter-spacing:.14em;
+  color:var(--soft);text-transform:uppercase;white-space:nowrap;
+}
+.demo-bar-sub{color:var(--dim);letter-spacing:.08em}
+.demo-bar-live{
+  display:inline-flex;align-items:center;gap:7px;white-space:nowrap;
+  font-size:var(--fs-12);line-height:1.4;font-weight:600;letter-spacing:.16em;color:var(--accent);
+}
+.demo-bar-live i{width:5px;height:5px;border-radius:50%;background:var(--accent);flex:none;animation:statusPulse 2.4s ease-in-out infinite}
+.demo-viewport{position:relative;width:100%;aspect-ratio:16 / 10;overflow:hidden;border-radius:0 0 17px 17px;background:#0b0e12}
+.demo-viewport iframe{position:absolute;left:0;top:0;width:1280px;height:800px;border:0;transform-origin:top left;background:#0b0e12}
+.listen-foot{
+  grid-column:1 / span 7;width:100%;max-width:600px;margin-top:18px;
+  display:flex;align-items:center;justify-content:space-between;gap:16px;
+}
+.listen-hint{font-size:var(--fs-12);line-height:1.4;letter-spacing:.06em;color:var(--dim);white-space:nowrap}
+.next-cue{
+  position:absolute;right:var(--pad);bottom:26px;z-index:2;
+  display:inline-flex;align-items:center;gap:9px;min-height:44px;
+  font-size:var(--fs-12);line-height:1.4;font-weight:500;letter-spacing:.14em;color:var(--muted);
+  transition:color .25s var(--ease);
+}
+.next-cue .next-num{color:var(--accent);font-weight:600;letter-spacing:.08em}
+.next-cue .next-arrow{display:inline-flex;width:14px;height:14px;color:var(--accent);transition:transform .25s var(--ease)}
+.next-cue .next-arrow svg{width:14px;height:14px}
+.next-cue:hover{color:var(--text)}
+.next-cue:hover .next-arrow{transform:translateY(3px)}
+
+/* ==========================================================================
+   04+ PURE DOCUMENT FLOW
+   ========================================================================== */
+.site-main{position:relative;z-index:1;background:var(--bg)}
+.section{
+  position:relative;padding:clamp(88px,9vw,140px) 0;border-top:1px solid var(--line-soft);
+  background:var(--bg);
+}
+.section--alt{background:linear-gradient(180deg,#0d0c0c 0%,#0b0b0c 100%)}
+.section--download{
+  background:
+    radial-gradient(64% 58% at 84% 8%,rgba(232,163,61,.075),transparent 60%),
+    linear-gradient(180deg,#0e0d0c 0%,#0a0a0b 100%);
+}
+
+.section-head{
+  display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--gap);align-items:end;
+  margin-bottom:clamp(48px,5vw,72px);
+}
+.section-head .head-title{grid-column:1 / span 7}
+.section-head .head-title .label{margin-bottom:20px}
+.section-head h2{font-size:var(--fs-h2);line-height:1.08;font-weight:600;letter-spacing:-.03em;text-wrap:balance}
+.section-head .head-intro{
+  grid-column:9 / span 4;justify-self:start;padding-bottom:10px;
+  font-size:var(--fs-16);line-height:1.8;color:var(--soft);max-width:25em;text-wrap:pretty;
+}
+
+/* 04 机制与循环 */
+.loop{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+.loop-step{position:relative;padding:26px 32px 0 0;border-top:1px solid var(--line)}
+.loop-step + .loop-step{padding-left:32px}
+.loop-step::before{content:"";position:absolute;left:0;top:-3px;width:5px;height:5px;border-radius:50%;background:var(--accent)}
+.loop-step + .loop-step::before{left:32px}
+.loop-step:last-child{padding-right:0}
+.loop-num{display:block;font-size:var(--fs-12);line-height:1.4;font-weight:600;letter-spacing:.14em;color:var(--accent);margin-bottom:18px}
+.loop-step h3{font-size:var(--fs-20);line-height:1.4;font-weight:600;letter-spacing:.02em;margin-bottom:10px}
+.loop-step p{font-size:var(--fs-16);line-height:1.8;color:var(--soft)}
+
+.loop-example{
+  display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--gap);align-items:start;
+  margin-top:48px;padding-top:24px;border-top:1px solid var(--line-soft);
+}
+.loop-example .ex-label{grid-column:1 / span 2;padding-top:6px}
+.loop-example .ex-text{
+  grid-column:3 / span 10;font-size:var(--fs-quote);line-height:1.5;font-weight:300;
+  letter-spacing:.01em;color:var(--text);max-width:28em;text-wrap:pretty;
+}
+.loop-example .ex-text b{font-weight:500;color:var(--accent)}
+
+.engine{margin-top:clamp(72px,7vw,104px);padding-top:clamp(48px,5vw,68px);border-top:1px solid var(--line)}
+.engine-head{
+  display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--gap);align-items:end;
+  margin-bottom:44px;
+}
+.engine-head .eng-title{grid-column:1 / span 6}
+.engine-head .eng-title .label{margin-bottom:14px}
+.engine-head h3{font-size:var(--fs-quote);line-height:1.35;font-weight:500;letter-spacing:-.01em;color:var(--text)}
+.engine-head .eng-intro{
+  grid-column:7 / span 6;justify-self:start;padding-bottom:4px;
+  font-size:var(--fs-16);line-height:1.8;color:var(--soft);max-width:30em;
+}
+.layers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+.layer{position:relative;padding:22px 28px 0 0;border-top:1px solid var(--line)}
+.layer + .layer{padding-left:28px}
+.layer::before{content:"";position:absolute;left:0;top:-3px;width:5px;height:5px;border-radius:50%;background:var(--accent)}
+.layer + .layer::before{left:28px}
+.layer .l-tag{display:block;font-size:var(--fs-12);line-height:1.4;font-weight:600;letter-spacing:.14em;color:var(--accent);margin-bottom:14px}
+.layer h4{font-size:var(--fs-20);line-height:1.4;font-weight:600;margin-bottom:8px}
+.layer p{font-size:var(--fs-16);line-height:1.8;color:var(--soft)}
+
+.stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin-top:48px;border-top:1px solid var(--line-soft)}
+.stat{padding:24px 24px 0 0}
+.stat + .stat{padding-left:24px;border-left:1px solid var(--line-soft)}
+.stat b{
+  display:block;font-size:var(--fs-quote);line-height:1.15;font-weight:500;letter-spacing:-.015em;
+  color:var(--text);font-variant-numeric:tabular-nums;margin-bottom:10px;
+}
+.stat span{display:block;font-size:var(--fs-12);line-height:1.65;letter-spacing:.02em;color:var(--dim);max-width:17em}
+
+/* 05 场景与界面 */
+.split{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--gap);align-items:start}
+.split-head{grid-column:1 / span 4}
+.split-head .label{margin-bottom:20px}
+.split-head h2{font-size:var(--fs-h2);line-height:1.08;font-weight:600;letter-spacing:-.03em;margin-bottom:24px;text-wrap:balance}
+.split-lead{font-size:var(--fs-16);line-height:1.8;color:var(--soft);max-width:17em}
+.split-body{grid-column:6 / span 7}
+.block-head .blabel{margin-bottom:12px}
+.block-head h3{font-size:var(--fs-quote);line-height:1.3;font-weight:500;letter-spacing:-.01em;margin-bottom:12px}
+.block-note{font-size:var(--fs-16);line-height:1.8;color:var(--soft);max-width:32em;margin-bottom:24px}
+.block-head--gap{margin-top:64px;padding-top:36px;border-top:1px solid var(--line)}
+
+.scene-table{border-top:1px solid var(--line)}
+.scene-row{
+  display:grid;grid-template-columns:1.05fr 1.35fr 1fr;column-gap:20px;align-items:center;
+  padding:24px 0;border-bottom:1px solid var(--line-soft);
+}
+.scene-name{display:flex;align-items:baseline;gap:12px;min-width:0}
+.scene-name .idx{font-size:var(--fs-12);line-height:1.4;font-weight:600;letter-spacing:.08em;color:var(--accent);flex:none}
+.scene-name h4{font-size:var(--fs-20);line-height:1.35;font-weight:500;letter-spacing:.01em;white-space:nowrap}
+.scene-row p{font-size:var(--fs-16);line-height:1.75;color:var(--soft);text-wrap:pretty}
+.metrics{display:flex;flex-direction:column;gap:10px}
+.metric{display:grid;grid-template-columns:1fr auto;row-gap:6px;align-items:center}
+.metric span{font-size:var(--fs-12);line-height:1.3;letter-spacing:.06em;color:var(--muted)}
+.metric span em{font-style:normal;color:var(--dim);letter-spacing:.02em}
+.metric b{font-size:var(--fs-12);line-height:1.3;font-weight:600;letter-spacing:.02em;color:var(--text);font-variant-numeric:tabular-nums}
+.metric i{grid-column:1 / -1;position:relative;display:block;height:2px;border-radius:2px;background:rgba(236,229,216,.11);overflow:hidden}
+.metric i::after{content:"";position:absolute;left:0;top:0;bottom:0;width:var(--v,50%);border-radius:2px;background:var(--accent)}
+
+.action-list{border-top:1px solid var(--line)}
+.action-row{
+  display:grid;grid-template-columns:44px minmax(0,1fr);column-gap:16px;
+  padding:24px 0;border-bottom:1px solid var(--line-soft);
+}
+.action-idx{font-size:var(--fs-12);line-height:1.6;font-weight:600;letter-spacing:.08em;color:var(--accent);padding-top:5px}
+.action-row h4{font-size:var(--fs-20);line-height:1.35;font-weight:500;letter-spacing:.01em;margin-bottom:6px}
+.action-row h4 span{font-size:var(--fs-14);line-height:1.4;font-weight:500;letter-spacing:.04em;color:var(--muted);margin-left:10px}
+.action-row p{font-size:var(--fs-16);line-height:1.75;color:var(--soft);max-width:35em}
+
+/* 06 硬件概念 */
+.hw-body{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--gap);align-items:start}
+.hw-visual{grid-column:1 / span 6}
+.hw-info{grid-column:7 / span 6}
+.hw-head .head-intro{grid-column:8 / span 5;max-width:28em}
+.hw-figure{
+  position:relative;padding:28px 28px 24px;border:1px solid var(--line);border-radius:20px;overflow:hidden;
+  background:
+    radial-gradient(90% 80% at 58% 46%,rgba(232,163,61,.09),transparent 60%),
+    linear-gradient(160deg,#161412 0%,#0f0e0d 60%,#0c0c0c 100%);
+}
+.hw-figure .fig-label{margin-bottom:6px}
+.hw-stage{padding-top:4px}
+.hw-stage svg{width:100%;height:auto}
+.hw-caption{
+  display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px;
+  margin-top:4px;padding-top:14px;border-top:1px solid var(--line-soft);
+  font-size:var(--fs-12);line-height:1.5;letter-spacing:.08em;color:var(--dim);
+}
+.cmf-strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:22px}
+.cmf-chip{height:56px;border-radius:12px;border:1px solid rgba(236,229,216,.12);box-shadow:inset 0 1px 0 rgba(255,255,255,.14)}
+.cmf-chip--navy{background:linear-gradient(135deg,#2e435b 0%,#1c2a39 55%,#111b25 100%)}
+.cmf-chip--warm{background:linear-gradient(135deg,#d9d3c7 0%,#b6b1a7 55%,#918c82 100%)}
+.cmf-chip--brass{background:linear-gradient(135deg,#d9b978 0%,#a98a52 55%,#7b6036 100%)}
+.cmf-item{min-width:0}
+.cmf-name{display:block;margin-top:10px;font-size:var(--fs-14);line-height:1.4;font-weight:500;color:var(--text);white-space:nowrap}
+.cmf-code{display:block;margin-top:3px;font-size:var(--fs-12);line-height:1.45;letter-spacing:.02em;color:var(--dim);white-space:nowrap}
+
+.hw-specs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:28px}
+.hw-spec{padding:18px 0 16px;border-top:1px solid var(--line)}
+.hw-spec dt{font-size:var(--fs-12);line-height:1.4;letter-spacing:.14em;color:var(--dim);margin-bottom:6px}
+.hw-spec dd{font-size:var(--fs-16);line-height:1.6;font-weight:500;color:var(--text);font-variant-numeric:tabular-nums}
+.hw-note{margin-top:26px;font-size:var(--fs-16);line-height:1.8;color:var(--soft);max-width:32em}
+.ring-list{margin-top:26px;border-top:1px solid var(--line-soft)}
+.ring-row{
+  display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:46px;
+  border-bottom:1px solid var(--line-soft);font-size:var(--fs-14);line-height:1.4;letter-spacing:.03em;
+}
+.ring-label{display:inline-flex;align-items:center;gap:10px;color:var(--soft);white-space:nowrap}
+.ring-dot{width:7px;height:7px;border-radius:50%;flex:none}
+.ring-dot--amber{background:var(--accent);box-shadow:0 0 0 4px rgba(232,163,61,.13)}
+.ring-dot--green{background:#5db36f;box-shadow:0 0 0 4px rgba(93,179,111,.13)}
+.ring-dot--red{background:#d05a50;box-shadow:0 0 0 4px rgba(208,90,80,.13)}
+.ring-state{font-weight:500;color:var(--text);text-align:right}
+.hw-links{display:flex;flex-wrap:wrap;gap:4px 24px;margin-top:22px}
+
+/* 07 下载 */
+.dl-list{display:flex;flex-direction:column}
+.dl-row{
+  display:grid;grid-template-columns:minmax(0,2fr) minmax(0,4fr) minmax(0,4fr) minmax(0,2fr);column-gap:var(--gap);
+  align-items:start;padding:34px 0;border-top:1px solid var(--line);
+  transition:border-color .3s var(--ease),background .3s var(--ease);
+}
+.dl-row--primary{
+  padding:34px 28px;border:1px solid var(--accent-line);border-radius:18px;margin-bottom:16px;
+  background:linear-gradient(135deg,rgba(232,163,61,.11) 0%,rgba(232,163,61,.035) 42%,rgba(236,229,216,.02) 100%);
+}
+.dl-row--primary:hover{border-color:rgba(232,163,61,.7)}
+.dl-row--repo{grid-template-columns:minmax(0,2fr) minmax(0,8fr) minmax(0,2fr);border-bottom:1px solid var(--line)}
+.dl-num{font-size:var(--fs-12);line-height:1.6;font-weight:600;letter-spacing:.14em;color:var(--accent);padding-top:8px;white-space:nowrap}
+.dl-main h3{font-size:var(--fs-20);line-height:1.35;font-weight:600;letter-spacing:.01em;margin-bottom:8px}
+.dl-main p{font-size:var(--fs-16);line-height:1.75;color:var(--soft);max-width:24em}
+.dl-meta{display:flex;flex-direction:column;gap:8px}
+.dl-meta div{display:flex;align-items:baseline;gap:12px}
+.dl-meta dt{flex:none;width:4.2em;font-size:var(--fs-12);line-height:1.7;letter-spacing:.08em;color:var(--dim)}
+.dl-meta dd{font-size:var(--fs-14);line-height:1.6;font-weight:500;color:var(--text);font-variant-numeric:tabular-nums}
+.dl-cta{
+  justify-self:end;display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  min-height:44px;padding:0 18px;border-radius:999px;border:1px solid var(--line);
+  font-size:var(--fs-14);line-height:1.4;font-weight:500;letter-spacing:.05em;color:var(--text);white-space:nowrap;
+  transition:background .3s var(--ease),border-color .3s var(--ease),color .3s var(--ease);
+}
+.dl-cta svg{width:16px;height:16px;flex:none;transition:transform .3s var(--ease)}
+.dl-row--primary .dl-cta{background:var(--accent);border-color:var(--accent);color:var(--ink-dark);font-weight:600}
+.dl-row:hover .dl-cta{background:var(--accent);border-color:var(--accent);color:var(--ink-dark)}
+.dl-row:hover .dl-cta svg{transform:translateX(3px)}
+.dl-note{margin-top:28px;font-size:var(--fs-14);line-height:1.9;color:var(--dim);max-width:36em}
+.dl-docs{display:flex;flex-wrap:wrap;gap:4px 24px;margin-top:10px}
+
+/* FOOTER */
+.site-footer{background:var(--bg-deep);border-top:1px solid var(--line-soft);padding:72px 0 40px}
+.footer-grid{
+  display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--gap);align-items:start;
+  padding-bottom:44px;border-bottom:1px solid var(--line-soft);
+}
+.footer-brand{grid-column:1 / span 6}
+.f-brand{display:inline-flex;align-items:center;gap:10px;font-size:var(--fs-20);line-height:1.4;font-weight:600;letter-spacing:.12em;color:var(--text)}
+.f-brand img{width:24px;height:24px;flex:none}
+.footer-desc{margin-top:16px;font-size:var(--fs-16);line-height:1.8;color:var(--soft);max-width:26em}
+.footer-docs{grid-column:8 / span 2}
+.footer-repo{grid-column:10 / span 3}
+.footer-col{display:flex;flex-direction:column;align-items:flex-start}
+.footer-col .label{margin-bottom:10px;color:var(--dim)}
+.footer-col a{
+  display:inline-flex;align-items:center;min-height:44px;
+  font-size:var(--fs-14);line-height:1.4;font-weight:500;letter-spacing:.04em;color:var(--soft);
+  transition:color .25s var(--ease);
+}
+.footer-col a:hover{color:var(--accent)}
+.footer-bottom{
+  display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 24px;margin-top:24px;
+  font-size:var(--fs-12);line-height:1.6;letter-spacing:.06em;color:var(--dim);
+}
+
+/* ==========================================================================
+   MOTION
+   ========================================================================== */
+@keyframes cueDrop{
+  0%{transform:translateY(-14px);opacity:0}
+  22%{opacity:1}
+  78%{opacity:1}
+  100%{transform:translateY(48px);opacity:0}
+}
+@keyframes statusPulse{
+  0%,100%{opacity:.45;box-shadow:0 0 0 0 rgba(232,163,61,.28)}
+  50%{opacity:1;box-shadow:0 0 0 5px rgba(232,163,61,0)}
+}
+@keyframes heroRise{
+  from{opacity:0;transform:translateY(12px)}
+  to{opacity:1;transform:none}
+}
+.hero-kicker,.hero-title,.hero-descriptor,.hero-claim,.hero-bottom{animation:heroRise .8s var(--ease) both}
+.hero-kicker{animation-delay:.05s}
+.hero-title{animation-delay:.12s}
+.hero-descriptor{animation-delay:.2s}
+.hero-claim{animation-delay:.28s}
+.hero-bottom{animation-delay:.42s}
+
+/* ==========================================================================
+   RESPONSIVE
+   ========================================================================== */
+@media (max-width:1080px){
+  .dl-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:32px;row-gap:18px}
+  .dl-num{grid-column:1 / -1;padding-top:0}
+  .dl-main{grid-column:1}
+  .dl-meta{grid-column:2}
+  .dl-cta{grid-column:1;justify-self:start}
+  .dl-row--repo{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .dl-row--repo .dl-main{grid-column:1}
+  .dl-row--repo .dl-cta{grid-column:2;grid-row:2;justify-self:end;align-self:center}
+}
+
+@media (max-width:980px){
+  .section-head{grid-template-columns:minmax(0,1fr);row-gap:24px;align-items:start}
+  .section-head .head-title,.section-head .head-intro,.hw-head .head-intro{grid-column:1 / -1}
+  .section-head .head-intro{justify-self:start;padding-bottom:0;max-width:34em}
+  .section-head .head-title .label{margin-bottom:16px}
+
+  .listen-head{grid-column:1 / -1}
+  .demo-window{grid-column:1 / span 10}
+  .listen-foot{grid-column:1 / span 10}
+
+  .loop{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:36px}
+  .loop-step{padding:24px 24px 0 0}
+  .loop-step + .loop-step{padding-left:0}
+  .loop-step + .loop-step::before{left:0}
+
+  .engine-head{grid-template-columns:minmax(0,1fr);row-gap:18px;align-items:start}
+  .engine-head .eng-title,.engine-head .eng-intro{grid-column:1 / -1}
+  .layers{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:32px}
+  .layer{padding:22px 24px 0 0}
+  .layer + .layer{padding-left:0}
+  .layer + .layer::before{left:0}
+
+  .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .stat{padding:22px 20px 0 0}
+  .stat + .stat{padding-left:0;border-left:0}
+  .stat:nth-child(even){padding-left:20px;border-left:1px solid var(--line-soft)}
+  .stat:nth-child(n+3){margin-top:22px;padding-top:20px;border-top:1px solid var(--line-soft)}
+  .stat:last-child{grid-column:1 / -1;padding-left:0;border-left:0}
+  .stat span{max-width:none}
+
+  .split{grid-template-columns:minmax(0,1fr);row-gap:48px}
+  .split-head,.split-body{grid-column:1 / -1}
+  .split-lead{max-width:28em}
+
+  .hw-body{grid-template-columns:minmax(0,1fr);row-gap:40px}
+  .hw-visual,.hw-info{grid-column:1 / -1}
+  .hw-visual{max-width:660px}
+}
+
+@media (max-width:680px){
+  :root{--pad:22px;--gap:16px}
+
+  .stage-rail,.stage-status,.nav-center{display:none}
+  .stage-nav{height:68px}
+  .stage-nav .nav-inner{padding-left:22px;padding-right:22px}
+  .nav-links{gap:0}
+  .nav-links a{padding:0 10px;min-width:44px;justify-content:center}
+  .nav-links a::after{left:10px;right:10px;bottom:8px}
+
+  .fallback-amp{width:min(84vw,420px);height:clamp(76px,21vw,104px);transform:translate(0,13vh)}
+  #stage[data-amp="error"][data-scene="idea"] .fallback-amp{transform:translate(18vw,-6vh) scale(1.35) rotate(-11deg)}
+  #stage[data-amp="error"][data-scene="listen"] .fallback-amp{transform:translate(26vw,-2vh) scale(1.9) rotate(-16deg)}
+
+  .scene-hero::before{
+    background:linear-gradient(180deg,rgba(8,8,9,.86) 0%,rgba(8,8,9,.46) 30%,rgba(8,8,9,0) 52%,rgba(8,8,9,.1) 76%,rgba(8,8,9,.8) 100%);
   }
-  [data-theme="light"]{
-    --bg:#F7F4EF;
-    --surface:#FFFFFF;
-    --surface-2:#F3EEE6;
-    --surface-3:#E7E0D5;
-    --line:rgba(28,34,42,.10);
-    --line-strong:rgba(28,34,42,.18);
-    --text:#1C222A;
-    --muted:#4E5A68;
-    --dim:#5E6A78;
-    --accent:#8C5312;
-    --accent-soft:rgba(140,83,18,.09);
-    --accent-line:rgba(140,83,18,.34);
-    --nav-bg:rgba(247,244,239,.86);
-    --mark-fg:#FFF8EC;
-    --device-shadow:0 30px 70px -30px rgba(60,45,25,.35);
-  --frame-shadow-hard:0 5px 8px -2px rgba(60,45,25,.46);
-  --frame-shadow-soft:0 34px 76px -26px rgba(60,45,25,.30);
-    --ok:#1E7A46;
-    --warn:#8A5A00;
-    --err:#B33A3A;
+  .hero-top{padding-top:92px}
+  .hero-title-wrap{grid-column:1 / -1}
+  .hero-kicker{margin-bottom:12px}
+  .hero-descriptor{margin-top:14px;gap:12px;letter-spacing:.12em}
+  .hero-rule{width:28px}
+  .hero-en{display:none}
+  .hero-claim{grid-column:1 / -1;margin-top:20px;padding-bottom:0;line-height:1.42;max-width:300px}
+  .hero-bottom{left:22px;right:22px;bottom:22px}
+  .hero-meta{display:none}
+  .scroll-line{height:42px}
+
+  .scene-idea::before,.scene-listen::before{
+    background:linear-gradient(0deg,rgba(7,7,8,.985) 0%,rgba(7,7,8,.94) 34%,rgba(7,7,8,.62) 55%,rgba(7,7,8,.12) 78%,rgba(7,7,8,0) 100%);
   }
+  .idea-copy{left:22px;bottom:48px;width:calc(100% - 44px)}
+  .idea-block .label{margin-bottom:12px}
+  .idea-block h2{margin-bottom:16px}
+  .rule-list{grid-template-columns:minmax(0,1fr);column-gap:0;margin-top:16px}
+  .idea-foot{margin-top:16px}
 
-  *{box-sizing:border-box;margin:0;padding:0}
-  html{scroll-behavior:smooth;scroll-padding-top:76px;background:var(--bg)}
-  body{
-    background:var(--bg);color:var(--text);font-family:var(--font);
-    font-size:16px;line-height:1.95;font-weight:300;letter-spacing:.01em;
-    -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;
-    transition:background .3s ease,color .3s ease;
+  .listen-grid{padding-top:86px}
+  .listen-head .label{margin-bottom:12px}
+  .listen-head h2 .m-break{display:block}
+  .next-cue{left:22px;right:auto;bottom:18px}
+  .demo-window{grid-column:1 / -1;max-width:none;margin-top:20px;border-radius:14px}
+  .demo-window::before{inset:10px 0 -8px 18px;border-radius:18px;transform:rotate(.9deg)}
+  .demo-bar{height:34px;padding:0 12px;border-radius:13px 13px 0 0}
+  .demo-viewport{border-radius:0 0 13px 13px}
+  .listen-foot{grid-column:1 / -1;max-width:none;margin-top:8px;justify-content:flex-start}
+  .listen-hint{display:none}
+
+  .section{padding:76px 0}
+  .section-head{margin-bottom:40px;row-gap:20px}
+  .section-head .head-title .label{margin-bottom:14px}
+
+  .loop{grid-template-columns:minmax(0,1fr);row-gap:30px}
+  .loop-step{padding:22px 0 0}
+  .loop-step + .loop-step::before{left:0}
+  .loop-example{grid-template-columns:minmax(0,1fr);row-gap:10px;margin-top:36px}
+  .loop-example .ex-label,.loop-example .ex-text{grid-column:1 / -1}
+  .loop-example .ex-text{max-width:none}
+
+  .engine{margin-top:64px;padding-top:44px}
+  .engine-head{margin-bottom:32px}
+  .layers{grid-template-columns:minmax(0,1fr);row-gap:28px}
+  .layer{padding:20px 0 0}
+  .layer + .layer::before{left:0}
+
+  .stats{grid-template-columns:minmax(0,1fr);border-top:1px solid var(--line-soft)}
+  .stat,.stat + .stat,.stat:nth-child(even),.stat:nth-child(n+3),.stat:last-child{
+    display:grid;grid-template-columns:92px minmax(0,1fr);gap:14px;align-items:baseline;
+    margin-top:0;padding:16px 0;border-left:0;border-top:1px solid var(--line-soft);
   }
-  a{color:inherit;text-decoration:none}
-  img{display:block;max-width:100%}
-  p{text-align:justify;text-justify:inter-ideograph;hyphens:auto}
-  .wrap{max-width:var(--max);margin:0 auto;padding:0 56px}
-  .eyebrow{font-size:12px;letter-spacing:.24em;text-transform:uppercase;color:var(--dim);font-weight:500}
-  .muted{color:var(--muted)}
-  .dim{color:var(--dim)}
+  .stat:first-child{padding-top:20px;border-top:0}
+  .stat b{margin-bottom:0}
 
-  /* ---------- nav ---------- */
-  header.nav{position:sticky;top:0;z-index:50;background:var(--nav-bg);backdrop-filter:blur(16px)}
-  .nav-inner{max-width:var(--max);margin:0 auto;padding:0 56px;height:76px;display:flex;align-items:center;justify-content:space-between;gap:24px}
-  .brand{display:flex;align-items:center;gap:12px;font-weight:500;letter-spacing:.02em;font-size:16px}
-  .mark{width:30px;height:30px;display:grid;place-items:center;flex:none;color:var(--accent)}
-  .mark svg{width:100%;height:100%;display:block}
-  .nav-links{display:flex;gap:10px;font-size:14px;color:var(--muted);font-weight:300}
-  .nav-links a{padding:10px 14px;border-radius:8px;transition:.18s}
-  .nav-links a:hover{color:var(--text);background:var(--surface-2)}
-  .nav-right{display:flex;align-items:center;gap:12px}
-  .theme-toggle{width:44px;height:44px;border-radius:50%;border:1px solid var(--line-strong);background:transparent;color:var(--muted);display:grid;place-items:center;cursor:pointer;transition:.18s}
-  .theme-toggle:hover{color:var(--text);border-color:var(--line-strong);background:var(--surface-2)}
-  .theme-toggle svg{width:19px;height:19px}
-  .theme-toggle .icon-moon{display:none}
-  [data-theme="light"] .theme-toggle .icon-sun{display:none}
-  [data-theme="light"] .theme-toggle .icon-moon{display:block}
-  .nav-cta{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 20px;border-radius:999px;background:var(--accent);color:var(--mark-fg);font-weight:500;font-size:14px;transition:.18s}
-  .nav-cta:hover{filter:brightness(1.08)}
+  .split{row-gap:40px}
+  .split-head h2{margin-bottom:18px}
+  .split-lead{max-width:none}
+  .block-head--gap{margin-top:48px;padding-top:30px}
+  .scene-row{grid-template-columns:minmax(0,1fr);row-gap:12px;align-items:start;padding:22px 0}
+  .scene-name h4{white-space:normal}
+  .metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:2px}
+  .action-row{grid-template-columns:32px minmax(0,1fr);column-gap:12px;padding:20px 0}
+  .action-row h4 span{display:block;margin-left:0;margin-top:4px}
 
-  /* ---------- hero：大橙块 + 12 列国际主义网格（标题 / 正文 / 操作 / 参数 / 标注 分块） ---------- */
-  .hero{position:relative;padding:0;background:var(--hero-bg);color:var(--hero-ink)}
-  .hero-stage{position:relative;height:calc(100vh - 76px);min-height:640px;overflow:hidden}
+  .hw-body{row-gap:32px}
+  .hw-figure{padding:18px 16px 18px;border-radius:16px}
+  .cmf-strip{gap:8px;margin-top:18px}
+  .cmf-chip{height:48px}
+  .cmf-name{white-space:normal}
+  .hw-specs{grid-template-columns:minmax(0,1fr);column-gap:0}
+  .hw-spec{padding:16px 0 14px}
+  .ring-row{font-size:var(--fs-14)}
+  .hw-links{gap:0 20px}
 
-  .hero-grid{position:absolute;left:0;right:0;top:26px;bottom:28px;z-index:4;
-    max-width:1240px;margin:0 auto;padding:0 56px;
-    display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:24px;
-    grid-template-rows:auto 1fr auto auto;row-gap:16px}
+  .dl-list{gap:0}
+  .dl-row,.dl-row--repo{grid-template-columns:minmax(0,1fr);row-gap:16px;padding:28px 0}
+  .dl-row--primary{padding:26px 20px;margin-bottom:14px}
+  .dl-num,.dl-main,.dl-meta,.dl-cta,.dl-row--repo .dl-main,.dl-row--repo .dl-cta{grid-column:1;grid-row:auto}
+  .dl-cta,.dl-row--repo .dl-cta{justify-self:start;align-self:auto}
+  .dl-row--primary .dl-cta{width:100%}
+  .dl-main p{max-width:none}
+  .dl-note{margin-top:24px}
+  .dl-docs{gap:0 20px}
 
-  .hero h1{grid-column:1 / span 9;grid-row:1;
-    font-size:clamp(42px,4.53vw,64px);line-height:1.06;letter-spacing:-.03em;font-weight:600;
-    color:var(--hero-ink);white-space:nowrap}
-  .hero h1 em{font-style:normal;color:inherit}
+  .site-footer{padding:56px 0 32px}
+  .footer-grid{row-gap:0;padding-bottom:32px}
+  .footer-brand{grid-column:1 / -1}
+  .footer-docs{grid-column:1 / span 6;margin-top:30px}
+  .footer-repo{grid-column:7 / span 6;margin-top:30px}
+  .footer-bottom{flex-direction:column;gap:2px;margin-top:20px}
+}
 
-  .hero .lede{grid-column:1 / span 4;grid-row:3;margin:0;font-size:16px;line-height:1.75;
-    color:rgba(26,18,6,.78);max-width:none}
+@media (max-width:380px){
+  .nav-brand{letter-spacing:.1em}
+  .cmf-code{white-space:normal}
+}
 
-  .hero-actions{grid-column:1 / span 4;grid-row:4;display:flex;gap:12px;flex-wrap:wrap;align-self:end}
-  .hero-meta{grid-column:5 / span 5;grid-row:4;margin:0;display:flex;gap:28px;font-size:14px;line-height:1.5;
-    color:rgba(26,18,6,.76);align-self:end;flex-wrap:wrap}
-  .hero-meta b{color:var(--hero-ink);font-weight:600;font-variant-numeric:tabular-nums}
+@media (max-height:740px) and (min-width:681px){
+  .listen-grid{padding-top:88px}
+  .demo-window,.listen-foot{max-width:540px}
+  .idea-copy{bottom:64px}
+}
 
-  /* 标题：沿用原标语样式（墨色 / 600 / 紧字距），左对齐介绍与按钮，字号放大 */
-  .hero-title{grid-column:1 / span 9;grid-row:2;justify-self:start;align-self:end;z-index:4;
-    margin:0 0 2px;font-size:clamp(44px,5.2vw,72px);line-height:1.1;font-weight:600;
-    letter-spacing:-.028em;white-space:nowrap;color:var(--hero-ink)}
-  .hero-amp-label{grid-column:10 / span 3;grid-row:4;justify-self:end;align-self:end;
-    display:flex;flex-direction:column;align-items:flex-end;gap:4px;text-align:right}
-  .hero-amp-label .k{font-family:var(--mono);font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:rgba(26,18,6,.8)}
-  .hero-amp-label .t{font-size:16px;color:var(--hero-ink);letter-spacing:.02em}
-
-  .btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;height:54px;padding:0 30px;border-radius:999px;font-weight:500;font-size:16px;transition:.18s}
-  .btn-primary{background:var(--accent);color:var(--mark-fg)}
-  .btn-primary:hover{filter:brightness(1.08);transform:translateY(-1px)}
-  .btn-ghost{background:var(--surface-2);color:var(--text)}
-  .btn-ghost:hover{background:var(--surface-3)}
-  /* 橙底上的按钮：深色主按钮 / 深色半透明次按钮 */
-  .hero .btn-primary{background:var(--hero-ink);color:#F6E7CF}
-  .hero .btn-primary:hover{filter:brightness(1.18)}
-  .hero .btn-ghost{background:rgba(26,18,6,.10);color:var(--hero-ink)}
-  .hero .btn-ghost:hover{background:rgba(26,18,6,.18)}
-
-  /* ---------- 全局唯一模型画布：铺满整屏的 fixed 层（模型始终位于画面中间） ---------- */
-  #ampCanvas{position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:2;
-    pointer-events:none;opacity:0;will-change:opacity;transition:opacity .25s ease}
-
-  /* ---------- 试听：左侧悬浮软件 demo 窗；右侧模型（同一固定画布） ---------- */
-  #listen{position:relative;z-index:3;min-height:100vh;display:flex;flex-direction:column;justify-content:center;padding:92px 0 64px;overflow:hidden}
-  #listen>.wrap{width:100%}
-  .listen-head{margin-bottom:22px}
-  .listen-head .eyebrow{margin-bottom:12px}
-  .listen-head h2{font-size:42px;line-height:1.18;letter-spacing:-.02em;font-weight:600}
-  .listen-float{width:min(800px,56vw);margin-left:-88px}
-  .listen-float .demo-frame{box-shadow:var(--frame-shadow-hard),var(--frame-shadow-soft)}
-  .listen-foot{margin-top:14px;text-align:right}
-  .listen-foot .demo-open{display:inline-block;padding:6px 0}
-
-  .device{position:relative;border-radius:20px;overflow:hidden;border:1px solid var(--line-strong);background:var(--surface);box-shadow:var(--device-shadow)}
-  .device img{width:100%}
-  .device::after{content:"";position:absolute;inset:0;border-radius:20px;box-shadow:inset 0 1px 0 rgba(255,255,255,.06);pointer-events:none}
-
-  /* ---------- section ---------- */
-  section{padding:112px 0}
-  .sec-head{display:grid;grid-template-columns:minmax(0,1.24fr) minmax(0,.76fr);align-items:end;column-gap:72px;margin-bottom:60px}
-  .sec-head>div{padding-bottom:4px}
-  .sec-head h2{font-size:42px;line-height:1.18;letter-spacing:-.022em;font-weight:600;max-width:12.5em;text-wrap:balance}
-  .sec-head p{max-width:26em;justify-self:end;color:var(--muted);font-size:16px;line-height:1.9;text-wrap:pretty}
-
-  /* ---------- concept ---------- */
-  .concept{display:grid;grid-template-columns:.92fr 1.08fr;gap:96px;align-items:start}
-  .reason{display:flex;gap:26px;padding:30px 0}
-  .reason:first-child{padding-top:0}
-  .reason:last-child{padding-bottom:0}
-  .reason .num{font-family:var(--mono);font-size:12px;color:var(--dim);padding-top:6px;width:30px;flex:none}
-  .reason h3{font-size:20px;font-weight:500;margin-bottom:10px;line-height:1.5}
-  .reason p{color:var(--muted);font-size:16px;line-height:1.95}
-
-
-  @media(min-width:1081px){
-    .concept>div:first-child{position:sticky;top:116px}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms !important;animation-iteration-count:1 !important;scroll-behavior:auto !important}
+  .scene,.idea-block,.hero-kicker,.hero-title,.hero-descriptor,.hero-claim,.hero-bottom{
+    transition-duration:.01ms !important;animation:none !important;
   }
-  /* ---------- loop ---------- */
-  .loop-box{background:var(--surface);border-radius:var(--radius);padding:52px 52px}
-  .loop{display:grid;grid-template-columns:repeat(4,1fr);gap:0;align-items:stretch;position:relative}
-  .loop-step{padding:0 26px;position:relative}
-  .loop-step:first-child{padding-left:0}
-  .loop-step:last-child{padding-right:0}
-  .loop-step:not(:last-child)::after{content:"";position:absolute;right:-5px;top:30px;width:10px;height:10px;border-top:1px solid var(--accent-line);border-right:1px solid var(--accent-line);transform:rotate(45deg)}
-  .loop-step .k{font-family:var(--mono);font-size:12px;color:var(--dim);letter-spacing:.14em}
-  .loop-step h4{font-size:20px;margin:14px 0 10px;font-weight:500;letter-spacing:-.01em}
-  .loop-step p{font-size:14px;color:var(--muted);line-height:1.9}
-  .loop-foot{margin-top:44px;padding-top:8px;font-size:16px;color:var(--dim);line-height:1.95}
-  .loop-foot b{color:var(--text);font-weight:500}
-
-  /* ---------- scenarios ---------- */
-  .scenes{display:grid;grid-template-columns:repeat(4,1fr);gap:26px}
-  .scene{border-radius:var(--radius);padding:34px 30px 30px;background:linear-gradient(180deg,var(--surface),transparent)}
-  .scene .icon{width:36px;height:36px;color:var(--accent)}
-  .scene h4{font-size:20px;margin:22px 0 10px;font-weight:500}
-  .scene p{font-size:14px;color:var(--muted);line-height:1.9}
-  .scene .kv{margin-top:20px;font-size:12px;color:var(--dim);font-family:var(--mono)}
-
-  /* ---------- interface ---------- */
-  .shots{display:grid;grid-template-columns:1fr 1fr;gap:30px}
-  .shot{border-radius:var(--radius);overflow:hidden;background:var(--surface)}
-  .shot.wide{grid-column:1/-1}
-  .shot img{width:100%}
-  .shot figcaption{padding:18px 22px;font-size:14px;color:var(--muted);display:flex;justify-content:space-between;gap:14px;line-height:1.7}
-  .shot figcaption span{order:-1}
-  .shot figcaption span{color:var(--dim);font-family:var(--mono);font-size:12px}
-
-  /* ---------- architecture ---------- */
-  .arch{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
-  .arch-cell{padding:36px 30px;background:var(--surface);border-radius:var(--radius)}
-  .arch-cell:last-child{}
-  .arch-cell .n{font-family:var(--mono);font-size:12px;color:var(--dim)}
-  .arch-cell h4{font-size:20px;margin:14px 0 10px;font-weight:500}
-  .arch-cell p{font-size:14px;color:var(--muted);line-height:1.9}
-  .specs{margin-top:30px;display:grid;grid-template-columns:repeat(5,1fr);gap:24px}
-  .spec{background:var(--surface-2);border-radius:12px;padding:24px 22px 22px}
-  .spec b{display:block;font-size:28px;font-weight:600;letter-spacing:-.02em;color:var(--text);line-height:1.2}
-  .spec span{display:block;margin-top:10px;font-size:12px;color:var(--muted);line-height:1.65}
-
-  /* ---------- hardware ---------- */
-  .hw{display:grid;grid-template-columns:1fr 1fr;gap:88px;align-items:center}
-  .cmf-row{display:flex;gap:12px;margin:32px 0}
-  .cmf{flex:1;border-radius:10px;height:96px;display:flex;align-items:flex-end;padding:12px;font-family:var(--mono);font-size:12px;color:rgba(255,255,255,.88)}
-  .hw-list{display:grid;grid-template-columns:1fr 1fr;gap:22px 32px;margin-top:36px}
-  .hw-item{font-size:14px;color:var(--muted);line-height:1.8}
-  .hw-item b{display:block;color:var(--text);font-size:12px;letter-spacing:.1em;text-transform:uppercase;margin-bottom:5px;font-weight:500}
-
-  /* ---------- download ---------- */
-  .dl{display:grid;grid-template-columns:1fr 1fr;gap:30px}
-  .dl-card{border-radius:var(--radius);padding:44px 40px;background:var(--surface);display:flex;flex-direction:column}
-  .dl-card.primary{background:var(--surface-2)}
-  .dl-card h3{font-size:20px;margin:10px 0 12px;font-weight:500}
-  .dl-card .sub{font-size:14px;color:var(--muted);min-height:52px;line-height:1.9}
-  .dl-meta{margin:28px 0;display:flex;flex-direction:column;gap:12px;font-size:14px;color:var(--dim)}
-  .dl-meta div{display:flex;justify-content:space-between;gap:16px;padding-bottom:2px}
-  .dl-meta div span:first-child{white-space:nowrap;flex:none}
-  .dl-card .btn{margin-top:auto}
-  .req{margin-top:34px;font-size:14px;color:var(--dim);line-height:2.1}
-
-  /* ---------- roadmap ---------- */
-  .road{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
-  .road-item{padding:28px 24px 26px;background:var(--surface);border-radius:var(--radius)}
-  .road-item:last-child{}
-  .road-item .v{font-family:var(--mono);font-size:12px;color:var(--dim)}
-  .road-item h4{font-size:20px;margin:14px 0 8px;font-weight:500;letter-spacing:-.01em}
-  .road-item p{font-size:14px;color:var(--muted);line-height:1.9}
-  .st-ok{color:var(--ok)}
-  .st-warn{color:var(--warn)}
-  .st-err{color:var(--err)}
-  .road-item.done h4::after{content:"DONE";font-size:12px;letter-spacing:.1em;color:var(--dim);background:var(--surface-3);border:0;border-radius:4px;padding:2px 7px;margin-left:10px;vertical-align:middle;font-weight:500}
-  [data-theme="light"] .st-ok{color:var(--ok)}
-  .st-warn{color:var(--warn)}
-  .st-err{color:var(--err)}
-  
-  footer{padding:80px 0 64px;font-size:14px;color:var(--dim)}
-  .foot{display:flex;justify-content:space-between;gap:40px;flex-wrap:wrap}
-  .foot a:hover{color:var(--text)}
-
-  @media(max-width:1080px){
-    .concept,.hw{grid-template-columns:1fr;gap:56px}
-    .listen-float{width:min(480px,46vw)}
-    .scenes,.specs,.dl,.road{grid-template-columns:1fr 1fr}
-    .arch{grid-template-columns:1fr 1fr}
-    .loop{grid-template-columns:1fr 1fr;gap:36px}
-    .loop-step::after{display:none}
-    .hero h1{font-size:42px}
-    .sec-head{grid-template-columns:1fr;row-gap:18px;column-gap:0}
-    .sec-head p{justify-self:start}
-  }
-  @media(max-width:680px){
-    .wrap,.nav-inner{padding:0 22px}
-    /* 小屏：hero 改回文档流（文案 → 模型 → demo 纵向） */
-    .hero{height:auto}
-    .hero-stage{height:auto;min-height:0;overflow:visible;padding:30px 22px 40px;display:flex;flex-direction:column}
-    .hero-grid{position:static;max-width:none;padding:0;display:flex;flex-direction:column;gap:16px}
-    .hero-grid h1{white-space:normal}
-    .hero .lede{max-width:none}
-    .hero-actions{margin-top:4px}
-    .hero-meta{margin-top:2px;gap:18px}
-    .hero-amp-label{align-items:flex-start;text-align:left;margin-top:2px}
-    .hero h1{font-size:40px}
-    .hero-title{font-size:40px}
-    #listen{min-height:0;display:block;padding:70px 0 60px;overflow:visible}
-    .listen-head h2{font-size:28px}
-    .listen-float{width:100%;margin-left:0}
-    section{padding:80px 0}
-    .sec-head h2{font-size:28px}
-    .scenes,.specs,.dl,.road,.arch,.shots,.hw-list{grid-template-columns:1fr}
-    .loop{grid-template-columns:1fr}
-    .nav-links{display:none}
-    .body,.hero .lede{font-size:16px}
-    .loop-box{padding:36px 26px}
-    .dl-card{padding:32px 26px}
-    .hero h1{white-space:normal}
-  }
-  @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-
-
-  /* ===================== 复刻 EXE 界面的演示框 ===================== */
-  .demo-frame{
-    position:relative;width:100%;border-radius:var(--radius);overflow:hidden;
-    background:var(--surface);
-    /* 硬阴影在上（贴边、轻微模糊、颜色够深，强化圆角矩形的形状），软阴影在下（拉开与背景的层级） */
-    box-shadow:var(--frame-shadow-hard),var(--frame-shadow-soft);
-  }
-  .demo-frame iframe{
-    display:block;border:0;width:1280px;height:800px;transform-origin:top left;
-    background:var(--surface);
-  }
-  .demo-foot{
-    margin-top:18px;display:flex;justify-content:space-between;align-items:center;
-    gap:20px;flex-wrap:wrap;font-size:14px;color:var(--dim);line-height:1.8;
-  }
-  .demo-open{color:var(--text);white-space:nowrap;text-decoration:underline;text-decoration-color:var(--line-strong);text-underline-offset:4px}
-  .demo-open:hover{text-decoration-color:var(--accent)}
-  .demo-open:hover{text-decoration:underline}
-
-  /* ---------- Hero 横幅背景大字（装饰性，低透明度） ---------- */
-  .hero-stage::after{
-    /* 两行，避免单行溢出太多只露出两个词；\A 在 white-space:pre 下换行 */
-    content:"INDOOR AMBIENT\A JAZZ ENGINE";
-    position:absolute;left:50%;top:26px;transform:translateX(-50%);z-index:0;
-    /* 13.4vw：1440 下约 193px，"INDOOR AMBIENT" 只溢出 1~2 个字母 */
-    font-size:clamp(40px,13.4vw,232px);font-weight:800;font-style:italic;
-    letter-spacing:.01em;line-height:1.04;white-space:pre;text-align:center;
-    color:var(--hero-ink);opacity:.055;pointer-events:none;
-  }
-  @media(max-width:680px){
-    .hero-stage::after{top:20px;opacity:.05}
-  }
-
-
+  .fallback-amp{transition:none}
+}
 </style>
-<script src="assets/js/hero3d.js"></script>
 </head>
-<body>
+<body data-scene="hero">
 
-<header class="nav">
-  <div class="nav-inner">
-    <a class="brand" href="#top"><span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-opacity=".4" d="M12 1A11 11 0 1 1 12 23A11 11 0 1 1 12 1Z"/><path fill="currentColor" transform="translate(24 0) scale(-1 1)" d="M4,2A1,1 0 0,0 3,3A1,1 0 0,0 4,4A3,3 0 0,1 7,7V8.66L7,15.5C7,19.1 9.9,22 13.5,22C17.1,22 20,19.1 20,15.5V13A1,1 0 0,0 21,12A1,1 0 0,0 20,11H14A1,1 0 0,0 13,12A1,1 0 0,0 14,13V15A1,1 0 0,1 13,16A1,1 0 0,1 12,15V11A1,1 0 0,0 13,10A1,1 0 0,0 12,9V8A1,1 0 0,0 13,7A1,1 0 0,0 12,6V5.5A3.5,3.5 0 0,0 8.5,2H4Z"/></svg></span> Juke</a>
-    <nav class="nav-links">
-      <a href="#listen">试听</a>
-      <a href="#idea">理念</a>
-      <a href="#scenes">场景</a>
-      <a href="#interface">界面</a>
-      <a href="#download">下载</a>
-    </nav>
-    <div class="nav-right">
-      <button class="theme-toggle" id="themeToggle" type="button" aria-label="切换深浅色" title="切换深浅色">
-        <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
-          <circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.2 5.2l1.6 1.6M17.2 17.2l1.6 1.6M18.8 5.2l-1.6 1.6M6.8 17.2l-1.6 1.6"/>
-        </svg>
-        <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
-          <path d="M20 14.5A8.2 8.2 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/>
-        </svg>
-      </button>
-      <a class="nav-cta" href="#download">体验版下载</a>
+<!-- ======================================================================
+     01–03 · STICKY 3D STAGE
+     ====================================================================== -->
+<div class="stage" id="stage" data-amp="loading" data-scene="hero">
+  <div class="stage-view" id="stageView">
+
+    <div class="stage-bg" aria-hidden="true">
+      <div class="stage-horizon"></div>
+      <div class="stage-grain"></div>
     </div>
+
+    <div class="stage-fallback" aria-hidden="true">
+      <div class="fallback-amp">
+        <i class="fb-top"></i>
+        <i class="fb-front"></i>
+        <i class="fb-grille"></i>
+        <i class="fb-knob"></i>
+      </div>
+    </div>
+
+    <canvas id="ampCanvas" aria-hidden="true"></canvas>
+
+    <header class="stage-nav">
+      <div class="shell nav-inner">
+        <a class="nav-brand" href="#top" data-goto="top" aria-label="Juke，回到封面"><i aria-hidden="true"></i>Juke</a>
+        <span class="nav-center" aria-hidden="true">AUTOMATIC BAND JAZZ</span>
+        <nav class="nav-links" aria-label="主导航">
+          <a href="#idea" data-goto="idea">理念</a>
+          <a href="#listen" data-goto="listen">试听</a>
+          <a href="#download" data-goto="download">下载</a>
+        </nav>
+      </div>
+    </header>
+
+    <aside class="stage-rail" aria-hidden="true">
+      <div class="rail-track"><i class="rail-fill"></i></div>
+      <div class="rail-labels">
+        <span data-rail="hero" class="is-on">01</span>
+        <span data-rail="idea">02</span>
+        <span data-rail="listen">03</span>
+      </div>
+    </aside>
+
+    <div class="stage-status" id="stageStatus" role="status" aria-live="polite">
+      <i aria-hidden="true"></i><span id="stageStatusText">正在布置舞台</span>
+    </div>
+
+    <!-- 01 · HERO -->
+    <section class="scene scene-hero" id="top" data-panel="hero" aria-labelledby="heroTitle" aria-hidden="false">
+      <div class="shell scene-shell">
+        <div class="hero-top">
+          <div class="hero-title-wrap">
+            <p class="label hero-kicker"><span class="label-num">01</span> 封面 <span class="label-sep">/</span> AUTOMATIC BAND JAZZ</p>
+            <h1 class="hero-title" id="heroTitle">Juke<span class="hero-dot" aria-hidden="true">.</span></h1>
+            <p class="hero-descriptor"><span class="hero-rule" aria-hidden="true"></span>自动乐队爵士<span class="hero-en">Jazz, in real time</span></p>
+          </div>
+          <p class="hero-claim">不播放歌单。<br>让一支爵士乐队，<br>为这间房即兴。</p>
+        </div>
+        <div class="hero-bottom">
+          <a class="scroll-cue" href="#idea" data-goto="start" aria-label="向下滚动，进入理念">
+            <span>向下滚动<span class="scroll-cue-en">SCROLL</span></span>
+            <span class="scroll-line" aria-hidden="true"><i></i></span>
+          </a>
+          <ul class="hero-meta" aria-label="核心参数">
+            <li><b>72</b> 小节完整曲式</li>
+            <li><b>5</b> 声部独立通道</li>
+            <li><b>150s</b> 内可重新编曲</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 02 · 理念 -->
+    <section class="scene scene-idea" id="idea" data-panel="idea" aria-labelledby="ideaTitleA" aria-hidden="true">
+      <div class="shell scene-shell">
+        <div class="idea-copy">
+          <article class="idea-block is-active" data-idea="0">
+            <p class="label"><span class="label-num">02</span> 理念 <span class="label-sep">/</span> 呼吸</p>
+            <h2 id="ideaTitleA"><span class="hl">它有呼吸</span><span class="hl">不是循环</span></h2>
+            <p class="idea-body">曲式有起手、稳态、发挥、收束。鼓和贝斯可以退下去，只留和声铺底——背景音乐最怕的「太平」与「太吵」，恰好被爵士的结构避开。</p>
+          </article>
+
+          <article class="idea-block" data-idea="1" aria-hidden="true">
+            <p class="label"><span class="label-num">02</span> 理念 <span class="label-sep">/</span> 规则</p>
+            <h2><span class="hl">先写护栏</span><span class="hl">再谈即兴</span></h2>
+            <p class="idea-body">自动化不是因为模型强，而是因为规则可写。</p>
+            <ul class="rule-list" aria-label="写进引擎的爵士规则">
+              <li><span>01</span><b>ii–V–I</b> 和声走向</li>
+              <li><span>02</span><b>2/3 拍</b> swing 律动</li>
+              <li><span>03</span><b>walking bass</b> 四分音符</li>
+              <li><span>04</span><b>3 / 7 / 9 / 13</b> 声部分工</li>
+            </ul>
+          </article>
+
+          <article class="idea-block" data-idea="2" aria-hidden="true">
+            <p class="label"><span class="label-num">02</span> 理念 <span class="label-sep">/</span> 自由</p>
+            <h2><span class="hl">规则保证不难听</span><span class="hl">生成保证不重复</span></h2>
+            <p class="idea-body">同一组和弦有无数旋律可能，同一个动机可以变奏、拆解、呼应。护栏之内，是充足的自由发挥空间。</p>
+            <p class="idea-foot"><span class="dot" aria-hidden="true"></span>爵士的自由度，不同于氛围电子或歌单。</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 03 · 试听 -->
+    <section class="scene scene-listen" id="listen" data-panel="listen" aria-labelledby="listenTitle" aria-hidden="true">
+      <div class="shell scene-shell">
+        <div class="listen-grid">
+          <div class="listen-head">
+            <p class="label"><span class="label-num">03</span> 试听 <span class="label-sep">/</span> LIVE DEMO</p>
+            <h2 id="listenTitle"><span class="m-break">听见它</span><span class="m-break">此刻的即兴</span></h2>
+            <p class="listen-desc">点一下播放。换气氛、弹一段，都在这扇窗里。</p>
+          </div>
+
+          <div class="demo-window" id="demoWindow">
+            <div class="demo-bar">
+              <span class="demo-bar-title">Juke <span class="demo-bar-sub">/ 交互演示</span></span>
+              <span class="demo-bar-live"><i aria-hidden="true"></i>LIVE</span>
+            </div>
+            <div class="demo-viewport" id="demoViewport">
+              <iframe id="demoFrame" src="demo/index.html?screen=now&amp;theme=dark" title="Juke 软件界面交互演示" width="1280" height="800" allow="autoplay"></iframe>
+            </div>
+          </div>
+
+          <div class="listen-foot">
+            <a class="text-link" href="demo/index.html" target="_blank" rel="noopener">在新窗口打开完整演示 <span aria-hidden="true">↗</span></a>
+            <span class="listen-hint">实时界面 · 可直接点击与播放</span>
+          </div>
+        </div>
+
+        <a class="next-cue" href="#mechanism" data-goto="mechanism" aria-label="继续向下，查看 04 机制与循环">
+          <span class="next-num">04</span> 机制与循环
+          <span class="next-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v15M6 13l6 6 6-6"/></svg></span>
+        </a>
+      </div>
+    </section>
+
   </div>
-</header>
+</div>
 
-<main id="top">
+<!-- ======================================================================
+     04+ · PURE DOCUMENT FLOW
+     ====================================================================== -->
+<main class="site-main" id="main">
 
-  <!-- ================= HERO ================= -->
-  <section class="hero" id="hero" style="border-top:0">
-    <div class="hero-stage">
-      <div class="hero-grid">
-        <h2 class="hero-title">Juke自动乐队爵士</h2>
-        <p class="lede">
-          Juke 是一台室内氛围音乐源。它不播放歌单，而是根据房间的光线、声音、有没有人，以及你随手弹下的几个音，
-          持续生成一整套爵士乐——不重复、可调节、永不打断。
-        </p>
-        <div class="hero-actions">
-          <a class="btn btn-primary" href="#download">下载体验版</a>
-          <a class="btn btn-ghost" href="https://github.com/ABE9-mix/jazzamb-v3" target="_blank" rel="noopener">查看源码</a>
+  <!-- 04 · 机制与循环 -->
+  <section class="section" id="mechanism" aria-labelledby="mechanismTitle">
+    <div class="shell">
+      <div class="section-head">
+        <div class="head-title">
+          <p class="label"><span class="label-num">04</span> 机制与循环</p>
+          <h2 id="mechanismTitle"><span class="hl">房间在变</span><span class="hl">音乐就变</span></h2>
         </div>
-        <div class="hero-meta">
-          <span><b>72</b> 小节完整曲式</span>
-          <span><b>5</b> 声部独立通道</span>
-          <span><b>150s</b> 内可重新编曲</span>
+        <p class="head-intro">不是「播放器 + 传感器」，而是一个闭环：房间改变音乐，音乐反过来改变房间里的人。</p>
+      </div>
+
+      <div class="loop" aria-label="闭环的四个环节">
+        <article class="loop-step">
+          <span class="loop-num">01 / USER</span>
+          <h3>人</h3>
+          <p>弹几个音、打一段节奏、拿着手机画圈；或者什么都不做。</p>
+        </article>
+        <article class="loop-step">
+          <span class="loop-num">02 / ROOM</span>
+          <h3>房间</h3>
+          <p>光线、色温、温湿度、有没有人、离得多远——持续被读取。</p>
+        </article>
+        <article class="loop-step">
+          <span class="loop-num">03 / MUSIC</span>
+          <h3>音乐</h3>
+          <p>风格、速度、密度、留白、张力，被映射成一套可听的参数。</p>
+        </article>
+        <article class="loop-step">
+          <span class="loop-num">04 / BACK</span>
+          <h3>回到人</h3>
+          <p>更慢、更暖、更空，客人坐得更久；人留得久，音乐继续在这个状态里演化。</p>
+        </article>
+      </div>
+
+      <div class="loop-example">
+        <p class="label ex-label">一个现场</p>
+        <p class="ex-text">晚上十点，餐厅只剩两桌。毫米波检测到人少，灯光调暗，系统切到 <b>late night</b>：慢速、高留白、小音量、长音铺底。客人觉得「这地方挺舒服」，坐得更久。</p>
+      </div>
+
+      <div class="engine">
+        <div class="engine-head">
+          <div class="eng-title">
+            <p class="label"><span class="label-num">L1–L4</span> 引擎</p>
+            <h3>四层解耦，换掉任何一层都不影响其他层</h3>
+          </div>
+          <p class="eng-intro">从环境到声音是一条单向管线；播放层独立于生成层，所以重新编曲时，旧曲可以继续演。</p>
         </div>
-        <div class="hero-amp-label">
-          <span class="k">Concept-01</span>
-          <span class="t">自动合成器功放</span>
+
+        <div class="layers" aria-label="引擎的四层结构">
+          <article class="layer">
+            <span class="l-tag">L1 / 感知</span>
+            <h4>感知</h4>
+            <p>光线、温湿度、人体存在、手机动作特征，统一成 MoodState。</p>
+          </article>
+          <article class="layer">
+            <span class="l-tag">L2 / 映射</span>
+            <h4>映射</h4>
+            <p>MoodState 映射为 MusicalParams：风格、BPM、密度、留白、张力，再过一遍爵士护栏。</p>
+          </article>
+          <article class="layer">
+            <span class="l-tag">L3 / 生成</span>
+            <h4>生成</h4>
+            <p>Transformer + RAG 混合，五个声部分别产出 NoteEvent，写成 72 小节、六段曲式。</p>
+          </article>
+          <article class="layer">
+            <span class="l-tag">L4 / 播放</span>
+            <h4>播放</h4>
+            <p>版本化播放：新编曲在小节线以 5ms 等功率交叉切换，旧版本全程不断。</p>
+          </article>
+        </div>
+
+        <div class="stats" aria-label="引擎关键指标">
+          <div class="stat"><b>1.5s</b><span>缓存命中启动（冷启 18.9s）</span></div>
+          <div class="stat"><b>5ms</b><span>换版等功率交叉</span></div>
+          <div class="stat"><b>6 段</b><span>开场 → 推进 → 高潮 → 呼吸 → 再推进 → 收尾</span></div>
+          <div class="stat"><b>0</b><span>换版中断次数（122.9s 实测）</span></div>
+          <div class="stat"><b>4</b><span>可插拔推理后端（CUDA / ONNX / OpenVINO / RKNN）</span></div>
         </div>
       </div>
     </div>
   </section>
 
-  <!-- ================= DEMO / 试听 ================= -->
-  <section id="listen">
-    <div class="wrap">
-      <div class="listen-head">
-        <div class="eyebrow">01 / Live demo</div>
-        <h2>体验即时即兴音乐</h2>
-      </div>
-      <div class="listen-float">
-        <div class="demo-frame" id="demoFrame">
-          <iframe id="demoIframe" src="demo/index.html?screen=now" title="Juke 桌面版界面演示"
-                  width="1280" height="800" allow="autoplay"></iframe>
+  <!-- 05 · 场景与界面 -->
+  <section class="section section--alt" id="scenes" aria-labelledby="scenesTitle">
+    <div class="shell">
+      <div class="split">
+        <div class="split-head">
+          <p class="label"><span class="label-num">05</span> 场景与界面</p>
+          <h2 id="scenesTitle"><span class="hl">四种场合</span><span class="hl">三屏之内</span></h2>
+          <p class="split-lead">不是四张歌单，也不是一台调音台。音乐有默认值，界面只留必要的动作。</p>
         </div>
-        <div class="listen-foot">
-          <a class="demo-open" href="demo/index.html" target="_blank" rel="noopener">在新窗口打开完整演示</a>
+
+        <div class="split-body">
+          <div class="block-head">
+            <p class="label blabel"><span class="label-num">A</span> 四个场景</p>
+            <h3>四套默认值</h3>
+            <p class="block-note">不是四个歌单，是四组音乐参数的起点。之后的一切，由房间和你继续改写。</p>
+          </div>
+
+          <div class="scene-table" aria-label="四个场景与默认参数">
+            <div class="scene-row">
+              <div class="scene-name"><span class="idx">01</span><h4>餐厅 · 晚间</h4></div>
+              <p>不抢谈话，能待久。高留白、中低密度、慢速、和声丰富。</p>
+              <div class="metrics">
+                <div class="metric"><span>留白 <em>airiness</em></span><b>0.62</b><i style="--v:62%"></i></div>
+                <div class="metric"><span>密度 <em>density</em></span><b>0.38</b><i style="--v:38%"></i></div>
+              </div>
+            </div>
+            <div class="scene-row">
+              <div class="scene-name"><span class="idx">02</span><h4>家庭 · 客厅</h4></div>
+              <p>有存在感但不打扰。中等密度，可随活动变化。</p>
+              <div class="metrics">
+                <div class="metric"><span>留白 <em>airiness</em></span><b>0.45</b><i style="--v:45%"></i></div>
+                <div class="metric"><span>密度 <em>density</em></span><b>0.55</b><i style="--v:55%"></i></div>
+              </div>
+            </div>
+            <div class="scene-row">
+              <div class="scene-name"><span class="idx">03</span><h4>酒吧 · 夜间</h4></div>
+              <p>有氛围、有节奏感。律动清晰，可以稍微激进。</p>
+              <div class="metrics">
+                <div class="metric"><span>留白 <em>airiness</em></span><b>0.30</b><i style="--v:30%"></i></div>
+                <div class="metric"><span>密度 <em>density</em></span><b>0.72</b><i style="--v:72%"></i></div>
+              </div>
+            </div>
+            <div class="scene-row">
+              <div class="scene-name"><span class="idx">04</span><h4>书房 · 工作</h4></div>
+              <p>帮助专注。低密度、无强旋律、稳定。</p>
+              <div class="metrics">
+                <div class="metric"><span>留白 <em>airiness</em></span><b>0.78</b><i style="--v:78%"></i></div>
+                <div class="metric"><span>密度 <em>density</em></span><b>0.24</b><i style="--v:24%"></i></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="block-head block-head--gap">
+            <p class="label blabel"><span class="label-num">B</span> 三屏</p>
+            <h3>只留三个动作</h3>
+            <p class="block-note">基于 @material/web 构建，左侧导航轨与深浅双色。BPM、密度、张力、五通道音量全部隐藏——你只做三件事。</p>
+          </div>
+
+          <div class="action-list" aria-label="三个界面与对应动作">
+            <div class="action-row">
+              <span class="action-idx">01</span>
+              <div>
+                <h4>现在<span>让它响，换个气氛</span></h4>
+                <p>频谱地平线、播放键与五枚气氛胶囊；「我来弹一段」是唯一入口。</p>
+              </div>
+            </div>
+            <div class="action-row">
+              <span class="action-idx">02</span>
+              <div>
+                <h4>演奏<span>想玩时弹一段</span></h4>
+                <p>双八度钢琴，键帽直接标 QWERTY 字母；也可以换成律动鼓垫，或举起手机用姿态加入。</p>
+              </div>
+            </div>
+            <div class="action-row">
+              <span class="action-idx">03</span>
+              <div>
+                <h4>设置<span>其余的都收起来</span></h4>
+                <p>输出设备、音量上限、场景自动化、外观与强调色；工程师模式藏在版本号后面。</p>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </div>
   </section>
 
-  <!-- ================= IDEA ================= -->
-  <section id="idea">
-    <div class="wrap concept">
-      <div>
-        <div class="eyebrow">02 / Why jazz</div>
-        <h2 style="font-size:42px;line-height:1.18;letter-spacing:-.02em;margin-top:10px">爵士的自由度<br>不同于氛围电子或歌单</h2>
-        <p class="muted" style="margin-top:22px;font-size:16px;line-height:1.8">
-          爵士不是审美偏好，是工程判断：它的结构天然带着“呼吸”，它的规则可以被写成护栏，
-          而护栏之内又有足够的即兴空间。这三点凑在一起，才让“自动但不难听”成立。
-        </p>
+  <!-- 06 · 硬件概念 -->
+  <section class="section" id="hardware" aria-labelledby="hardwareTitle">
+    <div class="shell">
+      <div class="section-head hw-head">
+        <div class="head-title">
+          <p class="label"><span class="label-num">06</span> 硬件概念</p>
+          <h2 id="hardwareTitle"><span class="hl">一台卧式功放</span><span class="hl">不是带屏智能音箱</span></h2>
+        </div>
+        <p class="head-intro">100 mm 高，低于坐姿视线；360 mm 宽，把左右声道拉开成听音三角。正面只有一个旋钮和一圈灯环——背景音乐设备应该退到背景里，而不是抢视线。</p>
       </div>
-      <div>
-        <div class="reason">
-          <div class="num">01</div>
-          <div>
-            <h3>呼吸感</h3>
-            <p>曲式有起手、稳态、发挥、收束；鼓和贝斯可以退下去，只留和声铺底。背景音乐最怕“太平”和“太吵”，爵士的结构正好在中间。</p>
-          </div>
+
+      <div class="hw-body">
+        <div class="hw-visual">
+          <figure class="hw-figure">
+            <p class="label fig-label"><span class="label-num">CMF</span> 概念线稿 <span class="label-sep">/</span> FRONT ELEVATION</p>
+            <div class="hw-stage">
+              <svg viewBox="0 0 560 282" role="img" aria-label="Juke 概念功放正面线稿：卧式机身、单旋钮与灯环、条形格栅，无屏幕">
+                <defs>
+                  <linearGradient id="jkTopFill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0" stop-color="#ece5d8" stop-opacity=".11"/>
+                    <stop offset="1" stop-color="#ece5d8" stop-opacity=".02"/>
+                  </linearGradient>
+                  <linearGradient id="jkFrontFill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0" stop-color="#ece5d8" stop-opacity=".07"/>
+                    <stop offset="1" stop-color="#080809" stop-opacity=".2"/>
+                  </linearGradient>
+                  <radialGradient id="jkKnobGlow" cx="50%" cy="50%" r="50%">
+                    <stop offset="0" stop-color="#e8a33d" stop-opacity=".22"/>
+                    <stop offset="1" stop-color="#e8a33d" stop-opacity="0"/>
+                  </radialGradient>
+                </defs>
+
+                <!-- 光圈与地面投影 -->
+                <ellipse cx="280" cy="252" rx="214" ry="16" fill="#000" opacity=".5"/>
+                <ellipse cx="280" cy="248" rx="160" ry="10" fill="#e8a33d" opacity=".08"/>
+                <circle cx="402" cy="176" r="58" fill="url(#jkKnobGlow)"/>
+
+                <!-- 尺寸标注线 -->
+                <g stroke="#ece5d8" stroke-opacity=".24" stroke-width="1" fill="none">
+                  <path d="M126 34v14M434 34v14M126 41h308"/>
+                  <path d="M32 82v150M26 82h12M26 232h12M32 157h20"/>
+                </g>
+
+                <!-- 顶板 -->
+                <polygon points="74,166 126,82 434,82 486,166" fill="url(#jkTopFill)" stroke="#b7ad9d" stroke-opacity=".52" stroke-width="1.2" stroke-linejoin="round"/>
+                <g stroke="#ece5d8" stroke-opacity=".2" stroke-width="1">
+                  <path d="M206 82 178 166"/>
+                  <path d="M354 82 382 166"/>
+                </g>
+                <path d="M140 111h280" stroke="#e8a33d" stroke-opacity=".34" stroke-width="1"/>
+
+                <!-- 前面板 -->
+                <rect x="52" y="166" width="456" height="66" rx="7" fill="url(#jkFrontFill)" stroke="#b7ad9d" stroke-opacity=".52" stroke-width="1.2"/>
+                <path d="M72 167.5h416" stroke="#ece5d8" stroke-opacity=".16" stroke-width="1" stroke-linecap="round"/>
+
+                <!-- 两侧内凹 -->
+                <rect x="80" y="184" width="68" height="14" rx="4" fill="#0b0b0c" fill-opacity=".55" stroke="#b7ad9d" stroke-opacity=".32"/>
+                <rect x="418" y="198" width="66" height="14" rx="4" fill="#0b0b0c" fill-opacity=".55" stroke="#b7ad9d" stroke-opacity=".32"/>
+
+                <!-- 条形格栅 -->
+                <rect x="180" y="191" width="160" height="19" rx="9.5" fill="#0a0a0b" stroke="#b7ad9d" stroke-opacity=".46"/>
+                <g stroke="#ece5d8" stroke-opacity=".5" stroke-width="3" stroke-linecap="round">
+                  <path d="M206 196v9M228 196v9M250 196v9M272 196v9M294 196v9M316 196v9"/>
+                </g>
+
+                <!-- 小键与旋钮 -->
+                <rect x="354" y="197" width="26" height="7" rx="3.5" fill="none" stroke="#b7ad9d" stroke-opacity=".42"/>
+                <circle cx="402" cy="176" r="27" fill="#e8a33d" fill-opacity=".06" stroke="#e8a33d" stroke-width="1.6"/>
+                <circle cx="402" cy="176" r="19" fill="#1b1917" stroke="#ece5d8" stroke-opacity=".36"/>
+                <path d="M402 159v9" stroke="#e8a33d" stroke-width="2.2" stroke-linecap="round"/>
+                <ellipse cx="395" cy="169" rx="7" ry="4" fill="#ece5d8" opacity=".12"/>
+
+                <!-- 底部细线 -->
+                <path d="M74 240h412" stroke="#ece5d8" stroke-opacity=".1" stroke-dasharray="2 7"/>
+              </svg>
+            </div>
+            <figcaption class="hw-caption">
+              <span>正面 · 单旋钮 + 灯环 · 无屏</span>
+              <span>360 × 240 × 100 mm</span>
+            </figcaption>
+
+            <div class="cmf-strip" aria-label="概念配色">
+              <div class="cmf-item">
+                <div class="cmf-chip cmf-chip--navy" aria-hidden="true"></div>
+                <span class="cmf-name">深海军蓝</span>
+                <span class="cmf-code">主色 · #1C2A39</span>
+              </div>
+              <div class="cmf-item">
+                <div class="cmf-chip cmf-chip--warm" aria-hidden="true"></div>
+                <span class="cmf-name">暖灰</span>
+                <span class="cmf-code">辅色 · #B6B1A7</span>
+              </div>
+              <div class="cmf-item">
+                <div class="cmf-chip cmf-chip--brass" aria-hidden="true"></div>
+                <span class="cmf-name">旧黄铜</span>
+                <span class="cmf-code">点缀 · #A98A52</span>
+              </div>
+            </div>
+          </figure>
         </div>
-        <div class="reason">
-          <div class="num">02</div>
-          <div>
-            <h3>直接规则定义</h3>
-            <p>ii–V–I、swing 的 2/3 拍、walking bass 的四分音符、3/7/9/13 的声部分工——这些都能变成护栏。自动化的根本原因不是模型强，是规则可写。</p>
+
+        <div class="hw-info">
+          <dl class="hw-specs" aria-label="硬件概念规格">
+            <div class="hw-spec"><dt>尺寸</dt><dd>360 × 240 × 100 mm</dd></div>
+            <div class="hw-spec"><dt>主控</dt><dd>RK3576 · 6 TOPS NPU</dd></div>
+            <div class="hw-spec"><dt>传感器</dt><dd>BH1750 / SHT40 / LD2410B</dd></div>
+            <div class="hw-spec"><dt>音频</dt><dd>ES9038Q2M + TPA3116D2</dd></div>
+            <div class="hw-spec"><dt>BOM</dt><dd>¥1,168 / 100 台</dd></div>
+            <div class="hw-spec"><dt>交互</dt><dd>单旋钮 + 灯环，无屏</dd></div>
+          </dl>
+
+          <p class="hw-note">深海军蓝阳极铝（240# 玻璃珠喷砂、18 μm 氧化）+ 胡桃木 3 mm 饰条 + 旧黄铜旋钮环。情绪关键词：深夜、克制、醇厚、亲密、耐看。</p>
+
+          <div class="ring-list" aria-label="灯环状态">
+            <div class="ring-row">
+              <span class="ring-label"><i class="ring-dot ring-dot--amber" aria-hidden="true"></i>启动中</span>
+              <span class="ring-state">琥珀 · 慢呼吸</span>
+            </div>
+            <div class="ring-row">
+              <span class="ring-label"><i class="ring-dot ring-dot--green" aria-hidden="true"></i>就绪</span>
+              <span class="ring-state">绿 · 常亮 20%</span>
+            </div>
+            <div class="ring-row">
+              <span class="ring-label"><i class="ring-dot ring-dot--red" aria-hidden="true"></i>离线</span>
+              <span class="ring-state">红 · 1Hz 双闪</span>
+            </div>
           </div>
-        </div>
-        <div class="reason">
-          <div class="num">03</div>
-          <div>
-            <h3>充足自由发挥空间</h3>
-            <p>同一组和弦有无数旋律可能，同一个动机可以变奏、拆解、呼应。规则保证“不会难听”，生成保证“不会重复”。</p>
+
+          <div class="hw-links">
+            <a class="text-link" href="https://github.com/ABE9-mix/jazzamb-v3/blob/main/docs/HARDWARE_CONCEPT.md" target="_blank" rel="noopener noreferrer">完整三视图、CMF 采购参数与 BOM <span aria-hidden="true">↗</span></a>
           </div>
         </div>
       </div>
     </div>
   </section>
 
-  <!-- ================= LOOP ================= -->
-  <section>
-    <div class="wrap">
-      <div class="sec-head">
-        <div>
-          <div class="eyebrow">03 / The loop</div>
-          <h2>用户状态 → 环境状态 → 音乐 → 用户</h2>
+  <!-- 07 · 下载 -->
+  <section class="section section--download" id="download" aria-labelledby="downloadTitle">
+    <div class="shell">
+      <div class="section-head">
+        <div class="head-title">
+          <p class="label"><span class="label-num">07</span> 下载</p>
+          <h2 id="downloadTitle">把乐队带回家</h2>
         </div>
-        <p>它不是“播放器 + 传感器”，而是一个闭环：房间改变音乐，音乐反过来改变房间里的人。</p>
+        <p class="head-intro">体验版开箱即用；完整版带 446 MB Transformer 权重与完整依赖，首次启动约 20 秒，之后缓存命中约 1.5 秒。</p>
       </div>
-      <div class="loop-box">
-        <div class="loop">
-          <div class="loop-step">
-            <div class="k">01 / USER</div>
-            <h4>人</h4>
-            <p>弹几个音、打一段节奏、拿着手机画圈；或者什么都不做。</p>
+
+      <div class="dl-list">
+        <a class="dl-row dl-row--primary" href="https://github.com/ABE9-mix/jazzamb-v3/releases/download/v7.2/Juke-Trial-Windows-x64.exe" target="_blank" rel="noopener noreferrer">
+          <span class="dl-num">01 / 体验版</span>
+          <div class="dl-main">
+            <h3>Juke 体验版</h3>
+            <p>Windows 10/11 64 位，解压即用。RAG 轻量引擎，音色与和声复杂度低于完整版；试听曲为完整引擎渲染。</p>
           </div>
-          <div class="loop-step">
-            <div class="k">02 / ROOM</div>
-            <h4>房间</h4>
-            <p>光线、色温、温湿度、有没有人、离得多远——持续被读取。</p>
+          <dl class="dl-meta">
+            <div><dt>文件</dt><dd>Juke-Trial-Windows-x64.exe</dd></div>
+            <div><dt>体积</dt><dd>60.8 MB</dd></div>
+            <div><dt>要求</dt><dd>Win10/11 · 8GB 内存 · WebView2</dd></div>
+          </dl>
+          <span class="dl-cta">下载体验版
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v15M6 13l6 6 6-6"/></svg>
+          </span>
+        </a>
+
+        <a class="dl-row" href="https://github.com/ABE9-mix/jazzamb-v3/releases/download/v7.2/Juke-Full-Setup-v7.1.zip" target="_blank" rel="noopener noreferrer">
+          <span class="dl-num">02 / 完整版</span>
+          <div class="dl-main">
+            <h3>Juke 完整版</h3>
+            <p>含 446 MB Transformer 权重与完整依赖，实时生成五声部爵士。</p>
           </div>
-          <div class="loop-step">
-            <div class="k">03 / MUSIC</div>
-            <h4>音乐</h4>
-            <p>风格、速度、密度、留白、张力，被映射成一套可听的参数。</p>
+          <dl class="dl-meta">
+            <div><dt>文件</dt><dd>Juke-Full-Setup-v7.1.zip</dd></div>
+            <div><dt>体积</dt><dd>374.5 MB</dd></div>
+            <div><dt>要求</dt><dd>Python 3.10 · torch · 支持 CUDA 更佳</dd></div>
+          </dl>
+          <span class="dl-cta">下载完整版
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v15M6 13l6 6 6-6"/></svg>
+          </span>
+        </a>
+
+        <a class="dl-row dl-row--repo" href="https://github.com/ABE9-mix/jazzamb-v3" target="_blank" rel="noopener noreferrer">
+          <span class="dl-num">03 / 源码</span>
+          <div class="dl-main">
+            <h3>GitHub 仓库</h3>
+            <p>源码、构建脚本与全部文档。</p>
           </div>
-          <div class="loop-step">
-            <div class="k">04 / BACK</div>
-            <h4>回到人</h4>
-            <p>更慢、更暖、更空，客人坐得更久；人留得久，音乐继续在这个状态里演化。</p>
-          </div>
-        </div>
-        <div class="loop-foot">
-          一个具体例子：晚上十点，餐厅只剩两桌（毫米波检测到人少）→ 灯光调暗（光感）→ 系统切到 <b>late night</b> →
-          慢速、高留白、小音量、长音铺底 → 客人觉得“这地方挺舒服”，坐得更久。
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- ================= SCENES ================= -->
-  <section id="scenes">
-    <div class="wrap">
-      <div class="sec-head">
-        <div>
-          <div class="eyebrow">04 / Scenarios</div>
-          <h2>四个场景，四套默认值</h2>
-        </div>
-        <p>不是四个歌单，是四组音乐参数的起点。之后的一切由房间和你继续改写。</p>
-      </div>
-      <div class="scenes">
-        <div class="scene">
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 20V9l8-5 8 5v11"/><path d="M9 20v-6h6v6"/></svg>
-          <h4>餐厅 · 晚间</h4>
-          <p>不抢谈话，能待久。高留白、中低密度、慢速、和声丰富。</p>
-          <div class="kv">airiness 0.62 · density 0.38</div>
-        </div>
-        <div class="scene">
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg>
-          <h4>家庭 · 客厅</h4>
-          <p>有存在感但不打扰。中等密度，可随活动变化。</p>
-          <div class="kv">airiness 0.45 · density 0.55</div>
-        </div>
-        <div class="scene">
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M8 3h8l-1 7a3 3 0 0 1-6 0z"/><path d="M12 13v8"/><path d="M8 21h8"/></svg>
-          <h4>酒吧 · 夜间</h4>
-          <p>有氛围、有节奏感。律动清晰，可以稍微激进。</p>
-          <div class="kv">airiness 0.30 · density 0.72</div>
-        </div>
-        <div class="scene">
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h5"/></svg>
-          <h4>书房 · 工作</h4>
-          <p>帮助专注。低密度、无强旋律、稳定。</p>
-          <div class="kv">airiness 0.78 · density 0.24</div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- ================= INTERFACE ================= -->
-  <section id="interface">
-    <div class="wrap">
-      <div class="sec-head">
-        <div>
-          <div class="eyebrow">05 / Interface</div>
-          <h2>三屏，只留三个动作</h2>
-        </div>
-        <p>基于官方 <code style="font-family:var(--mono);font-size:14px">@material/web</code> 组件构建，左侧导航轨 + 深浅双色；BPM、密度、张力、五通道音量全部隐藏，用户只做三件事：让它响、换个气氛、想玩时弹一段。</p>
-      </div>
-      <div class="shots">
-        <figure class="shot">
-          <img src="assets/img/player-home.webp" alt="现在屏：频谱地平线、播放键、气氛选择">
-          <figcaption>现在 · 左侧导航轨 + 频谱地平线 + 一个播放键 <span>01</span></figcaption>
-        </figure>
-        <figure class="shot">
-          <img src="assets/img/player-play.webp" alt="演奏屏：双八度钢琴，键帽标 QWERTY 字母">
-          <figcaption>演奏 · 双八度键盘，键帽直接标字母 <span>02</span></figcaption>
-        </figure>
-        <figure class="shot">
-          <img src="assets/img/player-onboarding.webp" alt="首次引导：选择气氛">
-          <figcaption>首次引导 · 三步，每步一句话 <span>03</span></figcaption>
-        </figure>
-        <figure class="shot">
-          <img src="assets/img/player-settings.webp" alt="设置：输出设备、音量上限、场景自动化">
-          <figcaption>设置 · 六项，工程师模式藏在版本号后面 <span>04</span></figcaption>
-        </figure>
-        <figure class="shot wide">
-          <img src="assets/img/player-home-light.webp" alt="浅色主题下的现在屏">
-          <figcaption>浅色 · 同一界面，深浅双色随时切换 <span>05</span></figcaption>
-        </figure>
-      </div>
-    </div>
-  </section>
-
-  <!-- ================= ARCHITECTURE ================= -->
-  <section>
-    <div class="wrap">
-      <div class="sec-head">
-        <div>
-          <div class="eyebrow">06 / Engine</div>
-          <h2>四层解耦，换掉任何一层都不影响其他层</h2>
-        </div>
-        <p>从环境到声音是一条单向管线；播放层独立于生成层，所以重新编曲时旧曲可以继续演。</p>
-      </div>
-      <div class="arch">
-        <div class="arch-cell">
-          <div class="n">L1</div>
-          <h4>感知</h4>
-          <p>光线 / 温湿度 / 人体存在 / 手机动作特征，统一成 MoodState。</p>
-        </div>
-        <div class="arch-cell">
-          <div class="n">L2</div>
-          <h4>映射</h4>
-          <p>MoodState → MusicalParams：风格、BPM、密度、留白、张力，再过爵士护栏。</p>
-        </div>
-        <div class="arch-cell">
-          <div class="n">L3</div>
-          <h4>生成</h4>
-          <p>Transformer + RAG 混合：五声部分别产出 NoteEvent，72 小节六段曲式。</p>
-        </div>
-        <div class="arch-cell">
-          <div class="n">L4</div>
-          <h4>播放</h4>
-          <p>版本化播放：新编曲在小节线 5ms 交叉切换，旧版全程不断。</p>
-        </div>
-      </div>
-      <div class="specs">
-        <div class="spec"><b>1.5s</b><span>缓存命中启动（冷启 18.9s）</span></div>
-        <div class="spec"><b>5ms</b><span>换版等功率交叉</span></div>
-        <div class="spec"><b>6 段</b><span>开场→推进→高潮→呼吸→再推进→收尾</span></div>
-        <div class="spec"><b>0</b><span>换版中断次数（122.9s 实测）</span></div>
-        <div class="spec"><b>4</b><span>可插拔推理后端（CUDA / ONNX / OpenVINO / RKNN）</span></div>
-      </div>
-    </div>
-  </section>
-
-  <!-- ================= HARDWARE ================= -->
-  <section>
-    <div class="wrap hw">
-      <div>
-        <div class="eyebrow">07 / Hardware concept</div>
-        <h2 style="font-size:42px;line-height:1.18;letter-spacing:-.02em;margin-top:10px">一台卧式功放，<br>不是带屏智能音箱</h2>
-        <p class="muted" style="margin-top:20px;font-size:16px;line-height:1.8">
-          100 mm 高，低于坐姿视线；360 mm 宽，能把左右声道拉开成听音三角。
-          正面只有一个旋钮和一圈灯环——背景音乐设备应该退到背景里，而不是抢视线。
-        </p>
-        <div class="cmf-row">
-          <div class="cmf" style="background:#1C2A39">#1C2A39 主色</div>
-          <div class="cmf" style="background:#B6B1A7;color:#2B2B2B">#B6B1A7 辅色</div>
-          <div class="cmf" style="background:#A98A52;color:#2A2118">#A98A52 点缀</div>
-        </div>
-        <div class="hw-list">
-          <div class="hw-item"><b>尺寸</b>360 × 240 × 100 mm</div>
-          <div class="hw-item"><b>主控</b>RK3576 · 6 TOPS NPU</div>
-          <div class="hw-item"><b>传感器</b>BH1750 / SHT40 / LD2410B</div>
-          <div class="hw-item"><b>音频</b>ES9038Q2M + TPA3116D2</div>
-          <div class="hw-item"><b>BOM</b>¥1,168 / 100 台</div>
-          <div class="hw-item"><b>交互</b>单旋钮 + 灯环，无屏</div>
-        </div>
-      </div>
-      <div class="loop-box" style="padding:34px">
-        <div class="eyebrow" style="margin-bottom:18px">CMF · 午夜蓝调</div>
-        <p style="font-size:14px;color:var(--muted);line-height:1.8">
-          深海军蓝阳极铝（240# 玻璃珠喷砂，18μm 氧化）+ 胡桃木 3mm 饰条 + 旧黄铜旋钮环。
-          情绪关键词：深夜、克制、醇厚、亲密、耐看。
-        </p>
-        <div style="margin-top:26px;display:flex;flex-direction:column;gap:12px;font-size:14px;color:var(--dim)">
-          <div style="display:flex;justify-content:space-between;padding-bottom:8px"><span>启动中</span><span class="st-warn">琥珀 · 慢呼吸</span></div>
-          <div style="display:flex;justify-content:space-between;padding-bottom:8px"><span>就绪</span><span class="st-ok">绿 · 常亮 20%</span></div>
-          <div style="display:flex;justify-content:space-between"><span>离线</span><span class="st-err">红 · 1Hz 双闪</span></div>
-        </div>
-        <p style="margin-top:24px;font-size:12px;color:var(--dim)">
-          完整三视图、CMF 采购参数与 BOM 见仓库 <a href="https://github.com/ABE9-mix/jazzamb-v3/blob/main/docs/HARDWARE_CONCEPT.md" target="_blank" rel="noopener" style="color:var(--text);text-decoration:underline;text-underline-offset:3px">docs/HARDWARE_CONCEPT.md</a>
-        </p>
-      </div>
-    </div>
-  </section>
-
-  <!-- ================= DOWNLOAD ================= -->
-  <section id="download">
-    <div class="wrap">
-      <div class="sec-head">
-        <div>
-          <div class="eyebrow">08 / Download</div>
-          <h2>两个版本，按你的机器选</h2>
-        </div>
-        <p>体验版开箱即用；完整版需要本地 Python 3.10 + 支持 CUDA 的显卡（可选），但能实时跑 Transformer。</p>
+          <span class="dl-cta">查看源码
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg>
+          </span>
+        </a>
       </div>
 
-      <div class="dl">
-        <div class="dl-card primary">
-          <div class="eyebrow">Trial</div>
-          <h3>Juke 体验版</h3>
-          <p class="sub">Windows 10/11 64 位，解压即用。Material 3 Expressive 界面，支持深/浅色与跟随段落强调色；启动约 2 秒。</p>
-          <div class="dl-meta">
-            <div><span>文件</span><span>Juke-Trial-Windows-x64.exe</span></div>
-            <div><span>体积</span><span>60.8 MB（63,719,383 字节）</span></div>
-            <div><span>运行要求</span><span>Win10/11 · 8GB 内存 · WebView2</span></div>
-          </div>
-          <a class="btn btn-primary" href="https://github.com/ABE9-mix/jazzamb-v3/releases/download/v7.2/Juke-Trial-Windows-x64.exe">下载体验版</a>
-        </div>
-
-        <div class="dl-card">
-          <div class="eyebrow">Full</div>
-          <h3>Juke 完整版</h3>
-          <p class="sub">含 446 MB Transformer 权重与完整依赖，实时生成五声部爵士。首次启动约 20 秒，之后缓存命中约 1.5 秒。</p>
-          <div class="dl-meta">
-            <div><span>文件</span><span>Juke-Full-Setup-v7.1.zip</span></div>
-            <div><span>体积</span><span>374.5 MB</span></div>
-            <div><span>运行要求</span><span>Python 3.10 · torch · 支持 CUDA 更佳</span></div>
-          </div>
-          <a class="btn btn-ghost" href="https://github.com/ABE9-mix/jazzamb-v3/releases/download/v7.2/Juke-Full-Setup-v7.1.zip">下载完整版</a>
-        </div>
-      </div>
-
-      <p class="req">
-        端侧部署：模型可导出 ONNX，RK3576 走 RKNN INT8；后端探测 <code style="font-family:var(--mono);font-size:12px;color:var(--muted)">python -m jazzamb.engine.accel</code>，说明见 <a href="https://github.com/ABE9-mix/jazzamb-v3/blob/main/docs/ACCELERATION.md" target="_blank" rel="noopener" style="color:var(--text);text-decoration:underline;text-underline-offset:3px">docs/ACCELERATION.md</a>。<br>
-        源码与构建脚本：<a href="https://github.com/ABE9-mix/jazzamb-v3" target="_blank" rel="noopener" style="color:var(--text);text-decoration:underline;text-underline-offset:3px">github.com/ABE9-mix/jazzamb-v3</a> ·
-        模型权重不随仓库分发，按 README 放置到 <code style="font-family:var(--mono);font-size:12px;color:var(--muted)">models/midi-model-tv2o-medium/</code> ·
-        体验版为 RAG 轻量引擎，音色与和声复杂度低于完整版，试听曲为完整引擎渲染。
-      </p>
-    </div>
-  </section>
-
-  <!-- ================= ROADMAP ================= -->
-  <section>
-    <div class="wrap">
-      <div class="sec-head">
-        <div>
-          <div class="eyebrow">09 / Roadmap</div>
-          <h2>现在到硬件化，还差三步</h2>
-        </div>
-        <p>软件闭环已经跑通；接下来是传感器、嵌入式与动作识别。</p>
-      </div>
-      <div class="road">
-        <div class="road-item done">
-          <div class="v">v7.1</div>
-          <h4>软件闭环</h4>
-          <p>五声部生成、无缝换版、手机输入、GUI 播放器、安装包。</p>
-        </div>
-        <div class="road-item">
-          <div class="v">v8.0</div>
-          <h4>传感器接入</h4>
-          <p>光线 / 温湿度 / 毫米波接入现有环境输入，场景自动化闭环。</p>
-        </div>
-        <div class="road-item">
-          <div class="v">v9.0</div>
-          <h4>嵌入式移植</h4>
-          <p>RK3576 + NPU 推理，脱离 PC 独立运行。</p>
-        </div>
-        <div class="road-item">
-          <div class="v">v10.0</div>
-          <h4>动作识别</h4>
-          <p>毫米波点云 / 低分辨率热成像，动作强度映射到节奏参数。</p>
-        </div>
+      <p class="dl-note">端侧部署：模型可导出 ONNX，RK3576 走 RKNN INT8；后端探测命令为 python -m jazzamb.engine.accel。模型权重不随仓库分发，请按 README 放置到 models/midi-model-tv2o-medium/。</p>
+      <div class="dl-docs">
+        <a class="text-link" href="https://github.com/ABE9-mix/jazzamb-v3/blob/main/docs/ACCELERATION.md" target="_blank" rel="noopener noreferrer">端侧部署与加速说明 <span aria-hidden="true">↗</span></a>
+        <a class="text-link" href="https://github.com/ABE9-mix/jazzamb-v3/blob/main/docs/PROJECT_STATEMENT.md" target="_blank" rel="noopener noreferrer">项目自述 <span aria-hidden="true">↗</span></a>
+        <a class="text-link" href="https://github.com/ABE9-mix/jazzamb-v3/blob/main/docs/PRD.md" target="_blank" rel="noopener noreferrer">PRD <span aria-hidden="true">↗</span></a>
       </div>
     </div>
   </section>
 </main>
 
-<footer>
-  <div class="wrap foot">
-    <div>
-      <div class="brand" style="margin-bottom:10px"><span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-opacity=".4" d="M12 1A11 11 0 1 1 12 23A11 11 0 1 1 12 1Z"/><path fill="currentColor" transform="translate(24 0) scale(-1 1)" d="M4,2A1,1 0 0,0 3,3A1,1 0 0,0 4,4A3,3 0 0,1 7,7V8.66L7,15.5C7,19.1 9.9,22 13.5,22C17.1,22 20,19.1 20,15.5V13A1,1 0 0,0 21,12A1,1 0 0,0 20,11H14A1,1 0 0,0 13,12A1,1 0 0,0 14,13V15A1,1 0 0,1 13,16A1,1 0 0,1 12,15V11A1,1 0 0,0 13,10A1,1 0 0,0 12,9V8A1,1 0 0,0 13,7A1,1 0 0,0 12,6V5.5A3.5,3.5 0 0,0 8.5,2H4Z"/></svg></span> Juke</div>
-      <div>一个关于“环境音乐能不能变成基础设施”的实验。</div>
+<footer class="site-footer">
+  <div class="shell">
+    <div class="footer-grid">
+      <div class="footer-brand">
+        <span class="f-brand"><img src="assets/img/juke-icon.svg" alt="" width="24" height="24">Juke</span>
+        <p class="footer-desc">一个关于「环境音乐能不能变成基础设施」的开源实验。不播放歌单，音乐由本机引擎实时生成。</p>
+      </div>
+      <nav class="footer-col footer-docs" aria-label="项目文档">
+        <p class="label">文档</p>
+        <a href="https://github.com/ABE9-mix/jazzamb-v3/blob/main/docs/PROJECT_STATEMENT.md" target="_blank" rel="noopener noreferrer">项目自述</a>
+        <a href="https://github.com/ABE9-mix/jazzamb-v3/blob/main/docs/PRD.md" target="_blank" rel="noopener noreferrer">PRD</a>
+        <a href="https://github.com/ABE9-mix/jazzamb-v3/blob/main/docs/HARDWARE_CONCEPT.md" target="_blank" rel="noopener noreferrer">硬件概念</a>
+        <a href="https://github.com/ABE9-mix/jazzamb-v3/blob/main/docs/ACCELERATION.md" target="_blank" rel="noopener noreferrer">加速说明</a>
+      </nav>
+      <nav class="footer-col footer-repo" aria-label="仓库与下载">
+        <p class="label">仓库</p>
+        <a href="https://github.com/ABE9-mix/jazzamb-v3" target="_blank" rel="noopener noreferrer">源码仓库 ↗</a>
+        <a href="demo/index.html" target="_blank" rel="noopener">界面演示 ↗</a>
+        <a href="#download" data-goto="download">下载体验版</a>
+      </nav>
     </div>
-    <div style="text-align:right">
-      <div><a href="https://github.com/ABE9-mix/jazzamb-v3" target="_blank" rel="noopener">源码仓库</a> · <a href="https://github.com/ABE9-mix/jazzamb-v3/blob/main/docs/PROJECT_STATEMENT.md" target="_blank" rel="noopener">项目自述</a> · <a href="https://github.com/ABE9-mix/jazzamb-v3/blob/main/docs/PRD.md" target="_blank" rel="noopener">PRD</a></div>
-      <div style="margin-top:8px">© 2026 Juke · 音乐由本机引擎实时生成</div>
+    <div class="footer-bottom">
+      <span>© 2026 Juke · 开源实验</span>
+      <span>音乐由本机引擎实时生成 · 不重复、可调节、永不打断</span>
     </div>
   </div>
 </footer>
 
-<canvas id="ampCanvas" aria-hidden="true"></canvas>
-
+<!-- ======================================================================
+     SCRIPTS
+     ====================================================================== -->
+<script src="assets/js/amp-anim.js"></script>
 <script>
-/* ---------- 主题色缓存 ---------- */
-const themeCache = { accent: '232,163,61', value: '' };
-function refreshTheme() {
-  const raw = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
-  if (raw && raw !== themeCache.value) {
-    themeCache.value = raw;
-    let h = raw.replace('#', '');
-    if (h.length === 3) h = h.split('').map((c) => c + c).join('');
-    const n = parseInt(h, 16);
-    if (!Number.isNaN(n)) themeCache.accent = [(n >> 16) & 255, (n >> 8) & 255, n & 255].join(',');
-  }
-}
-new MutationObserver(refreshTheme).observe(document.documentElement,
-  { attributes: true, attributeFilter: ['data-theme'] });
-refreshTheme();
-
-const demoFrame = document.getElementById('demoFrame');
-const demoIframe = document.getElementById('demoIframe');
-/* 演示框初始主题跟随本页 */
-if (demoIframe) {
-  const th = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
-  demoIframe.src = 'demo/index.html?screen=now&theme=' + th;
-}
-function fitDemo() {
-  if (!demoFrame || !demoIframe) return;
-  const w = demoFrame.clientWidth;
-  const scale = Math.min(1, w / 1280);
-  demoIframe.style.transform = 'scale(' + scale + ')';
-  demoFrame.style.height = Math.round(800 * scale) + 'px';
-}
-fitDemo();
-window.addEventListener('resize', () => { fitDemo(); });
-
-/* ---------- 滚动吸附：滚轮滚几格 → 平滑吸到下一屏 ---------- */
 (function () {
-  let lockUntil = 0, acc = 0, lastWheel = 0, gapTimer = 0, gestureUsed = false, lastScrollT = 0;
-  const viewH = function () { return Math.max(1, window.innerHeight); };
-  const maxScroll = function () { return Math.max(0, document.documentElement.scrollHeight - window.innerHeight); };
+  "use strict";
 
-  function jump(dir) {
-    const h = viewH();
-    const cur = window.scrollY;
-    let target;
-    if (dir > 0) target = (Math.floor((cur + 1) / h) + 1) * h - 1;
-    else target = (Math.ceil((cur - 1) / h) - 1) * h;
-    target = Math.max(0, Math.min(maxScroll(), target));
-    if (Math.abs(target - cur) < 2) return;
-    window.scrollTo({ top: target, behavior: 'smooth' });
-    lockUntil = performance.now() + 700;
-  }
+  var stage = document.getElementById("stage");
+  var canvas = document.getElementById("ampCanvas");
+  var statusText = document.getElementById("stageStatusText");
+  var demoFrame = document.getElementById("demoFrame");
+  var demoViewport = document.getElementById("demoViewport");
+  if (!stage) return;
 
-  function onWheel(e) {
-    if (e.ctrlKey) return;               /* 触控板捏合缩放 */
-    e.preventDefault();
-    const now = performance.now();
-    clearTimeout(gapTimer);
-    gapTimer = setTimeout(function () { gestureUsed = false; acc = 0; }, 160);
-    if (gestureUsed || now < lockUntil || now - lastScrollT < 140) return;
-    if (now - lastWheel > 160) acc = 0;
-    lastWheel = now;
-    acc += e.deltaY;
-    if (Math.abs(acc) < 24) return;
-    gestureUsed = true;
-    const dir = acc > 0 ? 1 : -1;
-    acc = 0;
-    jump(dir);
-  }
-  window.addEventListener('scroll', function () { lastScrollT = performance.now(); }, { passive: true });
-  window.addEventListener('wheel', onWheel, { passive: false });
-  /* iframe（软件 UI）上滚轮同样翻屏 */
-  const fr = document.getElementById('demoIframe');
-  if (fr) fr.addEventListener('load', function () {
-    try { fr.contentWindow.addEventListener('wheel', onWheel, { passive: false }); } catch (err) { /* 忽略 */ }
-  });
-})();
+  var reduceMotion = false;
+  try { reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) {}
 
-/* ---------- Hero 3D 功放（右侧主体模型） ---------- */
-let heroAmp = null;
-(function initHeroAmp() {
-  const cv = document.getElementById('ampCanvas');
-  if (!cv || !window.JukeHero3D) return;
-  heroAmp = JukeHero3D.mount(cv, {
-    url: 'assets/models/juke-amp.glb',
-    onReady: function () {
-      const box = document.getElementById('heroAmp');
-      if (box) box.classList.add('live');
-      if (heroAmp && heroAmp.setVolume) { heroAmp.setVolume(0.72); heroAmp.setAtmosphere(1); }
-    },
-    onFail: function () {
-      const box = document.getElementById('heroAmp');
-      if (box) box.classList.add('failed');
+  function clamp(v, a, b) { return Math.min(b, Math.max(a, v)); }
+  function smooth(t) { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }
+
+  /* ---------- 镜头时间轴：0–0.06 定格 1；0.06–0.40 1→72；0.40–0.58 定格 72；0.58–0.88 72→96；0.88–1 定格 96 ---------- */
+  var SEGMENTS = [
+    { from: 0.00, to: 0.06, a: 1,  b: 1,  move: false },
+    { from: 0.06, to: 0.40, a: 1,  b: 72, move: true  },
+    { from: 0.40, to: 0.58, a: 72, b: 72, move: false },
+    { from: 0.58, to: 0.88, a: 72, b: 96, move: true  },
+    { from: 0.88, to: 1.00, a: 96, b: 96, move: false }
+  ];
+  function frameFor(p) {
+    p = clamp(p, 0, 1);
+    for (var i = 0; i < SEGMENTS.length; i++) {
+      var s = SEGMENTS[i];
+      if (p <= s.to || i === SEGMENTS.length - 1) {
+        if (p <= s.from) return s.a;
+        var local = (p - s.from) / (s.to - s.from);
+        return s.a + (s.b - s.a) * (s.move ? (reduceMotion ? local : smooth(local)) : 0);
+      }
     }
-  });
-  if (heroAmp && heroAmp.setTheme) heroAmp.setTheme(document.documentElement.dataset.theme === 'light');
-  window.__heroAmp = heroAmp;
-})();
-
-/* hero 左侧 demo UI 的音量 / 播放 / 气氛 → 右侧模型的旋钮、灯条、按键 */
-(function initAmpLinkage() {
-  const iframe = document.getElementById('demoIframe');
-  const ATMO = ['morning', 'day', 'evening', 'night', 'empty'];
-  let lastKey = '';
-  setInterval(function () {
-    try {
-      const d = iframe && iframe.contentWindow && iframe.contentWindow.__jukeDemo;
-      if (!d || !heroAmp || !heroAmp.setVolume) return;
-      const key = d.volume + '|' + (d.running ? 1 : 0) + '|' + d.atmosphere;
-      if (key === lastKey) return;
-      lastKey = key;
-      heroAmp.setVolume((Number(d.volume) || 0) / 100);
-      heroAmp.setRunning(!!d.running);
-      heroAmp.setAtmosphere(ATMO.indexOf(d.atmosphere));
-    } catch (e) { /* 忽略 */ }
-  }, 100);
-})();
-
-new MutationObserver(() => {
-  if (heroAmp && heroAmp.setTheme) heroAmp.setTheme(document.documentElement.dataset.theme === 'light');
-  /* 页面切深浅色时同步给演示框 */
-  if (demoIframe && demoIframe.contentWindow) {
-    try {
-      demoIframe.contentWindow.postMessage({
-        type: 'juke-theme',
-        theme: document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'
-      }, '*');
-    } catch (e) { /* 忽略 */ }
+    return 96;
   }
-}).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
-</script>
-<script>
-/* ---------- 深浅色切换 ---------- */
-(function () {
-  const root = document.documentElement;
-  const btn = document.getElementById("themeToggle");
-  if (!btn) return;
-  function sync() {
-    const dark = root.dataset.theme !== "light";
-    btn.setAttribute("aria-label", dark ? "切换为浅色" : "切换为深色");
-    btn.setAttribute("title", dark ? "切换为浅色" : "切换为深色");
+  /* ---------- 场景 / 文案切换 ---------- */
+  var scenes = {
+    hero: stage.querySelector(".scene-hero"),
+    idea: stage.querySelector(".scene-idea"),
+    listen: stage.querySelector(".scene-listen")
+  };
+  var ideaBlocks = Array.prototype.slice.call(stage.querySelectorAll(".idea-block"));
+  var railItems = Array.prototype.slice.call(stage.querySelectorAll(".rail-labels span"));
+  var activeScene = "";
+  var activeIdea = -2;
+  var lastCssP = -1;
+  var demoThemeSent = false;
+
+  function sendDemoTheme() {
+    if (!demoFrame || !demoFrame.contentWindow) return;
+    try { demoFrame.contentWindow.postMessage({ type: "juke-theme", theme: "dark" }, "*"); demoThemeSent = true; } catch (e) {}
   }
-  sync();
-  btn.addEventListener("click", function () {
-    const next = root.dataset.theme === "light" ? "dark" : "light";
-    root.dataset.theme = next;
-    try { localStorage.setItem("juke-theme", next); } catch (e) {}
-    sync();
+
+  function setScene(name) {
+    if (name === activeScene) return;
+    activeScene = name;
+    document.body.dataset.scene = name;
+    stage.dataset.scene = name;
+    Object.keys(scenes).forEach(function (key) {
+      var el = scenes[key];
+      if (el) el.setAttribute("aria-hidden", key === name ? "false" : "true");
+    });
+    railItems.forEach(function (el) {
+      el.classList.toggle("is-on", el.getAttribute("data-rail") === name);
+    });
+    if (name === "listen" && !demoThemeSent) sendDemoTheme();
+  }
+
+  function setIdea(idx) {
+    if (idx === activeIdea) return;
+    activeIdea = idx;
+    ideaBlocks.forEach(function (el, i) {
+      var on = i === idx;
+      el.classList.toggle("is-active", on);
+      el.setAttribute("aria-hidden", on ? "false" : "true");
+    });
+  }
+
+  function applyUi(p) {
+    var scene = p < 0.06 ? "hero" : (p < 0.58 ? "idea" : "listen");
+    setScene(scene);
+    if (scene === "idea") setIdea(p < 0.225 ? 0 : (p < 0.40 ? 1 : 2));
+    else setIdea(-1);
+    if (Math.abs(p - lastCssP) > 0.0004) {
+      lastCssP = p;
+      stage.style.setProperty("--p", p.toFixed(4));
+    }
+  }
+
+  /* ---------- AmpAnim 加载 / 降级 ---------- */
+  var ampApi = window.AmpAnim;
+  var ampReady = false;
+  var ampFailed = false;
+  var failTimer = 0;
+  var pollTimer = 0;
+  var capi = null;
+
+  function markReady() {
+    if (ampReady || ampFailed) return;
+    ampReady = true;
+    if (failTimer) { clearTimeout(failTimer); failTimer = 0; }
+    stage.dataset.amp = "ready";
+    var api = window.AmpAnim || ampApi || {};
+    capi = (typeof api.setFrame === "function") ? "setFrame" : ((typeof api.scrub === "function") ? "scrub" : ((typeof api.scrubProgress === "function") ? "scrubProgress" : ""));
+    if (!capi) { ampReady = false; markError(); return; }
+    firstDraw = true;
+    schedule();
+  }
+
+  function markError() {
+    if (ampReady || ampFailed) return;
+    ampFailed = true;
+    if (failTimer) { clearTimeout(failTimer); failTimer = 0; }
+    stage.dataset.amp = "error";
+    if (statusText) statusText.textContent = "3D 预览未载入 · 静态示意";
+  }
+
+  window.addEventListener("ampanim-ready", markReady);
+  window.addEventListener("ampanim-error", function () {
+    var api = window.AmpAnim || ampApi;
+    if (api && api.error) { try { console.warn("[Juke] AmpAnim:", api.error); } catch (e) {} }
+    markError();
   });
+
+  if (ampApi && typeof ampApi.mount === "function") {
+    try {
+      ampApi.mount(canvas, {
+        url: "assets/models/amp_anim.glb",
+        env: "assets/env/studio_small_08_1k.hdr",
+        onReady: markReady,
+        onError: markError
+      });
+      failTimer = setTimeout(function () {
+        if (!ampReady && !ampFailed) markError();
+      }, 15000);
+      pollTimer = setInterval(function () {
+        if (ampReady || ampFailed) { clearInterval(pollTimer); pollTimer = 0; return; }
+        var api = window.AmpAnim || ampApi;
+        if (!api) return;
+        if (api.error) { clearInterval(pollTimer); pollTimer = 0; markError(); return; }
+        if (api.ready) { clearInterval(pollTimer); pollTimer = 0; markReady(); }
+      }, 250);
+    } catch (err) {
+      markError();
+    }
+  } else {
+    markError();
+  }
+
+  function drawFrame(frame) {
+    if (!ampReady) return;
+    var api = window.AmpAnim || ampApi;
+    if (!api) return;
+    var f = clamp(frame, 1, 96);
+    try {
+      if (capi === "setFrame" && typeof api.setFrame === "function") api.setFrame(f);
+      else if (typeof api.scrub === "function") api.scrub((f - 1) / 95);
+      else if (typeof api.scrubProgress === "function") api.scrubProgress((f - 1) / 95);
+      else if (typeof api.setFrame === "function") api.setFrame(f);
+    } catch (err) {
+      markError();
+    }
+  }
+
+  /* ---------- 滚动 → 进度 → 帧 ---------- */
+  var pending = false;
+  var currentP = 0;
+  var lastT = 0;
+  var targetFrame = 1;
+  var shownFrame = 1;
+  var firstDraw = true;
+
+  function getRange() {
+    return Math.max(1, stage.offsetHeight - window.innerHeight);
+  }
+
+  function update(now) {
+    pending = false;
+    var range = getRange();
+    var rect = stage.getBoundingClientRect();
+    var inStage = rect.bottom > 0 && rect.top < window.innerHeight;
+    var p = clamp(-rect.top / range, 0, 1);
+    currentP = p;
+    applyUi(p);
+    if (!ampReady || !inStage) return;
+
+    targetFrame = frameFor(p);
+    if (firstDraw) {
+      firstDraw = false;
+      shownFrame = targetFrame;
+      lastT = now;
+      drawFrame(shownFrame);
+      return;
+    }
+    if (reduceMotion) {
+      shownFrame = targetFrame;
+      drawFrame(shownFrame);
+      return;
+    }
+    var dt = lastT ? Math.min(0.05, Math.max(0.001, (now - lastT) / 1000)) : 0.016;
+    lastT = now;
+    var k = 1 - Math.exp(-15 * dt);
+    shownFrame += (targetFrame - shownFrame) * k;
+    if (Math.abs(targetFrame - shownFrame) < 0.015) shownFrame = targetFrame;
+    drawFrame(shownFrame);
+    if (shownFrame !== targetFrame) schedule();
+  }
+
+  function schedule() {
+    if (pending) return;
+    pending = true;
+    requestAnimationFrame(update);
+  }
+
+  window.addEventListener("scroll", schedule, { passive: true });
+  window.addEventListener("resize", schedule, { passive: true });
+  window.addEventListener("load", schedule);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) schedule(); });
+
+  /* ---------- 导航跳转（舞台内滚动到对应进度；下载滚动到文档流） ---------- */
+  function scrollToY(y) {
+    window.scrollTo({ top: Math.max(0, Math.round(y)), behavior: reduceMotion ? "auto" : "smooth" });
+  }
+  function goto(target) {
+    var range = getRange();
+    var stageTop = stage.offsetTop;
+    if (target === "top") scrollToY(stageTop);
+    else if (target === "start") scrollToY(stageTop + range * 0.085);
+    else if (target === "idea") scrollToY(stageTop + range * 0.49);
+    else if (target === "listen") scrollToY(stageTop + range * 0.94);
+    else if (target === "mechanism" || target === "download") {
+      var sec = document.getElementById(target);
+      if (sec) scrollToY(sec.getBoundingClientRect().top + window.pageYOffset);
+    }
+  }
+  Array.prototype.forEach.call(document.querySelectorAll("[data-goto]"), function (el) {
+    el.addEventListener("click", function (ev) {
+      ev.preventDefault();
+      goto(el.getAttribute("data-goto"));
+    });
+  });
+
+  /* ---------- 演示窗：等比缩放 iframe，并转发滚轮/触摸，避免内嵌窗口吃掉页面滚动 ---------- */
+  function fitDemo() {
+    if (!demoFrame || !demoViewport) return;
+    var w = demoViewport.clientWidth;
+    if (!w) return;
+    demoFrame.style.transform = "scale(" + (w / 1280) + ")";
+  }
+  fitDemo();
+  if (window.ResizeObserver && demoViewport) {
+    try { new ResizeObserver(fitDemo).observe(demoViewport); } catch (e) {}
+  }
+  window.addEventListener("resize", fitDemo, { passive: true });
+
+  function bindDemoScroll() {
+    if (!demoFrame) return;
+    sendDemoTheme();
+    fitDemo();
+    try {
+      var doc = demoFrame.contentDocument;
+      if (!doc) return;
+      doc.addEventListener("wheel", function (ev) {
+        if (ev.ctrlKey) return;
+        var unit = ev.deltaMode === 1 ? 40 : (ev.deltaMode === 2 ? window.innerHeight : 1);
+        window.scrollBy(0, ev.deltaY * unit);
+        ev.preventDefault();
+      }, { passive: false });
+
+      var lastTouchY = 0;
+      doc.addEventListener("touchstart", function (ev) {
+        if (ev.touches && ev.touches.length === 1) lastTouchY = ev.touches[0].clientY;
+      }, { passive: true });
+      doc.addEventListener("touchmove", function (ev) {
+        if (!ev.touches || ev.touches.length !== 1) return;
+        var y = ev.touches[0].clientY;
+        var dy = lastTouchY - y;
+        lastTouchY = y;
+        if (Math.abs(dy) > 0.5 && Math.abs(dy) < 120) {
+          window.scrollBy(0, dy);
+          ev.preventDefault();
+        }
+      }, { passive: false });
+    } catch (e) {}
+  }
+  if (demoFrame) demoFrame.addEventListener("load", bindDemoScroll);
+  setTimeout(fitDemo, 300);
+
+  /* ---------- 调试 / 验收钩子：?p=0.5 定位到舞台进度，window.__jukeStage 可编程控制 ---------- */
+  function setProgress(p, instant) {
+    p = clamp(Number(p) || 0, 0, 1);
+    var y = stage.offsetTop + getRange() * p;
+    if (instant) { window.scrollTo(0, Math.round(y)); schedule(); }
+    else scrollToY(y);
+  }
+  window.__jukeStage = {
+    setProgress: setProgress,
+    goto: goto,
+    frameFor: frameFor,
+    getProgress: function () { return currentP; },
+    getFrame: function () { return { target: targetFrame, shown: shownFrame, ready: ampReady, failed: ampFailed, api: capi }; }
+  };
+
+  try {
+    var qp = new URLSearchParams(window.location.search).get("p");
+    if (qp !== null && qp !== "" && isFinite(Number(qp))) {
+      var initialP = clamp(Number(qp), 0, 1);
+      requestAnimationFrame(function () {
+        window.scrollTo(0, Math.round(stage.offsetTop + getRange() * initialP));
+        schedule();
+      });
+    }
+  } catch (e) {}
+
+  schedule();
 })();
 </script>
 </body>

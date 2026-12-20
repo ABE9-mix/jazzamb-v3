@@ -1,0 +1,1097 @@
+/* ==========================================================================
+   AmpAnim — Juke 新版介绍页 WebGL 运行时
+   --------------------------------------------------------------------------
+   window.AmpAnim.mount(canvas, { url, env, onReady, onError })
+   window.AmpAnim.setFrame(f)     f = 1..96（24fps，同步渲染）
+   window.AmpAnim.scrub(p)        p = 0..1 → frame 1..96
+   --------------------------------------------------------------------------
+   · 纯按帧渲染，不自动启动 rAF；canvas 默认透明（alpha:true, clear alpha 0），
+     页面可自由决定底色/渐变/文案叠加。
+   · GLB 的相机/面光空节点动画全部挂在同一个 AnimationMixer 上，逐帧
+     mixer.setTime() 后把 GLB 相机的世界位姿拷给渲染相机，保证相机曲线与
+     Blender 一致；灯光、材质、环境反射、接触阴影、后期在 three.js 侧重搭。
+   · 画面链路：HDRI(PMREM) + 6 盏 RectAreaLight 柔光箱 + 2 盏方向光
+     → HalfFloat MSAA 离屏 → 两级高光 Bloom → ACES Filmic + 轻微 S 曲线
+     → 透明底输出（alpha 完整保留，接触阴影也走 canvas alpha）。
+   ========================================================================== */
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
+import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
+import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
+
+/* ------------------------------ 常量 / 调色板 ------------------------------ */
+const FPS = 24;
+const FRAME0 = 1;
+const FRAME1 = 96;
+const DPR_CAP = 2;                 // 高 DPR 屏封顶 2x
+const DPR_MIN = 1.5;               // 1x 屏超采样 1.5x，压住高光锯齿
+const NARROW_REF_ASPECT = 1.6;     // 窄于 16:10 时按水平视场等比放大垂直 FOV
+const DEFAULT_URL = 'assets/models/amp_anim.glb';
+const DEFAULT_ENV = 'assets/env/studio_small_08_1k.hdr';
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+/* 曝光 / 环境 */
+const LOOK = {
+  exposure: 1.0,
+  envIntensity: 0.55,
+  envRotation: -0.45,      // 让 HDRI 的主柔光落在机身左前，frame 1 顶面出现柔和渐变
+  /* 后期：自建轻量管线（HDR 离屏 → 两级高光 Bloom → ACES + 轻微 S 曲线），保留 alpha */
+  post: true,
+  bloomThreshold: 1.10,    // 线性 HDR 阈值：只让真正的镜面高光/镀铬件泛光
+  bloomKnee: 0.42,
+  bloomStrength: 0.14,
+  bloomNarrow: 0.70,
+  bloomWide: 0.30,
+  curve: 0.18,
+  saturation: 1.04,
+};
+
+/* 灯光：冷白主光 + 顶部条灯 + 右侧冷轮廓 + 后低位长条反射 + 左后暖色轮廓 + 前脸条形补光 */
+const LIGHT_RIG = {
+  keySoft:   { color: 0xeef3ff, intensity: 3.2,  w: 3.0,  h: 1.6,  pos: [-2.2, 3.0, 2.8],  target: [0.0, 0.15, 0.0] },
+  topStrip:  { color: 0xffffff, intensity: 14.0, w: 4.8,  h: 0.25, pos: [0.1, 3.6, -0.6],   target: [0.0, 0.16, 0.05] },
+  rimCool:   { color: 0x8fb8ff, intensity: 9.0,  w: 0.42, h: 3.2,  pos: [3.1, 1.6, -1.5],   target: [0.0, 0.15, 0.05] },
+  /* 放在机身后方低位的长条柔光：frame 1 低机位时在顶面形成一条高级的银蓝反射带 */
+  rearSheen: { color: 0xdbe6ff, intensity: 1.9,  w: 3.0,  h: 0.5,  pos: [0.45, 1.15, -4.2], target: [0.0, 0.20, 0.10] },
+  /* 左后低位窄暖光：只在 frame 72/96 的左后顶面留下克制的香槟色反光 */
+  warmKicker:{ color: 0xffb060, intensity: 3.6,  w: 0.22, h: 0.9,  pos: [-2.8, 1.15, -2.0], target: [0.0, 0.15, 0.05] },
+  /* 前脸左前方的竖向条灯：给上前面板一条柔和的横向高光，并让旋钮圆柱左缘有反光 */
+  frontFill: { color: 0xe6efff, intensity: 4.2,  w: 0.45, h: 1.6,  pos: [-0.5, 0.9, 3.8],   target: [0.2, 0.14, 0.30] },
+};
+const DIR_LIGHTS = {
+  key:  { color: 0xfff2df, intensity: 1.2,  pos: [-2.4, 4.2, 2.6] },
+  fill: { color: 0x95b6ff, intensity: 0.22, pos: [2.4, 1.0, 2.8] },
+};
+
+/* ------------------------------ 公开 API ------------------------------ */
+const api = {
+  ready: false,
+  mounting: false,
+  frame: FRAME0,
+  progress: 0,
+  error: null,
+  animations: [],
+  mount,
+  setFrame,
+  scrub,
+  scrubProgress: scrub,   // 旧名兼容
+  setTime,
+  dispose,
+};
+
+let current = null;        // 当前实例
+let pendingFrame = FRAME0; // 加载完成前页面请求过的帧
+let rectLibReady = false;
+
+/* ==========================================================================
+   mount
+   ========================================================================== */
+function mount(canvas, opts) {
+  opts = opts || {};
+  if (!canvas || typeof canvas.getContext !== 'function') {
+    fail(null, opts, new Error('AmpAnim.mount: 需要传入 canvas 元素'));
+    return api;
+  }
+  if (current) {
+    const prev = current;
+    disposeCtx(prev);
+  }
+
+  pendingFrame = FRAME0;
+  api.ready = false;
+  api.mounting = true;
+  api.frame = FRAME0;
+  api.progress = 0;
+  api.error = null;
+  api.animations = [];
+
+  const ctx = {
+    canvas,
+    opts,
+    disposed: false,
+    failed: false,
+    ready: false,
+    frame: FRAME0,
+    width: 1,
+    height: 1,
+    dpr: 1,
+    renderer: null,
+    scene: null,
+    camera: null,
+    camNode: null,
+    root: null,
+    mixer: null,
+    actions: [],
+    maxDur: (FRAME1 / FPS),
+    lights: {},
+    materials: new Map(),
+    ground: null,
+    envRT: null,
+    post: null,
+    ro: null,
+    onWinResize: null,
+  };
+  current = ctx;
+  api._debug = { ctx };
+
+  boot(ctx);
+  return api;
+}
+
+function fail(ctx, opts, err) {
+  if (ctx) {
+    if (ctx.failed || ctx.disposed) return;
+    ctx.failed = true;
+  }
+  const e = err instanceof Error ? err : new Error(String(err || 'AmpAnim mount failed'));
+  api.ready = false;
+  api.mounting = false;
+  api.error = e.message || String(e);
+  if (opts && typeof opts.onError === 'function') {
+    try { opts.onError(e); } catch (_) { /* 用户回调异常不覆盖原始错误 */ }
+  }
+  window.dispatchEvent(new CustomEvent('ampanim-error', { detail: e }));
+}
+
+/* ==========================================================================
+   启动：渲染器 / 场景 → 并行加载 HDRI + GLB → 搭灯与材质 → 出首帧
+   ========================================================================== */
+async function boot(ctx) {
+  const { canvas, opts } = ctx;
+
+  let renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: true,
+      alpha: true,
+      premultipliedAlpha: false,
+      powerPreference: 'high-performance',
+    });
+  } catch (err) {
+
+    fail(ctx, opts, err);
+    return;
+  }
+  ctx.renderer = renderer;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = LOOK.exposure;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.setClearColor(0x000000, 0);
+  if (opts.background) {
+    const bg = new THREE.Color(opts.background);
+    renderer.setClearColor(bg, 1);
+  }
+
+  const scene = new THREE.Scene();
+  ctx.scene = scene;
+  const camera = new THREE.PerspectiveCamera(22.9, 1, 0.05, 200);
+  ctx.camera = camera;
+
+  /* 尺寸与 DPR 先就位，保证加载期间也有合理缓冲区 */
+  const dpr = resolveDpr(ctx);
+  ctx.dpr = dpr;
+  ctx.width = Math.max(1, canvas.clientWidth || window.innerWidth || 1);
+  ctx.height = Math.max(1, canvas.clientHeight || window.innerHeight || 1);
+  renderer.setPixelRatio(dpr);
+  renderer.setSize(ctx.width, ctx.height, false);
+
+  const hdrLoader = new HDRLoader();
+  const gltfLoader = new GLTFLoader();
+  const url = opts.url || DEFAULT_URL;
+  const envUrl = opts.env || DEFAULT_ENV;
+
+  let gltf, hdr;
+  try {
+    const [g, h] = await Promise.all([gltfLoader.loadAsync(url), hdrLoader.loadAsync(envUrl)]);
+    gltf = g;
+    hdr = h;
+  } catch (err) {
+
+    fail(ctx, opts, err);
+    return;
+  }
+  if (ctx.disposed) return;
+
+  /* ---------------- HDRI → PMREM 环境反射 ---------------- */
+  try {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    pmrem.compileEquirectangularShader();
+    hdr.mapping = THREE.EquirectangularReflectionMapping;
+    const envRT = pmrem.fromEquirectangular(hdr);
+    ctx.envRT = envRT;
+    scene.environment = envRT.texture;
+    scene.environmentIntensity = LOOK.envIntensity;
+    scene.environmentRotation.set(0, LOOK.envRotation, 0);
+    hdr.dispose();
+    pmrem.dispose();
+  } catch (err) {
+
+    fail(ctx, opts, err);
+    return;
+  }
+
+  /* ---------------- 模型 / 相机 / 动画 ---------------- */
+  try {
+    setupModel(ctx, gltf);
+    setupLights(ctx);
+    setupGround(ctx);
+    if (LOOK.post && ctx.opts.post !== false) setupPost(ctx);
+  } catch (err) {
+
+    fail(ctx, opts, err);
+    return;
+  }
+
+  /* ---------------- 尺寸监听 ---------------- */
+  ctx.onWinResize = () => resize(ctx);
+  window.addEventListener('resize', ctx.onWinResize, { passive: true });
+  if (typeof ResizeObserver !== 'undefined') {
+    ctx.ro = new ResizeObserver(() => resize(ctx));
+    ctx.ro.observe(canvas);
+  }
+
+  /* 先摆好首帧，再一次性置 ready / 调 onReady；画面已经画出来 */
+  resize(ctx, true);
+  ctx.ready = true;
+  ctx.frame = clamp(pendingFrame, FRAME0, FRAME1);
+  renderNow(ctx, ctx.frame);
+
+  api.ready = true;
+  api.mounting = false;
+  api.frame = ctx.frame;
+  api.progress = (ctx.frame - FRAME0) / (FRAME1 - FRAME0);
+  api.camera = ctx.camNode;
+  api.root = ctx.root;
+  api.animations = gltf.animations.map((c) => c.name);
+  api._debug = {
+    ctx,
+    renderer,
+    scene,
+    camera,
+    lights: ctx.lights,
+    materials: ctx.materials,
+    render: () => renderNow(ctx, ctx.frame),
+    applyLook: (patch) => applyLook(ctx, patch),
+  };
+
+  if (typeof opts.onReady === 'function') opts.onReady(api);
+  window.dispatchEvent(new CustomEvent('ampanim-ready', { detail: api }));
+}
+
+function resolveDpr(ctx) {
+  if (ctx.opts && ctx.opts.dpr != null) {
+    const manual = Number(ctx.opts.dpr);
+    if (isFinite(manual) && manual > 0) return clamp(manual, 1, DPR_CAP);
+  }
+  const raw = window.devicePixelRatio || 1;
+  return clamp(Math.max(DPR_MIN, raw), 1, DPR_CAP);
+}
+
+/* ==========================================================================
+   模型处理：隐藏地面、识别相机、材质分级、挂 mixer
+   ========================================================================== */
+function setupModel(ctx, gltf) {
+  const root = gltf.scene;
+  ctx.root = root;
+
+  const visited = new Set();
+  root.traverse((o) => {
+    if (o.isCamera && !ctx.camNode) ctx.camNode = o;
+    if (!o.isMesh) return;
+
+    const matName = (o.material && o.material.name) || '';
+    const isGround = /^(平面|plane|ground)$/i.test((o.name || '').trim()) ||
+                     /^(平面|plane|ground)$/i.test(matName.trim());
+    if (isGround) {
+      o.visible = false;
+      o.castShadow = false;
+      o.receiveShadow = false;
+      o.frustumCulled = false;
+      ctx.ground = o;
+      return;
+    }
+
+    o.castShadow = true;
+    o.receiveShadow = true;
+    if (o.material && !visited.has(o.material)) {
+      visited.add(o.material);
+      gradeMaterial(ctx, o);
+    }
+  });
+  if (!ctx.camNode && gltf.cameras && gltf.cameras.length) ctx.camNode = gltf.cameras[0];
+  if (!ctx.camNode) throw new Error('AmpAnim: GLB 中未找到相机');
+
+  ctx.scene.add(root);
+
+  /* 所有 clip 挂同一个 mixer，统一一条时间轴 */
+  const mixer = new THREE.AnimationMixer(root);
+  ctx.mixer = mixer;
+  ctx.actions = [];
+  ctx.maxDur = 0;
+  for (const clip of gltf.animations) {
+    ctx.maxDur = Math.max(ctx.maxDur, clip.duration);
+    const action = mixer.clipAction(clip);
+    action.setLoop(THREE.LoopOnce, 1);
+    action.clampWhenFinished = true;
+    action.enabled = true;
+    action.play();
+    ctx.actions.push(action);
+  }
+  if (!ctx.actions.length || !(ctx.maxDur > 0)) ctx.maxDur = FRAME1 / FPS;
+}
+
+/* ---------------- 材质调校 ----------------
+   GLB 的 35 个材质是 Blender 导出的金属/clearcoat 材质：
+   · Material_17/4/11/19：机身/旋钮 枪灰金属（带细颗粒粗糙度贴图）
+   · Material_22..28：显示窗里的 7 枚金属按键
+   · Material_15/16：背部亮银饰条；Material_20：面板上铬质指示条
+   · Material_14/33：旋钮两侧的黄铜点缀
+   · Material_21：显示窗黑玻璃（已有 KHR_materials_clearcoat）
+   · Material_18/6/13/12/5：深色前脸/下裙/侧窗（升级为清漆材质）
+   · Material_0..4/7..10/29..32：底脚哑光黑
+   ------------------------------------------------------------------------- */
+function gradeMaterial(ctx, mesh) {
+  const src = mesh.material;
+  if (!src) return;
+  const name = (src.name || '').replace(/\.\d+$/, '');
+  const maxAniso = Math.min(8, ctx.renderer.capabilities.getMaxAnisotropy());
+  if (src.roughnessMap) src.roughnessMap.anisotropy = maxAniso;
+
+  const wantsPhysical = /^Material_(18|6|13|12|5)$/.test(name);
+  let mat = src;
+  if (wantsPhysical && !src.isMeshPhysicalMaterial) {
+    const p = new THREE.MeshPhysicalMaterial();
+    THREE.MeshStandardMaterial.prototype.copy.call(p, src);
+    p.name = src.name;
+    mat = p;
+    mesh.material = p;
+  }
+
+  mat.envMapIntensity = 1.2;
+
+  /* 金属件去掉 Blender 那张 256px 的颗粒粗糙度贴图（在高光里会像铸铁/石材）；
+     改成光滑缎面，让反射带干净、高级。 */
+  const dropRoughMaps = () => {
+    mat.roughnessMap = null;
+    mat.metalnessMap = null;
+  };
+
+  switch (name) {
+    /* 机身：深枪灰缎面金属 */
+    case 'Material_17':
+    case 'Material_4':
+    case 'Material_11':
+      dropRoughMaps();
+      mat.color.setRGB(0.24, 0.255, 0.28);
+      mat.metalness = 1;
+      mat.roughness = 0.245;
+      mat.envMapIntensity = 1.55;
+      break;
+    case 'Material_19': // 旋钮：更细腻一点，让高光带在圆柱面上流动
+      dropRoughMaps();
+      mat.color.setRGB(0.36, 0.38, 0.41);
+      mat.metalness = 1;
+      mat.roughness = 0.17;
+      mat.envMapIntensity = 1.60;
+      break;
+    /* 显示窗内 7 枚按键：缎面镍，比机身亮两档 */
+    case 'Material_22':
+    case 'Material_23':
+    case 'Material_24':
+    case 'Material_25':
+    case 'Material_26':
+    case 'Material_27':
+    case 'Material_28':
+      dropRoughMaps();
+      mat.color.setRGB(0.60, 0.62, 0.66);
+      mat.metalness = 1;
+      mat.roughness = 0.20;
+      mat.envMapIntensity = 1.65;
+      break;
+    /* 背部亮银饰条：压住亮度防过曝 */
+    case 'Material_15':
+    case 'Material_16':
+      dropRoughMaps();
+      mat.color.setRGB(0.80, 0.82, 0.86);
+      mat.metalness = 1;
+      mat.roughness = 0.26;
+      mat.envMapIntensity = 1.20;
+      break;
+    /* 黄铜/金色点缀 */
+    case 'Material_14':
+    case 'Material_33':
+      mat.color.setRGB(0.95, 0.72, 0.32);
+      mat.metalness = 1;
+      mat.roughness = 0.18;
+      mat.envMapIntensity = 1.5;
+      break;
+    /* 面板镀铬指示条 */
+    case 'Material_20':
+      mat.color.setRGB(0.86, 0.84, 0.80);
+      mat.metalness = 1;
+      mat.roughness = 0.035;
+      mat.envMapIntensity = 1.8;
+      break;
+    /* 显示窗黑玻璃罩 */
+    case 'Material_21':
+      mat.color.setRGB(0.003, 0.004, 0.006);
+      mat.metalness = 0;
+      mat.roughness = 0.035;
+      mat.clearcoat = 1;
+      mat.clearcoatRoughness = 0.025;
+      mat.envMapIntensity = 1.70;
+      break;
+    /* 前脸深色面板：缎黑清漆，暗部里也要有细节 */
+    case 'Material_18':
+      dropRoughMaps();
+      mat.color.setRGB(0.018, 0.020, 0.025);
+      mat.metalness = 0;
+      mat.roughness = 0.34;
+      mat.clearcoat = 0.42;
+      mat.clearcoatRoughness = 0.20;
+      mat.envMapIntensity = 1.20;
+      break;
+    /* 左右下裙深色块 */
+    case 'Material_6':
+    case 'Material_13':
+      dropRoughMaps();
+      mat.color.setRGB(0.014, 0.016, 0.021);
+      mat.metalness = 0;
+      mat.roughness = 0.32;
+      mat.clearcoat = 0.32;
+      mat.clearcoatRoughness = 0.22;
+      mat.envMapIntensity = 1.15;
+      break;
+    /* 机身两侧的深色玻璃窗 */
+    case 'Material_12':
+    case 'Material_5':
+      dropRoughMaps();
+      mat.color.setRGB(0.008, 0.010, 0.014);
+      mat.metalness = 0;
+      mat.roughness = 0.05;
+      mat.clearcoat = 1;
+      mat.clearcoatRoughness = 0.035;
+      mat.envMapIntensity = 1.55;
+      break;
+    default:
+      /* 底脚等哑光黑件 */
+      if (/^Material_(0|1|2|3|7|8|9|10|29|30|31|32)$/.test(name)) {
+        mat.color.setRGB(0.024, 0.025, 0.028);
+        mat.metalness = 0;
+        mat.roughness = 0.58;
+        mat.envMapIntensity = 0.7;
+      }
+      break;
+  }
+
+  ctx.materials.set(src.name || name, { src, mat, name });
+}
+
+/* ==========================================================================
+   灯光：矩形柔光箱（LTC 高光）+ 方向光（实体投影）
+   ========================================================================== */
+function setupLights(ctx) {
+  if (!rectLibReady) {
+    RectAreaLightUniformsLib.init();
+    rectLibReady = true;
+  }
+  const scene = ctx.scene;
+  const target = new THREE.Vector3();
+
+  for (const [name, cfg] of Object.entries(LIGHT_RIG)) {
+    const l = new THREE.RectAreaLight(cfg.color, cfg.intensity, cfg.w, cfg.h);
+    l.position.set(cfg.pos[0], cfg.pos[1], cfg.pos[2]);
+    target.set(cfg.target[0], cfg.target[1], cfg.target[2]);
+    l.lookAt(target);
+    l.name = name;
+    l.userData = { kind: 'rect', cfg };
+    scene.add(l);
+    ctx.lights[name] = l;
+  }
+
+  const key = new THREE.DirectionalLight(DIR_LIGHTS.key.color, DIR_LIGHTS.key.intensity);
+  key.position.set(...DIR_LIGHTS.key.pos);
+  key.target.position.set(0.15, 0.08, 0.05);
+  key.castShadow = true;
+  key.shadow.mapSize.set(2048, 2048);
+  key.shadow.camera.left = -2.1;
+  key.shadow.camera.right = 2.1;
+  key.shadow.camera.top = 2.1;
+  key.shadow.camera.bottom = -2.1;
+  key.shadow.camera.near = 0.5;
+  key.shadow.camera.far = 12;
+  key.shadow.bias = -0.0003;
+  key.shadow.normalBias = 0.018;
+  key.shadow.radius = 4;
+  key.name = 'dirKey';
+  key.userData = { kind: 'dir', cfg: DIR_LIGHTS.key };
+  scene.add(key, key.target);
+  ctx.lights.key = key;
+
+  const fill = new THREE.DirectionalLight(DIR_LIGHTS.fill.color, DIR_LIGHTS.fill.intensity);
+  fill.position.set(...DIR_LIGHTS.fill.pos);
+  fill.target.position.set(0, 0.14, 0);
+  fill.name = 'dirFill';
+  fill.userData = { kind: 'dir', cfg: DIR_LIGHTS.fill };
+  scene.add(fill, fill.target);
+  ctx.lights.fill = fill;
+}
+
+/* ==========================================================================
+   接地：原 GLB 的 10x10 地面隐藏，改用自己的接触阴影 + 柔边投影承接面
+   ========================================================================== */
+function setupGround(ctx) {
+  const scene = ctx.scene;
+
+  /* 1) 径向椭圆接触阴影（程序化 alphaMap，中心深、边缘完全透明） */
+  const S = 512;
+  const cv = document.createElement('canvas');
+  cv.width = S; cv.height = S;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, S, S);
+  g.save();
+  g.translate(S / 2, S / 2);
+  g.scale(1.0, 0.58);
+  const grad = g.createRadialGradient(0, 0, 0, 0, 0, S * 0.49);
+  grad.addColorStop(0.00, '#ffffff');
+  grad.addColorStop(0.34, '#d8d8d8');
+  grad.addColorStop(0.62, '#7a7a7a');
+  grad.addColorStop(0.84, '#252525');
+  grad.addColorStop(1.00, '#000000');
+  g.fillStyle = grad;
+  g.beginPath();
+  g.arc(0, 0, S * 0.49, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
+
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.needsUpdate = true;
+
+  const blobMat = new THREE.MeshBasicMaterial({
+    color: 0x000000,
+    transparent: true,
+    opacity: 0.66,
+    alphaMap: tex,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  const blob = new THREE.Mesh(new THREE.PlaneGeometry(3.55, 1.62), blobMat);
+  blob.rotation.x = -Math.PI / 2;
+  blob.position.set(0.0, 0.0022, 0.03);
+  blob.renderOrder = -10;
+  blob.name = 'contactShadow';
+  scene.add(blob);
+  ctx.contactShadow = blob;
+
+  /* 2) 实体投影承接面：ShadowMaterial 输出半透明黑，保留 canvas alpha */
+  const catcherMat = new THREE.ShadowMaterial({ color: 0x000000, opacity: 0.42, transparent: true });
+  const catcher = new THREE.Mesh(new THREE.PlaneGeometry(9, 7), catcherMat);
+  catcher.rotation.x = -Math.PI / 2;
+  catcher.position.set(0, 0.001, 0);
+  catcher.receiveShadow = true;
+  catcher.renderOrder = -9;
+  catcher.name = 'shadowCatcher';
+  scene.add(catcher);
+  ctx.shadowCatcher = catcher;
+}
+
+/* ==========================================================================
+   轻量后期管线（不依赖 EffectComposer，完整保留 alpha）
+   --------------------------------------------------------------------------
+   scene → HalfFloat MSAA 离屏（线性 HDR）
+        → 高光阈值提取（1/2 分辨率）→ 高斯 H/V 模糊 → 宽半径 H/V 模糊（1/4）
+        → 合成到屏幕：scene + bloom、ACES Filmic、sRGB、轻微 S 曲线、饱和度
+   alpha 直接沿用 scene 的 alpha：透明背景、接触阴影、ShadowMaterial 都不受影响。
+   ========================================================================== */
+const FS_VERT = `
+precision highp float;
+uniform mat4 modelViewMatrix;
+uniform mat4 projectionMatrix;
+attribute vec3 position;
+attribute vec2 uv;
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+
+const BRIGHT_FRAG = `
+precision highp float;
+uniform sampler2D tScene;
+uniform float uThreshold;
+uniform float uKnee;
+uniform float uMaxBright;
+varying vec2 vUv;
+void main() {
+  vec3 c = texture2D(tScene, vUv).rgb;
+  float br = max(c.r, max(c.g, c.b));
+  float w = smoothstep(uThreshold, uThreshold + uKnee, br);
+  vec3 b = min(c * w, vec3(uMaxBright));
+  gl_FragColor = vec4(b, 1.0);
+}`;
+
+const COPY_FRAG = `
+precision highp float;
+uniform sampler2D tInput;
+varying vec2 vUv;
+void main() {
+  gl_FragColor = vec4(texture2D(tInput, vUv).rgb, 1.0);
+}`;
+
+const BLUR_FRAG = `
+precision highp float;
+uniform sampler2D tInput;
+uniform vec2 uStep;
+varying vec2 vUv;
+void main() {
+  /* 5-tap 线性采样高斯（sigma≈1.75 texel） */
+  vec3 sum = texture2D(tInput, vUv).rgb * 0.2270270270;
+  vec2 o1 = uStep * 1.3846153846;
+  vec2 o2 = uStep * 3.2307692308;
+  sum += texture2D(tInput, vUv + o1).rgb * 0.3162162162;
+  sum += texture2D(tInput, vUv - o1).rgb * 0.3162162162;
+  sum += texture2D(tInput, vUv + o2).rgb * 0.0702702703;
+  sum += texture2D(tInput, vUv - o2).rgb * 0.0702702703;
+  gl_FragColor = vec4(sum, 1.0);
+}`;
+
+const COMPOSITE_FRAG = `
+precision highp float;
+uniform sampler2D tScene;
+uniform sampler2D tNarrow;
+uniform sampler2D tWide;
+uniform float uExposure;
+uniform float uBloomStrength;
+uniform float uBloomNarrow;
+uniform float uBloomWide;
+uniform float uCurve;
+uniform float uSaturation;
+varying vec2 vUv;
+
+vec3 RRTAndODTFit(vec3 v) {
+  vec3 a = v * (v + 0.0245786) - 0.000090537;
+  vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081;
+  return a / b;
+}
+
+vec3 acesFilmic(vec3 color) {
+  const mat3 ACESInputMat = mat3(
+    vec3(0.59719, 0.07600, 0.02840),
+    vec3(0.35458, 0.90834, 0.13383),
+    vec3(0.04823, 0.01566, 0.83777)
+  );
+  const mat3 ACESOutputMat = mat3(
+    vec3( 1.60475, -0.10208, -0.00327),
+    vec3(-0.53108,  1.10813, -0.07276),
+    vec3(-0.07367, -0.00605,  1.07602)
+  );
+  color *= uExposure / 0.6;
+  color = ACESInputMat * color;
+  color = RRTAndODTFit(color);
+  color = ACESOutputMat * color;
+  return clamp(color, 0.0, 1.0);
+}
+
+vec3 srgbOETF(vec3 c) {
+  vec3 lo = c * 12.92;
+  vec3 hi = 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055;
+  return mix(hi, lo, vec3(lessThanEqual(c, vec3(0.0031308))));
+}
+
+void main() {
+  vec4 sc = texture2D(tScene, vUv);
+  vec3 bloom = (texture2D(tNarrow, vUv).rgb * uBloomNarrow + texture2D(tWide, vUv).rgb * uBloomWide) * uBloomStrength;
+  /* 泛光只叠加在模型覆盖的像素上：alpha 不变，透明背景不会被 bloom 污染 */
+  vec3 col = sc.rgb + bloom * sc.a;
+  col = acesFilmic(col);
+  col = srgbOETF(clamp(col, 0.0, 1.0));
+  /* 轻微 S 曲线：暗部/亮部两端不动，只压一点中间调，提升金属的“硬”质感 */
+  vec3 c = clamp(col, 0.0, 1.0);
+  c = c + uCurve * c * (1.0 - c) * (c - 0.5) * 4.0;
+  c = clamp(c, 0.0, 1.0);
+  float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  c = clamp(mix(vec3(luma), c, uSaturation), 0.0, 1.0);
+  gl_FragColor = vec4(c, sc.a);
+}`;
+
+const POST_PARAMS = {
+  threshold: LOOK.bloomThreshold,
+  knee: LOOK.bloomKnee,
+  strength: LOOK.bloomStrength,
+  narrow: LOOK.bloomNarrow,
+  wide: LOOK.bloomWide,
+  curve: LOOK.curve,
+  saturation: LOOK.saturation,
+  maxBright: 12.0,
+};
+
+function makeRT(w, h, halfFloat, samples, depthBuffer) {
+  const rt = new THREE.WebGLRenderTarget(w, h, {
+    type: halfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType,
+    format: THREE.RGBAFormat,
+    minFilter: THREE.LinearFilter,
+    magFilter: THREE.LinearFilter,
+    depthBuffer: !!depthBuffer,
+    stencilBuffer: false,
+    generateMipmaps: false,
+    samples: samples || 0,
+  });
+  rt.texture.generateMipmaps = false;
+  return rt;
+}
+
+function setupPost(ctx) {
+  const params = Object.assign({}, POST_PARAMS);
+  const p = {
+    enabled: true,
+    params,
+    sceneRT: makeRT(1, 1, true, 4, true),
+    half: [makeRT(1, 1, true, 0), makeRT(1, 1, true, 0), makeRT(1, 1, true, 0)],
+    quarter: [makeRT(1, 1, true, 0), makeRT(1, 1, true, 0), makeRT(1, 1, true, 0)],
+    quad: null,
+    brightMat: null,
+    copyMat: null,
+    blurMat: null,
+    compMat: null,
+    halfStep: new THREE.Vector2(1, 1),
+    quarterStep: new THREE.Vector2(1, 1),
+  };
+  p.sceneRT.texture.name = 'AmpSceneHDR';
+  ctx.post = p;
+
+  const raw = (frag, uniforms) => new THREE.RawShaderMaterial({
+    vertexShader: FS_VERT,
+    fragmentShader: frag,
+    uniforms,
+    depthTest: false,
+    depthWrite: false,
+    blending: THREE.NoBlending,
+  });
+
+  p.brightMat = raw(BRIGHT_FRAG, {
+    tScene: { value: null },
+    uThreshold: { value: params.threshold },
+    uKnee: { value: params.knee },
+    uMaxBright: { value: params.maxBright },
+  });
+  p.copyMat = raw(COPY_FRAG, { tInput: { value: null } });
+  p.blurMat = raw(BLUR_FRAG, { tInput: { value: null }, uStep: { value: new THREE.Vector2() } });
+  p.compMat = raw(COMPOSITE_FRAG, {
+    tScene: { value: null },
+    tNarrow: { value: null },
+    tWide: { value: null },
+    uExposure: { value: LOOK.exposure },
+    uBloomStrength: { value: params.strength },
+    uBloomNarrow: { value: params.narrow },
+    uBloomWide: { value: params.wide },
+    uCurve: { value: params.curve },
+    uSaturation: { value: params.saturation },
+  });
+  p.quad = new FullScreenQuad(p.brightMat);
+
+  resizePost(ctx);
+}
+
+function resizePost(ctx) {
+  const p = ctx.post;
+  if (!p) return;
+  const r = ctx.renderer;
+  const size = r.getDrawingBufferSize(new THREE.Vector2());
+  const W = Math.max(1, Math.floor(size.x));
+  const H = Math.max(1, Math.floor(size.y));
+  p.sceneRT.setSize(W, H);
+  const hw = Math.max(1, Math.ceil(W / 2));
+  const hh = Math.max(1, Math.ceil(H / 2));
+  const qw = Math.max(1, Math.ceil(hw / 2));
+  const qh = Math.max(1, Math.ceil(hh / 2));
+  for (const rt of p.half) rt.setSize(hw, hh);
+  for (const rt of p.quarter) rt.setSize(qw, qh);
+  p.halfStep.set(1 / hw, 1 / hh);
+  p.quarterStep.set(1 / qw, 1 / qh);
+}
+
+function renderPost(ctx) {
+  const p = ctx.post;
+  const r = ctx.renderer;
+  const q = p.quad;
+  const U = (mat, name) => mat.uniforms[name];
+
+  const prevAutoClear = r.autoClear;
+  r.autoClear = true;
+
+  /* 1. 场景 → 线性 HDR（不应用 tone mapping，由最后的合成统一做） */
+  r.setRenderTarget(p.sceneRT);
+  r.clear();
+  r.render(ctx.scene, ctx.camera);
+
+  /* 2. 高光提取（1/2 分辨率） */
+  const prm = p.params;
+  U(p.brightMat, 'tScene').value = p.sceneRT.texture;
+  U(p.brightMat, 'uThreshold').value = prm.threshold;
+  U(p.brightMat, 'uKnee').value = prm.knee;
+  U(p.brightMat, 'uMaxBright').value = prm.maxBright;
+  q.material = p.brightMat;
+  r.setRenderTarget(p.half[0]);
+  r.clear();
+  q.render(r);
+
+  /* 3. 窄半径高斯模糊（1/2 分辨率 H → V） */
+  q.material = p.blurMat;
+  U(p.blurMat, 'tInput').value = p.half[0].texture;
+  U(p.blurMat, 'uStep').value.set(p.halfStep.x, 0);
+  r.setRenderTarget(p.half[1]);
+  r.clear();
+  q.render(r);
+
+  U(p.blurMat, 'tInput').value = p.half[1].texture;
+  U(p.blurMat, 'uStep').value.set(0, p.halfStep.y);
+  r.setRenderTarget(p.half[2]);
+  r.clear();
+  q.render(r);
+
+  /* 4. 降采样到 1/4 再做一次宽半径模糊（H → V） */
+  q.material = p.copyMat;
+  U(p.copyMat, 'tInput').value = p.half[2].texture;
+  r.setRenderTarget(p.quarter[0]);
+  r.clear();
+  q.render(r);
+
+  q.material = p.blurMat;
+  U(p.blurMat, 'tInput').value = p.quarter[0].texture;
+  U(p.blurMat, 'uStep').value.set(p.quarterStep.x, 0);
+  r.setRenderTarget(p.quarter[1]);
+  r.clear();
+  q.render(r);
+
+  U(p.blurMat, 'tInput').value = p.quarter[1].texture;
+  U(p.blurMat, 'uStep').value.set(0, p.quarterStep.y);
+  r.setRenderTarget(p.quarter[2]);
+  r.clear();
+  q.render(r);
+
+  /* 5. 合成到默认帧缓冲（透明背景仍保持 alpha=0） */
+  U(p.compMat, 'tScene').value = p.sceneRT.texture;
+  U(p.compMat, 'tNarrow').value = p.half[2].texture;
+  U(p.compMat, 'tWide').value = p.quarter[2].texture;
+  U(p.compMat, 'uExposure').value = r.toneMappingExposure;
+  U(p.compMat, 'uBloomStrength').value = prm.strength;
+  U(p.compMat, 'uBloomNarrow').value = prm.narrow;
+  U(p.compMat, 'uBloomWide').value = prm.wide;
+  U(p.compMat, 'uCurve').value = prm.curve;
+  U(p.compMat, 'uSaturation').value = prm.saturation;
+  q.material = p.compMat;
+  r.setRenderTarget(null);
+  r.clear();
+  q.render(r);
+
+  r.autoClear = prevAutoClear;
+}
+
+function disposePost(ctx) {
+  const p = ctx.post;
+  if (!p) return;
+  if (p.sceneRT) p.sceneRT.dispose();
+  for (const rt of p.half) rt.dispose();
+  for (const rt of p.quarter) rt.dispose();
+  if (p.quad) p.quad.dispose();
+  if (p.brightMat) p.brightMat.dispose();
+  if (p.copyMat) p.copyMat.dispose();
+  if (p.blurMat) p.blurMat.dispose();
+  if (p.compMat) p.compMat.dispose();
+  ctx.post = null;
+}
+
+/* ==========================================================================
+   取景 / 渲染
+   ========================================================================== */
+function applyPose(ctx, frame) {
+  const t = clamp(frame / FPS, 0, Math.max(0, ctx.maxDur - 1e-4));
+  /* LoopOnce 播完后 action 会 paused，setTime 前必须复位，否则姿态瞬间弹回起点 */
+  for (const a of ctx.actions) {
+    a.paused = false;
+    a.enabled = true;
+  }
+  if (ctx.mixer) ctx.mixer.setTime(t);
+  ctx.root.updateMatrixWorld(true);
+
+  const camNode = ctx.camNode;
+  const cam = ctx.camera;
+  camNode.getWorldPosition(cam.position);
+  camNode.getWorldQuaternion(cam.quaternion);
+  const baseFov = camNode.fov || 22.9;
+  const aspect = ctx.width / Math.max(1, ctx.height);
+  /* 宽屏/16:10（含 1440×900）保持 Blender 原始 50mm 镜头不变；
+     竖屏/窄屏（平板竖放、手机）按 16:10 的水平视场等比例放大垂直 FOV，
+     保证整机仍在画面内，不会只露出半台机器。 */
+  if (aspect < NARROW_REF_ASPECT - 0.002) {
+    const half = Math.tan((baseFov * Math.PI) / 360) * (NARROW_REF_ASPECT / aspect);
+    cam.fov = Math.min(100, (2 * Math.atan(half) * 180) / Math.PI);
+  } else {
+    cam.fov = baseFov;
+  }
+  cam.near = camNode.near || 0.05;
+  cam.far = camNode.far || 200;
+  cam.zoom = 1;
+  cam.aspect = aspect;
+  cam.updateProjectionMatrix();
+  cam.updateMatrixWorld(true);
+}
+
+function renderNow(ctx, frame) {
+  if (!ctx || ctx.disposed || !ctx.ready) return;
+  ctx.frame = frame;
+  applyPose(ctx, frame);
+  if (ctx.post && ctx.post.enabled) renderPost(ctx);
+  else ctx.renderer.render(ctx.scene, ctx.camera);
+}
+
+function resize(ctx, force) {
+  if (!ctx || ctx.disposed) return;
+  const c = ctx.canvas;
+  const w = Math.max(1, Math.round(c.clientWidth || window.innerWidth || 1));
+  const h = Math.max(1, Math.round(c.clientHeight || window.innerHeight || 1));
+  const dpr = resolveDpr(ctx);
+  if (!force && w === ctx.width && h === ctx.height && dpr === ctx.dpr) return;
+  ctx.width = w;
+  ctx.height = h;
+  ctx.dpr = dpr;
+  ctx.renderer.setPixelRatio(dpr);
+  ctx.renderer.setSize(w, h, false);
+  ctx.camera.aspect = w / h;
+  ctx.camera.updateProjectionMatrix();
+  resizePost(ctx);
+  if (ctx.ready) renderNow(ctx, ctx.frame);
+}
+
+/* ==========================================================================
+   公开方法
+   ========================================================================== */
+function setFrame(f) {
+  let v = Number(f);
+  if (!isFinite(v)) v = FRAME0;
+  v = clamp(v, FRAME0, FRAME1);
+  pendingFrame = v;
+
+  if (!current) {
+    api.frame = v;
+    api.progress = (v - FRAME0) / (FRAME1 - FRAME0);
+    return v;
+  }
+  current.frame = v;
+  api.frame = v;
+  api.progress = (v - FRAME0) / (FRAME1 - FRAME0);
+  if (current.ready) renderNow(current, v);
+  return v;
+}
+
+function scrub(p) {
+  let v = Number(p);
+  if (!isFinite(v)) v = 0;
+  v = clamp(v, 0, 1);
+  return setFrame(FRAME0 + (FRAME1 - FRAME0) * v);
+}
+
+function setTime(t) {
+  let v = Number(t);
+  if (!isFinite(v)) v = 0;
+  return setFrame(clamp(v, 0, FRAME1 / FPS) * FPS);
+}
+
+function dispose() {
+  if (current) disposeCtx(current);
+}
+
+function disposeCtx(ctx) {
+  if (!ctx || ctx.disposed) return;
+  const isCurrent = current === ctx;
+  if (isCurrent) current = null;
+  ctx.disposed = true;
+  ctx.ready = false;
+  if (isCurrent) {
+    api.ready = false;
+    api.mounting = false;
+  }
+
+  if (ctx.ro) { ctx.ro.disconnect(); ctx.ro = null; }
+  if (ctx.onWinResize) { window.removeEventListener('resize', ctx.onWinResize); ctx.onWinResize = null; }
+  if (ctx.mixer) { ctx.mixer.stopAllAction(); ctx.mixer.uncacheRoot(ctx.root); }
+
+  if (ctx.scene) {
+    const mats = new Set();
+    const geos = new Set();
+    const texs = new Set();
+    ctx.scene.traverse((o) => {
+      if (o.geometry) geos.add(o.geometry);
+      if (o.material) {
+        const ms = Array.isArray(o.material) ? o.material : [o.material];
+        for (const m of ms) {
+          mats.add(m);
+          for (const k of ['map', 'alphaMap', 'roughnessMap', 'metalnessMap', 'normalMap', 'emissiveMap', 'clearcoatMap', 'clearcoatRoughnessMap']) {
+            if (m[k]) texs.add(m[k]);
+          }
+        }
+      }
+    });
+    for (const g of geos) g.dispose();
+    for (const m of mats) m.dispose();
+    for (const t of texs) t.dispose();
+  }
+  if (ctx.contactShadow) {
+    const t = ctx.contactShadow.material && ctx.contactShadow.material.alphaMap;
+    if (t) t.dispose();
+  }
+  disposePost(ctx);
+  if (ctx.envRT) ctx.envRT.dispose();
+  if (ctx.renderer) {
+    /* 不调用 forceContextLoss：同一 canvas 上再次 mount 时还能复用 WebGL 上下文 */
+    ctx.renderer.dispose();
+  }
+  if (isCurrent) api._debug = null;
+}
+
+/* 在线调参用（只改灯光/曝光，不重建场景）；最终参数已经写进上面的常量 */
+function applyLook(ctx, patch) {
+  if (!ctx || !patch) return;
+  if (patch.exposure != null) ctx.renderer.toneMappingExposure = patch.exposure;
+  if (patch.envIntensity != null) ctx.scene.environmentIntensity = patch.envIntensity;
+  if (patch.envRotation != null) ctx.scene.environmentRotation.y = patch.envRotation;
+  if (ctx.post && patch.post) Object.assign(ctx.post.params, patch.post);
+  if (ctx.post && patch.postEnabled != null) ctx.post.enabled = !!patch.postEnabled;
+  if (patch.lights) {
+    for (const [name, l] of Object.entries(patch.lights)) {
+      const light = ctx.lights[name];
+      if (!light) continue;
+      if (l.intensity != null) light.intensity = l.intensity;
+      if (l.color != null) light.color.set(l.color);
+      if (l.pos) { light.position.set(l.pos[0], l.pos[1], l.pos[2]); if (l.target) light.lookAt(l.target[0], l.target[1], l.target[2]); }
+      if (l.w != null) light.width = l.w;
+      if (l.h != null) light.height = l.h;
+    }
+  }
+  if (patch.materials) {
+    for (const [name, props] of Object.entries(patch.materials)) {
+      const rec = ctx.materials.get(name);
+      if (!rec) continue;
+      for (const [k, v] of Object.entries(props)) {
+        if (k === 'color') rec.mat.color.setRGB(v[0], v[1], v[2]);
+        else if (k === 'envMapIntensity') rec.mat.envMapIntensity = v;
+        else if (k in rec.mat) rec.mat[k] = v;
+        if (rec.mat.uniforms && rec.mat.uniforms[k]) rec.mat.uniforms[k].value = v;
+      }
+      rec.mat.needsUpdate = true;
+    }
+  }
+  renderNow(ctx, ctx.frame);
+}
+
+/* 暴露给测试 / 页面 */
+window.AmpAnim = api;
+
+export { mount, setFrame, scrub, dispose };
