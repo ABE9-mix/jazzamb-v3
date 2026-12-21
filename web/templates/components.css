@@ -7,7 +7,7 @@
 *{box-sizing:border-box}
 html{height:100%;margin:0;background:transparent}
 body{
-  height:100%;margin:0;overflow:hidden;background:var(--md-surface);color:var(--md-on-surface);
+  height:100%;margin:0;overflow:hidden;background:var(--md-backdrop, var(--md-surface));color:var(--md-on-surface);
   font-family:var(--font);font-size:var(--fs-14);line-height:var(--lh-body);font-weight:400;
   -webkit-font-smoothing:antialiased;user-select:none;
   border-radius:var(--r-12);
@@ -66,7 +66,7 @@ svg{display:block}
 /* 引导层用 fixed 全屏覆盖；其余面板屏在 content-area 内被覆盖为 absolute */
 .screen{
   position:fixed;top:44px;left:0;right:0;bottom:0;display:flex;flex-direction:column;overflow:hidden;
-  background:var(--md-surface);opacity:0;visibility:hidden;pointer-events:none;
+  background:var(--md-backdrop, var(--md-surface));opacity:0;visibility:hidden;pointer-events:none;
 }
 .screen.active{opacity:1;visibility:visible;pointer-events:auto;
   animation:screen-in var(--dur-page) var(--spring)}
