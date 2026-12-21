@@ -448,8 +448,8 @@ body[data-scene="listen"] .scene-listen{
   font-size:var(--fs-12);line-height:1;font-weight:600;letter-spacing:.1em;
 }
 .demo-bar-live i{width:6px;height:6px;border-radius:50%;background:var(--md-primary);flex:none;animation:statusPulse 2.4s ease-in-out infinite}
-.demo-viewport{position:relative;width:100%;aspect-ratio:16 / 10;overflow:hidden;background:var(--md-surface)}
-.demo-viewport iframe{position:absolute;left:0;top:0;width:1280px;height:800px;border:0;transform-origin:top left;background:var(--md-surface)}
+.demo-viewport{position:relative;width:100%;aspect-ratio:12 / 5;overflow:hidden;background:var(--md-surface)}
+.demo-viewport iframe{position:absolute;left:0;top:0;width:1600px;height:667px;border:0;transform-origin:top left;background:var(--md-surface)}
 .listen-foot{
   grid-column:1 / span 8;width:100%;max-width:620px;margin-top:var(--sp-4);
   display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp-3) var(--sp-4);
@@ -965,7 +965,7 @@ body[data-scene="listen"] .scene-listen{
 /* ---------- 03 试听：demo 窗对齐 1440 版心（content column），靠下对齐，尽可能大 ---------- */
 .scene-listen .demo-window{
   position:absolute;left:50%;bottom:20px;transform:translateX(-50%);z-index:2;
-  width:min(1128px,calc(100vw - 2*var(--pad)),calc((100svh - 190px) * 1.6));
+  width:min(1128px,calc(100vw - 2*var(--pad)),calc((100svh - 190px) * 2.4));
   max-width:none;margin:0;
   border-radius:var(--shape-xl);
   box-shadow:0 -14px 54px -22px rgba(0,0,0,.7),var(--elev-3);
@@ -1152,7 +1152,7 @@ body[data-scene="listen"] .scene-listen{
           <span class="demo-bar-live"><i aria-hidden="true"></i>LIVE</span>
         </div>
         <div class="demo-viewport" id="demoViewport">
-          <iframe id="demoFrame" src="demo/index.html?screen=now&amp;theme=dark" title="Juke 软件界面交互演示" width="1280" height="800" allow="autoplay"></iframe>
+          <iframe id="demoFrame" src="demo/index.html?screen=now&amp;theme=dark" title="Juke 软件界面交互演示" width="1600" height="667" allow="autoplay"></iframe>
         </div>
       </div>
     </section>
@@ -1875,7 +1875,8 @@ body[data-scene="listen"] .scene-listen{
     if (!demoFrame || !demoViewport) return;
     var w = demoViewport.clientWidth;
     if (!w) return;
-    demoFrame.style.transform = "scale(" + (w / 1280) + ")";
+    var fw = Number(demoFrame.getAttribute("width")) || 1600;
+    demoFrame.style.transform = "scale(" + (w / fw) + ")";
   }
   fitDemo();
   if (window.ResizeObserver && demoViewport) {

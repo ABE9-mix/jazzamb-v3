@@ -7,24 +7,34 @@
      · 色调层（surface-container 递进）+ 内缘高光，不靠阴影堆层级
    ========================================================================== */
 :root{
-  /* ---------- 颜色角色（深色，默认） ---------- */
+  /* ---------- 背景层：docs/index.html .stage-bg（L179-181）原样采样 ---------- */
+  --md-backdrop:radial-gradient(46% 42% at 70% 58%,rgba(232,163,61,.14) 0%,rgba(232,163,61,.05) 42%,transparent 74%),radial-gradient(38% 36% at 18% 12%,rgba(168,180,196,.07) 0%,transparent 72%),linear-gradient(180deg,#080B0F 0%,#0B0E12 52%,#07090D 100%);
+  --md-backdrop-soft:radial-gradient(60% 60% at 80% 20%,rgba(232,163,61,.07) 0%,transparent 70%),radial-gradient(45% 45% at 10% 5%,rgba(168,180,196,.05) 0%,transparent 70%),linear-gradient(180deg,#0D1117 0%,#090C11 100%);
+  --md-glow-amber:rgba(232,163,61,.14);
+  --md-glow-amber-soft:rgba(232,163,61,.05);
+  --md-glow-cool:rgba(168,180,196,.07);
+
+  /* ---------- 颜色角色（深色，默认 · 舞台夜色） ---------- */
   --md-surface:#0B0E12;
   --md-surface-container-lowest:#07090D;
-  --md-surface-container-low:#10141A;
-  --md-surface-container:#151A21;
-  --md-surface-container-high:#1C232C;
-  --md-surface-container-highest:#232C37;
+  --md-surface-container-low:#121A24;
+  --md-surface-container:#1B2531;
+  --md-surface-container-high:#263240;
+  --md-surface-container-highest:#323F50;
   --md-on-surface:#E6EBF2;
   --md-on-surface-variant:#A8B4C4;
-  --md-outline:#6B7A8C;
-  --md-outline-variant:#3E4A5A;
+  --md-outline:#7C8DA1;
+  --md-outline-variant:#46576A;
   --md-primary:#E8A33D;
+  --md-primary-bright:#F2B65C;
   --md-on-primary:#241703;
-  --md-primary-container:color-mix(in srgb, var(--md-primary) 26%, var(--md-surface));
-  --md-on-primary-container:color-mix(in srgb, var(--md-primary) 8%, var(--md-on-surface));
+  --md-primary-container:#4A3415;
+  --md-on-primary-container:#FFE2B8;
+  --md-primary-container-high:#553C18;
   --md-secondary-container:#2B3948;
   --md-on-secondary-container:#D6E3F3;
   --md-error:#F2B8B5;
+  --md-on-error:#601410;
   --md-rim:rgba(255,255,255,.07);
   --md-rim-strong:rgba(255,255,255,.12);
   --md-state-hover:rgba(230,235,242,.08);
@@ -82,31 +92,41 @@
   --mono:"Cascadia Mono","Consolas","Bahnschrift",monospace;
 }
 
-/* ---------- 浅色 ---------- */
+/* ---------- 浅色 · 暖纸 ---------- */
 [data-theme="light"]{
-  --md-surface:#F7F4EF;
-  --md-surface-container-lowest:#FFFFFF;
-  --md-surface-container-low:#FCF9F4;
-  --md-surface-container:#F1ECE3;
-  --md-surface-container-high:#E8E1D6;
-  --md-surface-container-highest:#DDD4C6;
-  --md-on-surface:#1C222A;
-  --md-on-surface-variant:#4E5A68;
-  --md-outline:#7A7468;
-  --md-outline-variant:#CFC6B8;
-  --md-primary:#8C5312;
-  --md-on-primary:#FFF8EC;
-  --md-primary-container:color-mix(in srgb, var(--md-primary) 22%, var(--md-surface));
-  --md-on-primary-container:color-mix(in srgb, var(--md-primary) 10%, var(--md-on-surface));
-  --md-secondary-container:#E7E0D4;
-  --md-on-secondary-container:#2C2A25;
-  --md-error:#B33A3A;
+  /* 背景层（浅色对应）：同位置光晕 + 暖纸三段 */
+  --md-backdrop:radial-gradient(46% 42% at 70% 58%,rgba(232,163,61,.14) 0%,rgba(232,163,61,.05) 42%,transparent 74%),radial-gradient(38% 36% at 18% 12%,rgba(168,180,196,.07) 0%,transparent 72%),linear-gradient(180deg,#FFFCF5 0%,#F8F3E8 52%,#F2EBDC 100%);
+  --md-backdrop-soft:radial-gradient(60% 60% at 80% 20%,rgba(232,163,61,.08) 0%,transparent 70%),radial-gradient(45% 45% at 10% 5%,rgba(168,180,196,.05) 0%,transparent 70%),linear-gradient(180deg,#FFFCF4 0%,#F3ECDF 100%);
+  --md-glow-amber:rgba(232,163,61,.14);
+  --md-glow-amber-soft:rgba(232,163,61,.05);
+  --md-glow-cool:rgba(168,180,196,.07);
+
+  --md-surface:#F8F3E8;
+  --md-surface-container-lowest:#FFFBF2;
+  --md-surface-container-low:#F3ECDF;
+  --md-surface-container:#EDE4D4;
+  --md-surface-container-high:#E5DAC8;
+  --md-surface-container-highest:#D7CBB4;
+  --md-on-surface:#151B24;
+  --md-on-surface-variant:#46525F;
+  --md-outline:#5A6775;
+  --md-outline-variant:#C7BAA2;
+  --md-primary:#7B4B0E;
+  --md-primary-bright:#9A5D16;
+  --md-on-primary:#FFF7E4;
+  --md-primary-container:#F0DAB2;
+  --md-on-primary-container:#3F2608;
+  --md-primary-container-high:#E6CCA0;
+  --md-secondary-container:#E8DCC6;
+  --md-on-secondary-container:#2B2417;
+  --md-error:#A63A32;
+  --md-on-error:#FFF8F4;
   --md-rim:rgba(255,255,255,.72);
   --md-rim-strong:rgba(255,255,255,.9);
-  --md-state-hover:rgba(28,34,42,.06);
-  --md-state-focus:rgba(28,34,42,.10);
-  --md-state-press:rgba(28,34,42,.12);
-  --md-scrim:rgba(40,34,26,.35);
+  --md-state-hover:rgba(21,27,36,.06);
+  --md-state-focus:rgba(21,27,36,.10);
+  --md-state-press:rgba(21,27,36,.12);
+  --md-scrim:rgba(30,24,14,.35);
 }
 
 /* ==========================================================================

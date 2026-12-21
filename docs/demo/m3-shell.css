@@ -4,6 +4,7 @@
    ========================================================================== */
 
 /* ---------- 外壳：标题栏下方 = 左导航轨 + 内容区 ---------- */
+:root{--rail-w:clamp(64px,6vw,88px)}
 .app-shell{
   position:fixed;top:44px;left:0;right:0;bottom:0;
   display:flex;z-index:1;
@@ -13,13 +14,13 @@ body[data-screen="onboarding"] .app-shell{visibility:hidden}
 
 /* ---------- 左侧 88px 导航轨 ---------- */
 .nav-rail{
-  width:88px;flex:none;display:flex;flex-direction:column;align-items:center;
+  width:var(--rail-w);flex:none;display:flex;flex-direction:column;align-items:center;
   gap:var(--sp-2);padding:var(--sp-3) 0;
   background:var(--md-surface-container-low);
   z-index:2;
 }
 .nav-item{
-  width:88px;display:flex;flex-direction:column;align-items:center;gap:4px;
+  width:var(--rail-w);display:flex;flex-direction:column;align-items:center;gap:4px;
   padding:6px 0;border:0;background:none;cursor:pointer;
   color:var(--md-on-surface-variant);
   transition:color var(--dur-hover) var(--ease);
@@ -92,6 +93,12 @@ md-filter-chip{
 .settings-list{width:100%;display:flex;flex-direction:column;gap:var(--sp-3);background:transparent}
 .settings-list md-list-item{--md-list-item-two-line-container-height:64px;border-radius:var(--r-12)}
 .settings-list md-list-item md-slider{width:180px}
+
+/* ---------- 窄屏兜底：导航轨收窄（点击区仍 ≥ 44） ---------- */
+@media (max-width:1000px){
+  .nav-rail{padding:var(--sp-2) 0;gap:var(--sp-1)}
+  .nav-item{padding:4px 0;gap:2px}
+}
 
 
 /* md-icon 里的内联 SVG 需要显式尺寸，否则会缩成一个点 */
