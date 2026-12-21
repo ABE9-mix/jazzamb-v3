@@ -5,18 +5,17 @@
    window.AmpAnim.setFrame(f)     f = 1..96（24fps，同步渲染）
    window.AmpAnim.scrub(p)        p = 0..1 → frame 1..96
    --------------------------------------------------------------------------
-   · 纯按帧渲染，不自动启动 rAF；canvas 默认透明（alpha:true, clear alpha 0），
-     页面可自由决定底色/渐变/文案叠加。
-   · GLB 的相机/面光空节点动画全部挂在同一个 AnimationMixer 上，逐帧
-     mixer.setTime() 后把 GLB 相机的世界位姿拷给渲染相机，保证相机曲线与
-     Blender 一致；灯光、材质、环境反射、接触阴影、后期在 three.js 侧重搭。
-   · 画面链路：HDRI(PMREM) + 6 盏 RectAreaLight 柔光箱 + 2 盏方向光 + Cycles 烘焙 AO
-     → HalfFloat MSAA 离屏 → 两级高光 Bloom → ACES Filmic + 轻微 S 曲线
-     → 透明底输出（alpha 完整保留，接触阴影也走 canvas alpha）。
-   · AO：Blender Cycles 逐材质烘出的 AO 贴图（docs/assets/models/ao/，scripts/blend_bake_ao.py），
-     因原 GLB 的 TEXCOORD_0 是重叠投影 UV，AO 用独立 Smart-UV 布局经侧车 ao_uv.bin 写入 uv1，
-     aoMap.channel = 1 采样，不影响原 UV；同时把 AO 按权重注入直接光漫反射/高光，让接缝、
-     旋钮根部、面板边缘有接近 Cycles 的接触阴影。
+   · 纯按帧渲染，不自动启动 rAF；canvas 透明（alpha:true, clear alpha 0），页面深色底/渐变
+     透过透明区域露出，地面/背景氛围由 3D 烘焙地面 quad 叠在页面底色上。
+   · GLB 的相机/面光空节点动画都挂在同一个 AnimationMixer 上，逐帧 mixer.setTime() 后把 GLB
+     相机的世界位姿拷给渲染相机，保证相机曲线与 Blender 一致（16:10 视口 = Blender 16:9 画面居中裁切）。
+   · 主渲染路径 —— Cycles 全光照 VDTM 烘焙（docs/assets/models/bake/，scripts/blend_bake_cycles.py）：
+     把 功放.blend 里 4 盏面光的直接照明/高光/阴影、金属本色与视角相关反射、地面灯池与柔影，
+     沿相机动画逐关键帧用 Cycles 渲染（AgX）后反投影进 AOBake UV 布局的 6 套贴图 + 1 套地面贴图。
+     运行时按逐帧 LUT 在相邻两套间混合（还原 1..96 的灯光动画），用无光照材质直通显示
+     （合成 pass 跳过 ACES，只做曝光 + sRGB 编码），等效关闭自建 PBR 灯组；地面贴图带 alpha 渐隐。
+   · 降级路径（bake 资源不可用 / opts.bake === false）：HDRI(PMREM) + 6 盏 RectAreaLight + 2 盏
+     方向光 + Cycles 烘焙 AO（docs/assets/models/ao/）→ ACES + Bloom，即上一版实现。
    ========================================================================== */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -50,7 +49,19 @@ const LOOK = {
   bloomWide: 0.30,
   curve: 0.18,
   saturation: 1.04,
-  /* Cycles 烘焙 AO（docs/assets/models/ao/，由 GLB 同目录的 ao/ 子目录加载） */
+  /* Cycles 全光照 VDTM 烘焙（docs/assets/models/bake/，由 GLB 同目录的 bake/ 子目录加载）
+     Blender 里 4 盏面光 + 全部金属高光/阴影/灯光动画按相机路径逐关键帧渲染（AgX），
+     反投影进 AOBake UV 布局的多套贴图；运行时按逐帧 LUT 在相邻套件间混合，以无光照直通方式显示。 */
+  bake: true,
+  bakeExposure: 1.0,         // 烘焙直通模式的线性曝光系数（1.0 = 贴图原值）
+  bakeBloomThreshold: 0.55,  // 线性阈值：烘焙贴图里亮部（高光）才泛光
+  bakeBloomKnee: 0.35,
+  bakeBloomStrength: 0.08,
+  bakeBloomNarrow: 0.70,
+  bakeBloomWide: 0.30,
+  bakeCurve: 0.0,            // 烘焙直通不做 S 曲线/调色，保持 AgX 原貌（保留 0/1）
+  bakeSaturation: 1.0,
+  /* 降级路径：Cycles 烘焙 AO（docs/assets/models/ao/）+ 自建 PBR 灯组 */
   ao: true,
   aoIntensity: 1.0,        // aoMapIntensity：环境(IBL)漫反射/高光遮蔽
   aoDirectDiffuse: 0.95,   // 直接光漫反射额外乘的 AO 权重（0 = 只走 three 原生 aoMap，1 = 完全按 AO 衰减）
@@ -141,10 +152,17 @@ function mount(canvas, opts) {
     post: null,
     ro: null,
     onWinResize: null,
-    /* Cycles AO 侧车：{ manifest, uv: Float32Array, textures: Map<材质名, Texture> } */
+    /* Cycles AO 侧车：{ manifest, uv: Float32Array, textures: Map<材质名, Texture> }（降级路径用） */
     ao: null,
     aoByMaterial: new Map(),
     aoApplied: 0,
+    /* Cycles 全光照 VDTM 烘焙：{ manifest, uv, sets:[{name, frames, textures}], lut, weights, ... } */
+    bake: null,
+    bakeActive: false,
+    bakeMats: [],
+    bakeBinds: [],
+    bakeFloor: null,
+    bakeApplied: 0,
   };
   current = ctx;
   api._debug = { ctx };
@@ -218,29 +236,47 @@ async function boot(ctx) {
   const url = opts.url || DEFAULT_URL;
   const envUrl = opts.env || DEFAULT_ENV;
 
-  /* AO 与 GLB/HDRI 并行加载；AO 资源缺失只 warn 不阻断挂载 */
-  const aoWanted = LOOK.ao && opts.ao !== false;
-  const aoBase = aoWanted ? resolveAoBase(url, opts) : null;
-  const aoTask = aoWanted
-    ? loadAoAssets(aoBase).catch((err) => {
-        console.warn('[AmpAnim] AO 资源不可用，跳过 AO：' + ((err && err.message) || err));
+  /* 全光照烘焙（VDTM）与 GLB/HDRI 并行加载；不可用时才加载 AO 侧车走 PBR 降级 */
+  const bakeWanted = LOOK.bake && opts.bake !== false;
+  const bakeBase = bakeWanted ? resolveAssetBase(url, opts, 'bake', 'bakeBase') : null;
+  const bakeTask = bakeWanted
+    ? loadBakeAssets(bakeBase).catch((err) => {
+        console.warn('[AmpAnim] 全光照烘焙资源不可用，退回 AO+PBR：' + ((err && err.message) || err));
         return null;
       })
     : Promise.resolve(null);
 
-  let gltf, hdr, ao;
+  let gltf, hdr, bake, ao = null;
   try {
-    const [g, h, a] = await Promise.all([gltfLoader.loadAsync(url), hdrLoader.loadAsync(envUrl), aoTask]);
+    const [g, h, b] = await Promise.all([gltfLoader.loadAsync(url), hdrLoader.loadAsync(envUrl), bakeTask]);
     gltf = g;
     hdr = h;
-    ao = a;
+    bake = b;
   } catch (err) {
 
     fail(ctx, opts, err);
     return;
   }
-  if (ctx.disposed) { disposeAoAssets(ao); return; }
-  ctx.ao = ao;
+  if (ctx.disposed) { disposeBakeAssets(bake); return; }
+  ctx.bake = bake || null;
+  ctx.bakeActive = !!(bake && bake.sets && bake.sets.length);
+
+  if (!ctx.bakeActive) {
+    const aoWanted = LOOK.ao && opts.ao !== false;
+    if (aoWanted) {
+      try {
+        ao = await loadAoAssets(resolveAssetBase(url, opts, 'ao', 'aoBase'));
+      } catch (err) {
+        console.warn('[AmpAnim] AO 资源不可用，跳过 AO：' + ((err && err.message) || err));
+        ao = null;
+      }
+      if (ctx.disposed) { disposeAoAssets(ao); return; }
+    }
+    ctx.ao = ao;
+  } else {
+    /* 烘焙直通显示：曝光用 bakeExposure（合成 pass 直接线性→sRGB，不再 ACES） */
+    renderer.toneMappingExposure = LOOK.bakeExposure;
+  }
 
   /* ---------------- HDRI → PMREM 环境反射 ---------------- */
   try {
@@ -265,6 +301,7 @@ async function boot(ctx) {
     setupModel(ctx, gltf);
     setupLights(ctx);
     setupGround(ctx);
+    if (ctx.bakeActive) setupBakeFloor(ctx);
     if (LOOK.post && ctx.opts.post !== false) setupPost(ctx);
   } catch (err) {
 
@@ -303,6 +340,12 @@ async function boot(ctx) {
     ao: ctx.ao,
     aoByMaterial: ctx.aoByMaterial,
     aoApplied: ctx.aoApplied,
+    bake: ctx.bake,
+    bakeMats: ctx.bakeMats,
+    bakeBinds: ctx.bakeBinds,
+    bakeFloor: ctx.bakeFloor,
+    bakeApplied: ctx.bakeApplied,
+    bakeActive: ctx.bakeActive,
     render: () => renderNow(ctx, ctx.frame),
     applyLook: (patch) => applyLook(ctx, patch),
   };
@@ -350,8 +393,13 @@ function setupModel(ctx, gltf) {
       visited.add(o.material);
       gradeMaterial(ctx, o);
     }
-    /* AO 必须接在 gradeMaterial 之后：材质被重调/替换成 MeshPhysicalMaterial 后，再把 aoMap 挂到最终材质上 */
-    applyAO(ctx, o);
+    /* 材质：先按原逻辑调校（降级路径 / 无烘焙贴图材质用）；全光照烘焙启用时换成无光照烘焙材质 */
+    if (ctx.bakeActive) {
+      if (!applyBake(ctx, o)) applyAO(ctx, o);
+    } else {
+      /* AO 必须接在 gradeMaterial 之后：材质被重调/替换成 MeshPhysicalMaterial 后，再把 aoMap 挂到最终材质上 */
+      applyAO(ctx, o);
+    }
   });
   if (!ctx.camNode && gltf.cameras && gltf.cameras.length) ctx.camNode = gltf.cameras[0];
   if (!ctx.camNode) throw new Error('AmpAnim: GLB 中未找到相机');
@@ -522,8 +570,254 @@ function gradeMaterial(ctx, mesh) {
   ctx.materials.set(src.name || name, { src, mat, name });
 }
 
+function resolveAssetBase(url, opts, sub, optKey) {
+  if (opts && typeof opts[optKey] === 'string' && opts[optKey]) return opts[optKey];
+  const clean = String(url || DEFAULT_URL).replace(/[?#].*$/, '');
+  const cut = clean.lastIndexOf('/');
+  return (cut >= 0 ? clean.slice(0, cut + 1) : '') + sub + '/';
+}
+
 /* ==========================================================================
-   Cycles 烘焙 AO 接入
+   Cycles 全光照 VDTM 烘焙接入（主路径）
+   --------------------------------------------------------------------------
+   · 资源：<glb 目录>/bake/bake_index.json + bake_uv.bin + <set>/bake_Material_XX.jpg
+     （opts.bake === false 关闭；opts.bakeBase 可覆盖目录）。
+   · 贴图是 Cycles 渲染的 AgX sRGB 显示值，RGB 三通道；UV 布局为 AOBake（与 ao/ao_uv.bin 相同），
+     运行时挂到 uv1，texture.channel = 1 + flipY = false 采样，原 TEXCOORD_0 不动。
+   · 材质换成无光照 MeshBasicMaterial，通过 onBeforeCompile 混合最多 3 套贴图
+     （uBakeW 逐帧 LUT 权重，覆盖灯光动画）；自建 RectArea/方向光只再用于接触阴影承接面，
+     对无光照烘焙材质不起作用（等效关闭 PBR 灯组）。
+   · 合成 pass 走直通模式（uToneMode = 1：线性曝光 → sRGB），不再叠加 ACES，避免二次色调映射。
+   · 任一环节失败 → 自动退回上一版「AO + PBR 灯组」路径。
+   ========================================================================== */
+/* 加载一张烘焙贴图（AgX sRGB 显示值）。uvChannel：机身件用 1（uv1 / AOBake 布局），地面用 0（自带 uv）。 */
+function loadBakeTexture(loader, href, name, uvChannel) {
+  return loader.loadAsync(href).then((tex) => {
+    tex.name = name;
+    tex.flipY = false;                        // 侧车 UV 为 glTF 约定（v 向下）
+    tex.channel = uvChannel;                  // 采样 uv1（机身）或 uv（地面）
+    tex.colorSpace = THREE.SRGBColorSpace;    // AgX 显示值：硬件 sRGB 解码到线性（进合成前）
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.generateMipmaps = true;
+    tex.needsUpdate = true;
+    return tex;
+  });
+}
+
+async function loadBakeAssets(base) {
+  const baseUrl = new URL(base, window.location.href);
+  const res = await fetch(new URL('bake_index.json', baseUrl).href);
+  if (!res.ok) throw new Error('bake_index.json HTTP ' + res.status);
+  const manifest = await res.json();
+  const uvRes = await fetch(new URL(manifest.uvBin || 'bake_uv.bin', baseUrl).href);
+  if (!uvRes.ok) throw new Error('bake_uv.bin HTTP ' + uvRes.status);
+  const uv = new Float32Array(await uvRes.arrayBuffer());
+
+  const materials = manifest.materials || {};
+  const names = Object.keys(materials);
+  const setDefs = Array.isArray(manifest.sets) ? manifest.sets : [];
+  if (!names.length || !setDefs.length) throw new Error('bake manifest empty');
+
+  const loader = new THREE.TextureLoader();
+  const sets = await Promise.all(setDefs.map(async (sd) => {
+    const textures = new Map();
+    const jobs = names.map(async (name) => {
+      const rec = materials[name];
+      let rel = rec && rec.tex;
+      if (rel && typeof rel === 'object') rel = rel[sd.name];
+      if (!rel) return;
+      try {
+        const tex = await loadBakeTexture(loader, new URL(rel, baseUrl).href, 'amp_bake_' + sd.name + '_' + name, 1);
+        textures.set(name, tex);
+      } catch (err) {
+        console.warn('[AmpAnim] bake 贴图加载失败：' + sd.name + '/' + name + ' ' + ((err && err.message) || err));
+      }
+    });
+    if (manifest.floor && manifest.floor.tex) {
+      const frel = manifest.floor.tex[sd.name];
+      if (frel) {
+        jobs.push(loadBakeTexture(loader, new URL(frel, baseUrl).href, 'amp_bake_' + sd.name + '_Floor', 0)
+          .catch((err) => { console.warn('[AmpAnim] 地面烘焙贴图加载失败：' + sd.name + ' ' + ((err && err.message) || err)); }));
+      }
+    }
+    const loaded = await Promise.all(jobs);
+    let floorTex = null;
+    if (manifest.floor && manifest.floor.tex) {
+      floorTex = loaded[names.length] || null;
+    }
+    return { name: sd.name, frames: sd.frames || [], textures, floorTex };
+  }));
+  let total = 0;
+  for (const s of sets) total += s.textures.size;
+  if (!total) throw new Error('bake textures none loaded');
+
+  /* 逐帧：3 个采样槽对应的套件索引 slots[f] + 权重 lut[f]（frame 0..96） */
+  const srcLut = Array.isArray(manifest.lut) ? manifest.lut : [];
+  const srcSlots = Array.isArray(manifest.slots) ? manifest.slots : [];
+  const nSets = sets.length;
+  const lut = new Float32Array(97 * 3);
+  const slots = new Int16Array(97 * 3);
+  for (let f = 0; f < 97; f++) {
+    const row = srcLut[f] || srcLut[Math.min(f, srcLut.length - 1)] || [1, 0, 0];
+    lut[f * 3] = Number(row[0]) || 0;
+    lut[f * 3 + 1] = Number(row[1]) || 0;
+    lut[f * 3 + 2] = Number(row[2]) || 0;
+    const srow = srcSlots[f] || srcSlots[Math.min(f, srcSlots.length - 1)] || [0, 0, 0];
+    for (let k = 0; k < 3; k++) {
+      const si = Number(srow[k]) || 0;
+      slots[f * 3 + k] = clamp(si, 0, nSets - 1);
+    }
+  }
+
+  /* 地面/背景：rect = [x0, x1, y0, y1]（Blender world x,y；glTF 世界 (x, 0, -y)） */
+  let floor = null;
+  if (manifest.floor && manifest.floor.rect) {
+    const ft = sets.map((s) => s.floorTex).filter(Boolean);
+    if (ft.length) {
+      const fb = sets.map((s) => s.floorTex || ft[0]);
+      floor = {
+        rect: manifest.floor.rect.slice(0, 4),
+        alphaFade: manifest.floor.alphaFade != null ? manifest.floor.alphaFade : 0.16,
+        texBySet: fb,
+      };
+    }
+  }
+  return { manifest, uv, sets, lut, slots, weights: { value: new THREE.Vector3(1, 0, 0) }, floor, base: baseUrl.href };
+}
+
+function disposeBakeAssets(bake) {
+  if (!bake) return;
+  if (bake.sets) {
+    for (const s of bake.sets) {
+      if (s.textures) {
+        for (const t of s.textures.values()) t.dispose();
+        s.textures.clear();
+      }
+      if (s.floorTex) { s.floorTex.dispose(); s.floorTex = null; }
+    }
+  }
+  if (bake.floor) {
+    if (bake.floor.texBySet) for (const t of bake.floor.texBySet) { if (t) t.dispose(); }
+    bake.floor = null;
+  }
+}
+
+/* 创建「三槽混合」无光照烘焙材质：map=槽0，uBakeT1/uBakeT2=槽1/2，uBakeW=共享逐帧权重。
+   贴图为 AgX sRGB（硬件解码到线性）；所有机身材质与地面共用同一个权重对象。
+   opts.floorFade > 0 时用于地面：transparent + 深度不写 + 四边 alpha 渐隐，叠在页面深色底上。 */
+function createBakeMixMaterial(ctx, name, texBySet, opts) {
+  opts = opts || {};
+  const bake = ctx.bake;
+  const n = texBySet.length;
+  const base = texBySet[0];
+  const uBakeT1 = { value: n > 1 ? texBySet[1] : base };
+  const uBakeT2 = { value: n > 2 ? texBySet[2] : base };
+  const uBakeW = bake.weights;
+  const floorFade = opts.floorFade || 0;
+  const isFloor = floorFade > 0;
+  const mat = new THREE.MeshBasicMaterial({
+    map: base,
+    color: 0xffffff,
+    transparent: isFloor,
+    depthWrite: !isFloor,
+    depthTest: true,
+    toneMapped: false,
+    fog: false,
+  });
+  mat.name = (isFloor ? 'baked_floor' : 'baked_') + name;
+  mat.userData = { ampBake: { uBakeT1, uBakeT2, uBakeW, texBySet, base, orig: opts.orig || null } };
+  const fadeCode = isFloor
+    ? '  float ampBakeEdge = min( min( vMapUv.x, 1.0 - vMapUv.x ), min( vMapUv.y, 1.0 - vMapUv.y ) );\n' +
+      '  diffuseColor.a *= smoothstep( 0.0, ' + floorFade.toFixed(4) + ', ampBakeEdge );\n'
+    : '';
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uBakeT1 = uBakeT1;
+    shader.uniforms.uBakeT2 = uBakeT2;
+    shader.uniforms.uBakeW = uBakeW;
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uBakeT1;\nuniform sampler2D uBakeT2;\nuniform vec3 uBakeW;')
+      .replace('#include <map_fragment>', `
+#ifdef USE_MAP
+  vec4 ampBakeSample = texture2D( map, vMapUv );
+  vec3 ampBakeColor = ampBakeSample.rgb * uBakeW.x
+                    + texture2D( uBakeT1, vMapUv ).rgb * uBakeW.y
+                    + texture2D( uBakeT2, vMapUv ).rgb * uBakeW.z;
+  diffuseColor.rgb *= ampBakeColor;
+${fadeCode}#endif
+`);
+  };
+  mat.customProgramCacheKey = () => (isFloor ? 'amp-baked-floor-v1' : 'amp-baked-v1');
+  return { mat, bind: { mat, texBySet, uBakeT1, uBakeT2, base } };
+}
+
+function applyBake(ctx, mesh) {
+  const bake = ctx.bake;
+  if (!bake || !mesh || !mesh.geometry) return false;
+  const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+  if (mats.length !== 1 || !mats[0]) return false;
+  const orig = mats[0];
+  const name = (orig.name || '').replace(/\.\d+$/, '');
+  const rec = bake.manifest.materials && bake.manifest.materials[name];
+  const texBySet = bake.sets.map((s) => (s.textures ? s.textures.get(name) : null) || null);
+  const first = texBySet.find(Boolean);
+  if (!rec || !first) return false;
+  for (let i = 0; i < texBySet.length; i++) if (!texBySet[i]) texBySet[i] = first;
+
+  const start = rec.uvOffset | 0;
+  const count = rec.count | 0;
+  if (start < 0 || count <= 0 || start + count * 2 > bake.uv.length) return false;
+  const geo = prepareAoGeometry(mesh.geometry, bake.uv.subarray(start, start + count * 2), count);
+  if (!geo) return false;
+  mesh.geometry = geo;
+
+  const maxAniso = Math.min(8, ctx.renderer.capabilities.getMaxAnisotropy());
+  for (const t of texBySet) t.anisotropy = maxAniso;
+
+  const built = createBakeMixMaterial(ctx, name, texBySet, { orig });
+  mesh.material = built.mat;
+  ctx.bakeMats.push(built.mat);
+  ctx.bakeBinds.push(built.bind);
+  ctx.bakeApplied++;
+  return true;
+}
+
+/* 地面/背景：把 manifest.floor 的矩形（Blender world x0..x1, y0..y1 → glTF (x, 0, -y)）做成 3D 地面 quad，
+   贴 Cycles 烘焙的地面贴图（含机身柔影、4 盏面光的灯池/反光），四边 alpha 渐隐叠到页面深色底上。 */
+function setupBakeFloor(ctx) {
+  const bake = ctx.bake;
+  const f = bake && bake.floor;
+  if (!f || !f.texBySet || !f.texBySet.length) return;
+  const x0 = f.rect[0], x1 = f.rect[1], y0 = f.rect[2], y1 = f.rect[3];
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([
+    x0, 0, -y0,   x1, 0, -y0,   x1, 0, -y1,   x0, 0, -y1,
+  ]), 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([
+    0, 1,   1, 1,   1, 0,   0, 0,
+  ]), 2));
+  geo.setIndex([0, 1, 2, 0, 2, 3]);
+  geo.computeBoundingSphere();
+  const texBySet = f.texBySet.slice();
+  const first = texBySet.find(Boolean);
+  for (let i = 0; i < texBySet.length; i++) if (!texBySet[i]) texBySet[i] = first;
+  const maxAniso = Math.min(8, ctx.renderer.capabilities.getMaxAnisotropy());
+  for (const t of texBySet) t.anisotropy = maxAniso;
+  const built = createBakeMixMaterial(ctx, 'Floor', texBySet, { floorFade: f.alphaFade });
+  const mesh = new THREE.Mesh(geo, built.mat);
+  mesh.name = 'bakeFloor';
+  mesh.frustumCulled = false;
+  mesh.matrixAutoUpdate = false;
+  ctx.scene.add(mesh);
+  ctx.bakeFloor = mesh;
+  ctx.bakeMats.push(built.mat);
+  ctx.bakeBinds.push(built.bind);
+}
+
+/* ==========================================================================
+   Cycles 烘焙 AO 接入（降级路径）
    --------------------------------------------------------------------------
    · 资源：<glb 目录>/ao/ao_index.json + ao_uv.bin + ao_Material_XX.jpg（可选 opts.aoBase 覆盖，
      opts.ao === false 关闭）。
@@ -535,13 +829,6 @@ function gradeMaterial(ctx, mesh) {
      额外通过 onBeforeCompile 在 aomap_fragment 之后按权重把 AO 乘进直接光漫反射/高光
      （RectAreaLight、方向光），权重见 LOOK.aoDirectDiffuse / LOOK.aoDirectSpecular。
    ========================================================================== */
-function resolveAoBase(url, opts) {
-  if (opts && typeof opts.aoBase === 'string' && opts.aoBase) return opts.aoBase;
-  const clean = String(url || DEFAULT_URL).replace(/[?#].*$/, '');
-  const cut = clean.lastIndexOf('/');
-  return (cut >= 0 ? clean.slice(0, cut + 1) : '') + 'ao/';
-}
-
 async function loadAoAssets(base) {
   const baseUrl = new URL(base, window.location.href);
   const res = await fetch(new URL('ao_index.json', baseUrl).href);
@@ -748,6 +1035,13 @@ function setupLights(ctx) {
 function setupGround(ctx) {
   const scene = ctx.scene;
 
+  /* 全光照烘焙模式：地面灯池 / 机身柔影已经烘进地面贴图（setupBakeFloor），不再叠加程序化接触阴影 */
+  if (ctx.bakeActive) {
+    ctx.contactShadow = null;
+    ctx.shadowCatcher = null;
+    return;
+  }
+
   /* 1) 径向椭圆接触阴影（程序化 alphaMap，中心深、边缘完全透明） */
   const S = 512;
   const cv = document.createElement('canvas');
@@ -873,6 +1167,7 @@ uniform float uBloomNarrow;
 uniform float uBloomWide;
 uniform float uCurve;
 uniform float uSaturation;
+uniform float uToneMode;     // 0 = ACES（PBR 路径） 1 = 直通（烘焙贴图已是 AgX 显示值）
 varying vec2 vUv;
 
 vec3 RRTAndODTFit(vec3 v) {
@@ -910,8 +1205,16 @@ void main() {
   vec3 bloom = (texture2D(tNarrow, vUv).rgb * uBloomNarrow + texture2D(tWide, vUv).rgb * uBloomWide) * uBloomStrength;
   /* 泛光只叠加在模型覆盖的像素上：alpha 不变，透明背景不会被 bloom 污染 */
   vec3 col = sc.rgb + bloom * sc.a;
-  col = acesFilmic(col);
-  col = srgbOETF(clamp(col, 0.0, 1.0));
+  if ( uToneMode > 0.5 ) {
+    /* 烘焙直通：sceneRT 里是 sRGB 解码后的线性值（贴图已是 AgX 显示结果；半透明地面像素是预乘色），
+       先还原直通色，再只乘曝光并编码回 sRGB，不再做 ACES，避免二次色调映射。 */
+    vec3 straight = sc.rgb / max( sc.a, 0.0001 );
+    col = clamp( straight * uExposure, 0.0, 1.0 );
+    col = srgbOETF( col );
+  } else {
+    col = acesFilmic( col );
+    col = srgbOETF( clamp( col, 0.0, 1.0 ) );
+  }
   /* 轻微 S 曲线：暗部/亮部两端不动，只压一点中间调，提升金属的“硬”质感 */
   vec3 c = clamp(col, 0.0, 1.0);
   c = c + uCurve * c * (1.0 - c) * (c - 0.5) * 4.0;
@@ -932,6 +1235,18 @@ const POST_PARAMS = {
   maxBright: 12.0,
 };
 
+/* 烘焙直通模式的后期参数：贴图是 AgX 显示值（线性域 0..1，一般 <0.6），阈值/强度都更低，只做轻微高光泛光 */
+const BAKED_POST_PARAMS = {
+  threshold: LOOK.bakeBloomThreshold,
+  knee: LOOK.bakeBloomKnee,
+  strength: LOOK.bakeBloomStrength,
+  narrow: LOOK.bakeBloomNarrow,
+  wide: LOOK.bakeBloomWide,
+  curve: LOOK.bakeCurve,
+  saturation: LOOK.bakeSaturation,
+  maxBright: 12.0,
+};
+
 function makeRT(w, h, halfFloat, samples, depthBuffer) {
   const rt = new THREE.WebGLRenderTarget(w, h, {
     type: halfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType,
@@ -948,7 +1263,7 @@ function makeRT(w, h, halfFloat, samples, depthBuffer) {
 }
 
 function setupPost(ctx) {
-  const params = Object.assign({}, POST_PARAMS);
+  const params = Object.assign({}, POST_PARAMS, ctx.bakeActive ? BAKED_POST_PARAMS : null);
   const p = {
     enabled: true,
     params,
@@ -987,12 +1302,13 @@ function setupPost(ctx) {
     tScene: { value: null },
     tNarrow: { value: null },
     tWide: { value: null },
-    uExposure: { value: LOOK.exposure },
+    uExposure: { value: ctx.bakeActive ? LOOK.bakeExposure : LOOK.exposure },
     uBloomStrength: { value: params.strength },
     uBloomNarrow: { value: params.narrow },
     uBloomWide: { value: params.wide },
     uCurve: { value: params.curve },
     uSaturation: { value: params.saturation },
+    uToneMode: { value: ctx.bakeActive ? 1 : 0 },
   });
   p.quad = new FullScreenQuad(p.brightMat);
 
@@ -1086,6 +1402,7 @@ function renderPost(ctx) {
   U(p.compMat, 'uBloomWide').value = prm.wide;
   U(p.compMat, 'uCurve').value = prm.curve;
   U(p.compMat, 'uSaturation').value = prm.saturation;
+  U(p.compMat, 'uToneMode').value = ctx.bakeActive ? 1 : 0;
   q.material = p.compMat;
   r.setRenderTarget(null);
   r.clear();
@@ -1120,6 +1437,39 @@ function applyPose(ctx, frame) {
   }
   if (ctx.mixer) ctx.mixer.setTime(t);
   ctx.root.updateMatrixWorld(true);
+
+  /* 烘焙贴图逐帧混合：按 LUT 权重 + 采样槽位绑定的套件贴图（多套覆盖灯光动画）。
+     调试时可用 _debug.applyLook({bakeMix:[a,b,c]}) 锁定权重。 */
+  if (ctx.bakeActive && ctx.bake) {
+    const bk = ctx.bake;
+    const f = clamp(frame, 1, FRAME1);
+    const i0 = Math.floor(f);
+    const i1 = Math.min(FRAME1, i0 + 1);
+    const ft = f - i0;
+    const a = i0 * 3; const b = i1 * 3;
+    if (bk.override) {
+      bk.weights.value.set(bk.override[0] || 0, bk.override[1] || 0, bk.override[2] || 0);
+    } else {
+      bk.weights.value.set(
+        bk.lut[a] * (1 - ft) + bk.lut[b] * ft,
+        bk.lut[a + 1] * (1 - ft) + bk.lut[b + 1] * ft,
+        bk.lut[a + 2] * (1 - ft) + bk.lut[b + 2] * ft
+      );
+    }
+    /* 槽位 → 套件索引（四舍五入到整数帧；交叉淡入淡出边界两侧权重为 0/1，切换无跳变） */
+    const rf = clamp(Math.round(f), 0, FRAME1) * 3;
+    const s0 = bk.slots[rf] | 0, s1 = bk.slots[rf + 1] | 0, s2 = bk.slots[rf + 2] | 0;
+    const key = s0 + ',' + s1 + ',' + s2;
+    if (bk._slotKey !== key) {
+      bk._slotKey = key;
+      for (const bd of ctx.bakeBinds) {
+        const tb = bd.texBySet;
+        bd.mat.map = tb[s0] || bd.base;
+        bd.uBakeT1.value = tb[s1] || bd.base;
+        bd.uBakeT2.value = tb[s2] || bd.base;
+      }
+    }
+  }
 
   const camNode = ctx.camNode;
   const cam = ctx.camera;
@@ -1250,6 +1600,12 @@ function disposeCtx(ctx) {
   if (ctx.aoByMaterial) ctx.aoByMaterial.clear();
   disposeAoAssets(ctx.ao);
   ctx.ao = null;
+  disposeBakeAssets(ctx.bake);
+  ctx.bake = null;
+  ctx.bakeActive = false;
+  if (ctx.bakeMats) ctx.bakeMats.length = 0;
+  if (ctx.bakeBinds) ctx.bakeBinds.length = 0;
+  ctx.bakeFloor = null;
   disposePost(ctx);
   if (ctx.envRT) ctx.envRT.dispose();
   if (ctx.renderer) {
@@ -1267,6 +1623,12 @@ function applyLook(ctx, patch) {
   if (patch.envRotation != null) ctx.scene.environmentRotation.y = patch.envRotation;
   if (patch.post && patch.post) Object.assign(ctx.post.params, patch.post);
   if (ctx.post && patch.postEnabled != null) ctx.post.enabled = !!patch.postEnabled;
+  if (ctx.bake) {
+    if (patch.bakeMix != null) {
+      if (patch.bakeMix === 'auto') ctx.bake.override = null;
+      else if (Array.isArray(patch.bakeMix)) ctx.bake.override = patch.bakeMix.slice(0, 3);
+    }
+  }
   if (patch.aoIntensity != null && ctx.aoByMaterial) {
     for (const m of ctx.aoByMaterial.values()) m.aoMapIntensity = patch.aoIntensity;
   }

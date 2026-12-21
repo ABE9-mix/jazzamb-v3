@@ -1,0 +1,1595 @@
+{
+ "version": 2,
+ "generator": "scripts/blend_bake_cycles.py",
+ "source": "data/blend/功放.blend",
+ "glb": "docs/assets/models/amp_anim.glb",
+ "method": "VDTM: Cycles AgX renders (4 area lights + floor + all specular) reprojected to bake UV layout per island",
+ "renderRes": [
+  1920,
+  1080
+ ],
+ "colorSpace": "srgb-display (AgX), load with colorSpace=SRGBColorSpace, flipY=false",
+ "uvBin": "bake_uv.bin",
+ "uvConvention": "gltf-uv (u right, v down), per-vertex in GLB vertex order; use with texture.channel=1 / flipY=false",
+ "sets": [
+  {
+   "name": "a",
+   "frames": [
+    1,
+    5,
+    9,
+    13,
+    17,
+    20
+   ],
+   "center": 9.0,
+   "dir": "a"
+  },
+  {
+   "name": "b",
+   "frames": [
+    20,
+    24,
+    28,
+    32,
+    35
+   ],
+   "center": 27.0,
+   "dir": "b"
+  },
+  {
+   "name": "c",
+   "frames": [
+    35,
+    39,
+    43,
+    47,
+    50,
+    54
+   ],
+   "center": 44.0,
+   "dir": "c"
+  },
+  {
+   "name": "d",
+   "frames": [
+    54,
+    58,
+    62,
+    66,
+    69
+   ],
+   "center": 61.0,
+   "dir": "d"
+  },
+  {
+   "name": "e",
+   "frames": [
+    69,
+    73,
+    77,
+    81,
+    84
+   ],
+   "center": 76.0,
+   "dir": "e"
+  },
+  {
+   "name": "f",
+   "frames": [
+    84,
+    87,
+    90,
+    93,
+    96
+   ],
+   "center": 90.0,
+   "dir": "f"
+  }
+ ],
+ "slots": [
+  [
+   0,
+   0,
+   0
+  ],
+  [
+   0,
+   0,
+   0
+  ],
+  [
+   0,
+   0,
+   0
+  ],
+  [
+   0,
+   0,
+   0
+  ],
+  [
+   0,
+   0,
+   0
+  ],
+  [
+   0,
+   0,
+   0
+  ],
+  [
+   0,
+   0,
+   0
+  ],
+  [
+   0,
+   0,
+   0
+  ],
+  [
+   0,
+   0,
+   0
+  ],
+  [
+   0,
+   0,
+   0
+  ],
+  [
+   0,
+   0,
+   0
+  ],
+  [
+   0,
+   0,
+   0
+  ],
+  [
+   0,
+   0,
+   0
+  ],
+  [
+   0,
+   0,
+   0
+  ],
+  [
+   0,
+   0,
+   0
+  ],
+  [
+   0,
+   0,
+   0
+  ],
+  [
+   0,
+   1,
+   0
+  ],
+  [
+   0,
+   1,
+   0
+  ],
+  [
+   0,
+   1,
+   0
+  ],
+  [
+   0,
+   1,
+   0
+  ],
+  [
+   0,
+   1,
+   0
+  ],
+  [
+   1,
+   0,
+   1
+  ],
+  [
+   1,
+   0,
+   1
+  ],
+  [
+   1,
+   0,
+   1
+  ],
+  [
+   1,
+   0,
+   1
+  ],
+  [
+   1,
+   1,
+   1
+  ],
+  [
+   1,
+   1,
+   1
+  ],
+  [
+   1,
+   1,
+   1
+  ],
+  [
+   1,
+   1,
+   1
+  ],
+  [
+   1,
+   1,
+   1
+  ],
+  [
+   1,
+   1,
+   1
+  ],
+  [
+   1,
+   2,
+   1
+  ],
+  [
+   1,
+   2,
+   1
+  ],
+  [
+   1,
+   2,
+   1
+  ],
+  [
+   1,
+   2,
+   1
+  ],
+  [
+   1,
+   2,
+   1
+  ],
+  [
+   2,
+   1,
+   2
+  ],
+  [
+   2,
+   1,
+   2
+  ],
+  [
+   2,
+   1,
+   2
+  ],
+  [
+   2,
+   1,
+   2
+  ],
+  [
+   2,
+   2,
+   2
+  ],
+  [
+   2,
+   2,
+   2
+  ],
+  [
+   2,
+   2,
+   2
+  ],
+  [
+   2,
+   2,
+   2
+  ],
+  [
+   2,
+   2,
+   2
+  ],
+  [
+   2,
+   2,
+   2
+  ],
+  [
+   2,
+   2,
+   2
+  ],
+  [
+   2,
+   2,
+   2
+  ],
+  [
+   2,
+   2,
+   2
+  ],
+  [
+   2,
+   2,
+   2
+  ],
+  [
+   2,
+   3,
+   2
+  ],
+  [
+   2,
+   3,
+   2
+  ],
+  [
+   2,
+   3,
+   2
+  ],
+  [
+   2,
+   3,
+   2
+  ],
+  [
+   2,
+   3,
+   2
+  ],
+  [
+   3,
+   2,
+   3
+  ],
+  [
+   3,
+   2,
+   3
+  ],
+  [
+   3,
+   2,
+   3
+  ],
+  [
+   3,
+   2,
+   3
+  ],
+  [
+   3,
+   3,
+   3
+  ],
+  [
+   3,
+   3,
+   3
+  ],
+  [
+   3,
+   3,
+   3
+  ],
+  [
+   3,
+   3,
+   3
+  ],
+  [
+   3,
+   3,
+   3
+  ],
+  [
+   3,
+   3,
+   3
+  ],
+  [
+   3,
+   4,
+   3
+  ],
+  [
+   3,
+   4,
+   3
+  ],
+  [
+   3,
+   4,
+   3
+  ],
+  [
+   3,
+   4,
+   3
+  ],
+  [
+   3,
+   4,
+   3
+  ],
+  [
+   4,
+   3,
+   4
+  ],
+  [
+   4,
+   3,
+   4
+  ],
+  [
+   4,
+   3,
+   4
+  ],
+  [
+   4,
+   3,
+   4
+  ],
+  [
+   4,
+   4,
+   4
+  ],
+  [
+   4,
+   4,
+   4
+  ],
+  [
+   4,
+   4,
+   4
+  ],
+  [
+   4,
+   4,
+   4
+  ],
+  [
+   4,
+   4,
+   4
+  ],
+  [
+   4,
+   4,
+   4
+  ],
+  [
+   4,
+   5,
+   4
+  ],
+  [
+   4,
+   5,
+   4
+  ],
+  [
+   4,
+   5,
+   4
+  ],
+  [
+   4,
+   5,
+   4
+  ],
+  [
+   4,
+   5,
+   4
+  ],
+  [
+   5,
+   4,
+   5
+  ],
+  [
+   5,
+   4,
+   5
+  ],
+  [
+   5,
+   4,
+   5
+  ],
+  [
+   5,
+   4,
+   5
+  ],
+  [
+   5,
+   5,
+   5
+  ],
+  [
+   5,
+   5,
+   5
+  ],
+  [
+   5,
+   5,
+   5
+  ],
+  [
+   5,
+   5,
+   5
+  ],
+  [
+   5,
+   5,
+   5
+  ],
+  [
+   5,
+   5,
+   5
+  ],
+  [
+   5,
+   5,
+   5
+  ],
+  [
+   5,
+   5,
+   5
+  ]
+ ],
+ "lut": [
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   0.972,
+   0.028,
+   0.0
+  ],
+  [
+   0.896,
+   0.104,
+   0.0
+  ],
+  [
+   0.784,
+   0.216,
+   0.0
+  ],
+  [
+   0.648,
+   0.352,
+   0.0
+  ],
+  [
+   0.5,
+   0.5,
+   0.0
+  ],
+  [
+   0.648,
+   0.352,
+   0.0
+  ],
+  [
+   0.784,
+   0.216,
+   0.0
+  ],
+  [
+   0.896,
+   0.104,
+   0.0
+  ],
+  [
+   0.972,
+   0.028,
+   0.0
+  ],
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   0.972,
+   0.028,
+   0.0
+  ],
+  [
+   0.896,
+   0.104,
+   0.0
+  ],
+  [
+   0.784,
+   0.216,
+   0.0
+  ],
+  [
+   0.648,
+   0.352,
+   0.0
+  ],
+  [
+   0.5,
+   0.5,
+   0.0
+  ],
+  [
+   0.648,
+   0.352,
+   0.0
+  ],
+  [
+   0.784,
+   0.216,
+   0.0
+  ],
+  [
+   0.896,
+   0.104,
+   0.0
+  ],
+  [
+   0.972,
+   0.028,
+   0.0
+  ],
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   0.972,
+   0.028,
+   0.0
+  ],
+  [
+   0.896,
+   0.104,
+   0.0
+  ],
+  [
+   0.784,
+   0.216,
+   0.0
+  ],
+  [
+   0.648,
+   0.352,
+   0.0
+  ],
+  [
+   0.5,
+   0.5,
+   0.0
+  ],
+  [
+   0.648,
+   0.352,
+   0.0
+  ],
+  [
+   0.784,
+   0.216,
+   0.0
+  ],
+  [
+   0.896,
+   0.104,
+   0.0
+  ],
+  [
+   0.972,
+   0.028,
+   0.0
+  ],
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   0.972,
+   0.028,
+   0.0
+  ],
+  [
+   0.896,
+   0.104,
+   0.0
+  ],
+  [
+   0.784,
+   0.216,
+   0.0
+  ],
+  [
+   0.648,
+   0.352,
+   0.0
+  ],
+  [
+   0.5,
+   0.5,
+   0.0
+  ],
+  [
+   0.648,
+   0.352,
+   0.0
+  ],
+  [
+   0.784,
+   0.216,
+   0.0
+  ],
+  [
+   0.896,
+   0.104,
+   0.0
+  ],
+  [
+   0.972,
+   0.028,
+   0.0
+  ],
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   0.972,
+   0.028,
+   0.0
+  ],
+  [
+   0.896,
+   0.104,
+   0.0
+  ],
+  [
+   0.784,
+   0.216,
+   0.0
+  ],
+  [
+   0.648,
+   0.352,
+   0.0
+  ],
+  [
+   0.5,
+   0.5,
+   0.0
+  ],
+  [
+   0.648,
+   0.352,
+   0.0
+  ],
+  [
+   0.784,
+   0.216,
+   0.0
+  ],
+  [
+   0.896,
+   0.104,
+   0.0
+  ],
+  [
+   0.972,
+   0.028,
+   0.0
+  ],
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   1.0,
+   0.0,
+   0.0
+  ]
+ ],
+ "materials": {
+  "Material_0": {
+   "size": 256,
+   "uvOffset": 0,
+   "count": 336,
+   "mesh": "Mesh_0",
+   "object": "Extruded.015",
+   "tex": {
+    "a": "a/bake_Material_0.jpg",
+    "b": "b/bake_Material_0.jpg",
+    "c": "c/bake_Material_0.jpg",
+    "d": "d/bake_Material_0.jpg",
+    "e": "e/bake_Material_0.jpg",
+    "f": "f/bake_Material_0.jpg"
+   }
+  },
+  "Material_1": {
+   "size": 256,
+   "uvOffset": 672,
+   "count": 336,
+   "mesh": "Mesh_1",
+   "object": "Extruded.014",
+   "tex": {
+    "a": "a/bake_Material_1.jpg",
+    "b": "b/bake_Material_1.jpg",
+    "c": "c/bake_Material_1.jpg",
+    "d": "d/bake_Material_1.jpg",
+    "e": "e/bake_Material_1.jpg",
+    "f": "f/bake_Material_1.jpg"
+   }
+  },
+  "Material_2": {
+   "size": 256,
+   "uvOffset": 20568,
+   "count": 324,
+   "mesh": "Mesh_2",
+   "object": "Extruded.012",
+   "tex": {
+    "a": "a/bake_Material_2.jpg",
+    "b": "b/bake_Material_2.jpg",
+    "c": "c/bake_Material_2.jpg",
+    "d": "d/bake_Material_2.jpg",
+    "e": "e/bake_Material_2.jpg",
+    "f": "f/bake_Material_2.jpg"
+   }
+  },
+  "Material_3": {
+   "size": 256,
+   "uvOffset": 40116,
+   "count": 324,
+   "mesh": "Mesh_3",
+   "object": "Extruded.013",
+   "tex": {
+    "a": "a/bake_Material_3.jpg",
+    "b": "b/bake_Material_3.jpg",
+    "c": "c/bake_Material_3.jpg",
+    "d": "d/bake_Material_3.jpg",
+    "e": "e/bake_Material_3.jpg",
+    "f": "f/bake_Material_3.jpg"
+   }
+  },
+  "Material_4": {
+   "size": 1024,
+   "uvOffset": 43380,
+   "count": 852,
+   "mesh": "Mesh_4",
+   "object": "Extruded.010",
+   "tex": {
+    "a": "a/bake_Material_4.jpg",
+    "b": "b/bake_Material_4.jpg",
+    "c": "c/bake_Material_4.jpg",
+    "d": "d/bake_Material_4.jpg",
+    "e": "e/bake_Material_4.jpg",
+    "f": "f/bake_Material_4.jpg"
+   }
+  },
+  "Material_5": {
+   "size": 512,
+   "uvOffset": 45084,
+   "count": 504,
+   "mesh": "Mesh_5",
+   "object": "Solid.006",
+   "tex": {
+    "a": "a/bake_Material_5.jpg",
+    "b": "b/bake_Material_5.jpg",
+    "c": "c/bake_Material_5.jpg",
+    "d": "d/bake_Material_5.jpg",
+    "e": "e/bake_Material_5.jpg",
+    "f": "f/bake_Material_5.jpg"
+   }
+  },
+  "Material_6": {
+   "size": 512,
+   "uvOffset": 46092,
+   "count": 444,
+   "mesh": "Mesh_6",
+   "object": "Extruded.008",
+   "tex": {
+    "a": "a/bake_Material_6.jpg",
+    "b": "b/bake_Material_6.jpg",
+    "c": "c/bake_Material_6.jpg",
+    "d": "d/bake_Material_6.jpg",
+    "e": "e/bake_Material_6.jpg",
+    "f": "f/bake_Material_6.jpg"
+   }
+  },
+  "Material_7": {
+   "size": 256,
+   "uvOffset": 46980,
+   "count": 336,
+   "mesh": "Mesh_7",
+   "object": "Extruded.016",
+   "tex": {
+    "a": "a/bake_Material_7.jpg",
+    "b": "b/bake_Material_7.jpg",
+    "c": "c/bake_Material_7.jpg",
+    "d": "d/bake_Material_7.jpg",
+    "e": "e/bake_Material_7.jpg",
+    "f": "f/bake_Material_7.jpg"
+   }
+  },
+  "Material_8": {
+   "size": 256,
+   "uvOffset": 47652,
+   "count": 336,
+   "mesh": "Mesh_8",
+   "object": "Extruded.019",
+   "tex": {
+    "a": "a/bake_Material_8.jpg",
+    "b": "b/bake_Material_8.jpg",
+    "c": "c/bake_Material_8.jpg",
+    "d": "d/bake_Material_8.jpg",
+    "e": "e/bake_Material_8.jpg",
+    "f": "f/bake_Material_8.jpg"
+   }
+  },
+  "Material_9": {
+   "size": 256,
+   "uvOffset": 48324,
+   "count": 336,
+   "mesh": "Mesh_9",
+   "object": "Extruded.018",
+   "tex": {
+    "a": "a/bake_Material_9.jpg",
+    "b": "b/bake_Material_9.jpg",
+    "c": "c/bake_Material_9.jpg",
+    "d": "d/bake_Material_9.jpg",
+    "e": "e/bake_Material_9.jpg",
+    "f": "f/bake_Material_9.jpg"
+   }
+  },
+  "Material_10": {
+   "size": 256,
+   "uvOffset": 1344,
+   "count": 336,
+   "mesh": "Mesh_10",
+   "object": "Extruded.017",
+   "tex": {
+    "a": "a/bake_Material_10.jpg",
+    "b": "b/bake_Material_10.jpg",
+    "c": "c/bake_Material_10.jpg",
+    "d": "d/bake_Material_10.jpg",
+    "e": "e/bake_Material_10.jpg",
+    "f": "f/bake_Material_10.jpg"
+   }
+  },
+  "Material_11": {
+   "size": 1024,
+   "uvOffset": 2016,
+   "count": 852,
+   "mesh": "Mesh_11",
+   "object": "Extruded.011",
+   "tex": {
+    "a": "a/bake_Material_11.jpg",
+    "b": "b/bake_Material_11.jpg",
+    "c": "c/bake_Material_11.jpg",
+    "d": "d/bake_Material_11.jpg",
+    "e": "e/bake_Material_11.jpg",
+    "f": "f/bake_Material_11.jpg"
+   }
+  },
+  "Material_12": {
+   "size": 512,
+   "uvOffset": 3720,
+   "count": 486,
+   "mesh": "Mesh_12",
+   "object": "Solid.005",
+   "tex": {
+    "a": "a/bake_Material_12.jpg",
+    "b": "b/bake_Material_12.jpg",
+    "c": "c/bake_Material_12.jpg",
+    "d": "d/bake_Material_12.jpg",
+    "e": "e/bake_Material_12.jpg",
+    "f": "f/bake_Material_12.jpg"
+   }
+  },
+  "Material_13": {
+   "size": 512,
+   "uvOffset": 4692,
+   "count": 300,
+   "mesh": "Mesh_13",
+   "object": "Extruded.009",
+   "tex": {
+    "a": "a/bake_Material_13.jpg",
+    "b": "b/bake_Material_13.jpg",
+    "c": "c/bake_Material_13.jpg",
+    "d": "d/bake_Material_13.jpg",
+    "e": "e/bake_Material_13.jpg",
+    "f": "f/bake_Material_13.jpg"
+   }
+  },
+  "Material_14": {
+   "size": 512,
+   "uvOffset": 5292,
+   "count": 324,
+   "mesh": "Mesh_14",
+   "object": "Extruded.020",
+   "tex": {
+    "a": "a/bake_Material_14.jpg",
+    "b": "b/bake_Material_14.jpg",
+    "c": "c/bake_Material_14.jpg",
+    "d": "d/bake_Material_14.jpg",
+    "e": "e/bake_Material_14.jpg",
+    "f": "f/bake_Material_14.jpg"
+   }
+  },
+  "Material_15": {
+   "size": 512,
+   "uvOffset": 5940,
+   "count": 324,
+   "mesh": "Mesh_15",
+   "object": "Extruded.007",
+   "tex": {
+    "a": "a/bake_Material_15.jpg",
+    "b": "b/bake_Material_15.jpg",
+    "c": "c/bake_Material_15.jpg",
+    "d": "d/bake_Material_15.jpg",
+    "e": "e/bake_Material_15.jpg",
+    "f": "f/bake_Material_15.jpg"
+   }
+  },
+  "Material_16": {
+   "size": 512,
+   "uvOffset": 6588,
+   "count": 132,
+   "mesh": "Mesh_16",
+   "object": "Solid_79",
+   "tex": {
+    "a": "a/bake_Material_16.jpg",
+    "b": "b/bake_Material_16.jpg",
+    "c": "c/bake_Material_16.jpg",
+    "d": "d/bake_Material_16.jpg",
+    "e": "e/bake_Material_16.jpg",
+    "f": "f/bake_Material_16.jpg"
+   }
+  },
+  "Material_17": {
+   "size": 1024,
+   "uvOffset": 6852,
+   "count": 1512,
+   "mesh": "Mesh_17",
+   "object": "Solid_62",
+   "tex": {
+    "a": "a/bake_Material_17.jpg",
+    "b": "b/bake_Material_17.jpg",
+    "c": "c/bake_Material_17.jpg",
+    "d": "d/bake_Material_17.jpg",
+    "e": "e/bake_Material_17.jpg",
+    "f": "f/bake_Material_17.jpg"
+   }
+  },
+  "Material_18": {
+   "size": 1024,
+   "uvOffset": 9876,
+   "count": 4182,
+   "mesh": "Mesh_18",
+   "object": "Solid_66",
+   "tex": {
+    "a": "a/bake_Material_18.jpg",
+    "b": "b/bake_Material_18.jpg",
+    "c": "c/bake_Material_18.jpg",
+    "d": "d/bake_Material_18.jpg",
+    "e": "e/bake_Material_18.jpg",
+    "f": "f/bake_Material_18.jpg"
+   }
+  },
+  "Material_19": {
+   "size": 1024,
+   "uvOffset": 18240,
+   "count": 1164,
+   "mesh": "Mesh_19",
+   "object": "Extruded.002",
+   "tex": {
+    "a": "a/bake_Material_19.jpg",
+    "b": "b/bake_Material_19.jpg",
+    "c": "c/bake_Material_19.jpg",
+    "d": "d/bake_Material_19.jpg",
+    "e": "e/bake_Material_19.jpg",
+    "f": "f/bake_Material_19.jpg"
+   }
+  },
+  "Material_20": {
+   "size": 512,
+   "uvOffset": 21216,
+   "count": 720,
+   "mesh": "Mesh_20",
+   "object": "Solid_121",
+   "tex": {
+    "a": "a/bake_Material_20.jpg",
+    "b": "b/bake_Material_20.jpg",
+    "c": "c/bake_Material_20.jpg",
+    "d": "d/bake_Material_20.jpg",
+    "e": "e/bake_Material_20.jpg",
+    "f": "f/bake_Material_20.jpg"
+   }
+  },
+  "Material_21": {
+   "size": 512,
+   "uvOffset": 22656,
+   "count": 2778,
+   "mesh": "Mesh_21",
+   "object": "Solid_146",
+   "tex": {
+    "a": "a/bake_Material_21.jpg",
+    "b": "b/bake_Material_21.jpg",
+    "c": "c/bake_Material_21.jpg",
+    "d": "d/bake_Material_21.jpg",
+    "e": "e/bake_Material_21.jpg",
+    "f": "f/bake_Material_21.jpg"
+   }
+  },
+  "Material_22": {
+   "size": 256,
+   "uvOffset": 28212,
+   "count": 1368,
+   "mesh": "Mesh_22",
+   "object": "Solid_125",
+   "tex": {
+    "a": "a/bake_Material_22.jpg",
+    "b": "b/bake_Material_22.jpg",
+    "c": "c/bake_Material_22.jpg",
+    "d": "d/bake_Material_22.jpg",
+    "e": "e/bake_Material_22.jpg",
+    "f": "f/bake_Material_22.jpg"
+   }
+  },
+  "Material_23": {
+   "size": 256,
+   "uvOffset": 30948,
+   "count": 576,
+   "mesh": "Mesh_23",
+   "object": "Solid_137",
+   "tex": {
+    "a": "a/bake_Material_23.jpg",
+    "b": "b/bake_Material_23.jpg",
+    "c": "c/bake_Material_23.jpg",
+    "d": "d/bake_Material_23.jpg",
+    "e": "e/bake_Material_23.jpg",
+    "f": "f/bake_Material_23.jpg"
+   }
+  },
+  "Material_24": {
+   "size": 256,
+   "uvOffset": 32100,
+   "count": 576,
+   "mesh": "Mesh_24",
+   "object": "Solid.001",
+   "tex": {
+    "a": "a/bake_Material_24.jpg",
+    "b": "b/bake_Material_24.jpg",
+    "c": "c/bake_Material_24.jpg",
+    "d": "d/bake_Material_24.jpg",
+    "e": "e/bake_Material_24.jpg",
+    "f": "f/bake_Material_24.jpg"
+   }
+  },
+  "Material_25": {
+   "size": 256,
+   "uvOffset": 33252,
+   "count": 576,
+   "mesh": "Mesh_25",
+   "object": "Solid.002",
+   "tex": {
+    "a": "a/bake_Material_25.jpg",
+    "b": "b/bake_Material_25.jpg",
+    "c": "c/bake_Material_25.jpg",
+    "d": "d/bake_Material_25.jpg",
+    "e": "e/bake_Material_25.jpg",
+    "f": "f/bake_Material_25.jpg"
+   }
+  },
+  "Material_26": {
+   "size": 256,
+   "uvOffset": 34404,
+   "count": 576,
+   "mesh": "Mesh_26",
+   "object": "Solid.003",
+   "tex": {
+    "a": "a/bake_Material_26.jpg",
+    "b": "b/bake_Material_26.jpg",
+    "c": "c/bake_Material_26.jpg",
+    "d": "d/bake_Material_26.jpg",
+    "e": "e/bake_Material_26.jpg",
+    "f": "f/bake_Material_26.jpg"
+   }
+  },
+  "Material_27": {
+   "size": 256,
+   "uvOffset": 35556,
+   "count": 576,
+   "mesh": "Mesh_27",
+   "object": "Solid.004",
+   "tex": {
+    "a": "a/bake_Material_27.jpg",
+    "b": "b/bake_Material_27.jpg",
+    "c": "c/bake_Material_27.jpg",
+    "d": "d/bake_Material_27.jpg",
+    "e": "e/bake_Material_27.jpg",
+    "f": "f/bake_Material_27.jpg"
+   }
+  },
+  "Material_28": {
+   "size": 256,
+   "uvOffset": 36708,
+   "count": 1368,
+   "mesh": "Mesh_28",
+   "object": "Solid_142",
+   "tex": {
+    "a": "a/bake_Material_28.jpg",
+    "b": "b/bake_Material_28.jpg",
+    "c": "c/bake_Material_28.jpg",
+    "d": "d/bake_Material_28.jpg",
+    "e": "e/bake_Material_28.jpg",
+    "f": "f/bake_Material_28.jpg"
+   }
+  },
+  "Material_29": {
+   "size": 256,
+   "uvOffset": 39444,
+   "count": 336,
+   "mesh": "Mesh_29",
+   "object": "Extruded.003",
+   "tex": {
+    "a": "a/bake_Material_29.jpg",
+    "b": "b/bake_Material_29.jpg",
+    "c": "c/bake_Material_29.jpg",
+    "d": "d/bake_Material_29.jpg",
+    "e": "e/bake_Material_29.jpg",
+    "f": "f/bake_Material_29.jpg"
+   }
+  },
+  "Material_30": {
+   "size": 256,
+   "uvOffset": 40764,
+   "count": 336,
+   "mesh": "Mesh_30",
+   "object": "Extruded.004",
+   "tex": {
+    "a": "a/bake_Material_30.jpg",
+    "b": "b/bake_Material_30.jpg",
+    "c": "c/bake_Material_30.jpg",
+    "d": "d/bake_Material_30.jpg",
+    "e": "e/bake_Material_30.jpg",
+    "f": "f/bake_Material_30.jpg"
+   }
+  },
+  "Material_31": {
+   "size": 256,
+   "uvOffset": 41436,
+   "count": 324,
+   "mesh": "Mesh_31",
+   "object": "Extruded.005",
+   "tex": {
+    "a": "a/bake_Material_31.jpg",
+    "b": "b/bake_Material_31.jpg",
+    "c": "c/bake_Material_31.jpg",
+    "d": "d/bake_Material_31.jpg",
+    "e": "e/bake_Material_31.jpg",
+    "f": "f/bake_Material_31.jpg"
+   }
+  },
+  "Material_32": {
+   "size": 256,
+   "uvOffset": 42084,
+   "count": 324,
+   "mesh": "Mesh_32",
+   "object": "Extruded.001",
+   "tex": {
+    "a": "a/bake_Material_32.jpg",
+    "b": "b/bake_Material_32.jpg",
+    "c": "c/bake_Material_32.jpg",
+    "d": "d/bake_Material_32.jpg",
+    "e": "e/bake_Material_32.jpg",
+    "f": "f/bake_Material_32.jpg"
+   }
+  },
+  "Material_33": {
+   "size": 512,
+   "uvOffset": 42732,
+   "count": 324,
+   "mesh": "Mesh_33",
+   "object": "Extruded.021",
+   "tex": {
+    "a": "a/bake_Material_33.jpg",
+    "b": "b/bake_Material_33.jpg",
+    "c": "c/bake_Material_33.jpg",
+    "d": "d/bake_Material_33.jpg",
+    "e": "e/bake_Material_33.jpg",
+    "f": "f/bake_Material_33.jpg"
+   }
+  }
+ },
+ "floor": {
+  "rect": [
+   -4.0,
+   4.5,
+   -3.5,
+   5.0
+  ],
+  "size": 2048,
+  "tex": {
+   "a": "a/bake_Floor.jpg",
+   "b": "b/bake_Floor.jpg",
+   "c": "c/bake_Floor.jpg",
+   "d": "d/bake_Floor.jpg",
+   "e": "e/bake_Floor.jpg",
+   "f": "f/bake_Floor.jpg"
+  },
+  "alphaFade": 0.16
+ },
+ "totalBytes": 2743961
+}
