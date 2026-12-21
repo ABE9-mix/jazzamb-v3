@@ -274,24 +274,28 @@ h1,h2,h3,h4{color:var(--md-on-surface);font-weight:600;line-height:1.2;letter-sp
 
 /* ---------- 右侧进度轨（M3 progress + 步骤标签） ---------- */
 .stage-rail{
-  position:absolute;right:28px;top:50%;transform:translateY(-50%);z-index:23;
+  position:fixed;right:28px;top:50%;transform:translateY(-50%);z-index:45;
   display:flex;align-items:stretch;gap:var(--sp-3);pointer-events:none;
 }
-.rail-track{position:relative;width:4px;height:120px;border-radius:var(--shape-full);background:var(--md-surface-container-highest);overflow:hidden}
+.rail-track{position:relative;width:4px;height:auto;border-radius:var(--shape-full);background:var(--md-surface-container-highest);overflow:hidden}
 .rail-fill{
   position:absolute;inset:0;border-radius:var(--shape-full);background:var(--md-primary);
   transform-origin:top;transform:scaleY(var(--p,0));
 }
 .rail-labels{
-  display:flex;flex-direction:column;justify-content:space-between;align-items:flex-end;height:120px;
+  display:flex;flex-direction:column;justify-content:space-between;align-items:flex-end;height:auto;gap:6px;
   font-size:var(--fs-12);line-height:1;letter-spacing:.04em;color:var(--md-on-surface-variant);
   font-variant-numeric:tabular-nums;
 }
-.rail-labels span{
+.rail-labels .rail-item{
   display:inline-flex;align-items:center;justify-content:center;height:24px;padding:0 var(--sp-2);
-  border-radius:var(--shape-sm);background:rgba(21,26,33,.86);transition:background-color .3s var(--ease),color .3s var(--ease);
+  border:0;border-radius:var(--shape-sm);background:rgba(21,26,33,.86);color:inherit;
+  font:inherit;letter-spacing:inherit;font-variant-numeric:inherit;cursor:pointer;pointer-events:auto;
+  transition:background-color .3s var(--ease),color .3s var(--ease);
 }
-.rail-labels span.is-on{background:var(--md-primary-container);color:var(--md-on-primary-container);font-weight:600}
+.rail-labels .rail-item:hover{background:var(--md-surface-container-high)}
+.rail-labels .rail-item.is-on{background:var(--md-primary-container);color:var(--md-on-primary-container);font-weight:600}
+.rail-labels .rail-item:focus-visible{outline:2px solid var(--md-primary);outline-offset:2px}
 
 /* ---------- 载入 / 降级状态（M3 小提示条） ---------- */
 .stage-status{
@@ -979,15 +983,6 @@ body[data-scene="listen"] .scene-listen{
       </div>
     </header>
 
-    <aside class="stage-rail" aria-hidden="true">
-      <div class="rail-track"><i class="rail-fill"></i></div>
-      <div class="rail-labels">
-        <span data-rail="hero" class="is-on">01</span>
-        <span data-rail="idea">02</span>
-        <span data-rail="listen">03</span>
-      </div>
-    </aside>
-
     <div class="stage-status" id="stageStatus" role="status" aria-live="polite">
       <i aria-hidden="true"></i><span id="stageStatusText">正在布置舞台</span>
     </div>
@@ -1082,6 +1077,18 @@ body[data-scene="listen"] .scene-listen{
 <!-- ======================================================================
      04+ · 文档流（Material 3 tonal surfaces / cards）
      ====================================================================== -->
+<aside class="stage-rail" aria-label="章节导航">
+  <div class="rail-track" aria-hidden="true"><i class="rail-fill"></i></div>
+  <div class="rail-labels">
+    <button type="button" class="rail-item is-on" data-rail="hero" data-goto="top" aria-label="01 封面">01</button>
+    <button type="button" class="rail-item" data-rail="idea" data-goto="idea" aria-label="02 理念">02</button>
+    <button type="button" class="rail-item" data-rail="listen" data-goto="listen" aria-label="03 试听">03</button>
+    <button type="button" class="rail-item" data-rail="mechanism" data-goto="mechanism" aria-label="04 机制与循环">04</button>
+    <button type="button" class="rail-item" data-rail="scenes" data-goto="scenes" aria-label="05 场景与界面">05</button>
+    <button type="button" class="rail-item" data-rail="download" data-goto="download" aria-label="06 下载">06</button>
+  </div>
+</aside>
+
 <main class="site-main" id="main">
 
   <!-- 04 · 机制与循环 -->
@@ -1424,7 +1431,10 @@ body[data-scene="listen"] .scene-listen{
     idea: stage.querySelector(".scene-idea"),
     listen: stage.querySelector(".scene-listen")
   };
-  var railItems = Array.prototype.slice.call(stage.querySelectorAll(".rail-labels span"));
+  var railItems = Array.prototype.slice.call(document.querySelectorAll(".rail-labels [data-rail]"));
+  var railEl = document.querySelector(".stage-rail");
+  var railActiveKey = "";
+  var railSections = ["mechanism", "scenes", "download"];
   var navItems = Array.prototype.slice.call(stage.querySelectorAll(".nav-links a[data-goto]"));
   var activeScene = "";
   var lastCssP = -1;
@@ -1444,9 +1454,6 @@ body[data-scene="listen"] .scene-listen{
       var el = scenes[key];
       if (el) el.setAttribute("aria-hidden", key === name ? "false" : "true");
     });
-    railItems.forEach(function (el) {
-      el.classList.toggle("is-on", el.getAttribute("data-rail") === name);
-    });
     navItems.forEach(function (el) {
       el.classList.toggle("is-active", el.getAttribute("data-goto") === name);
     });
@@ -1459,6 +1466,30 @@ body[data-scene="listen"] .scene-listen{
     if (Math.abs(p - lastCssP) > 0.0004) {
       lastCssP = p;
       stage.style.setProperty("--p", p.toFixed(4));
+    }
+  }
+
+  /* 右侧导航（01–06）：舞台内按场景，舞台滚出后按 04/05/06 区块位置；进度轨 = 整页滚动进度 */
+  function updateRail(p, rect) {
+    if (!railItems.length) return;
+    var key;
+    if (rect.bottom > window.innerHeight * 0.35) {
+      key = p < SCENE_HERO_END ? "hero" : (p < SCENE_IDEA_END ? "idea" : "listen");
+    } else {
+      key = "mechanism";
+      var mid = window.innerHeight * 0.42;
+      for (var i = 0; i < railSections.length; i++) {
+        var sec = document.getElementById(railSections[i]);
+        if (sec && sec.getBoundingClientRect().top <= mid) key = railSections[i];
+      }
+    }
+    if (key !== railActiveKey) {
+      railActiveKey = key;
+      railItems.forEach(function (el) { el.classList.toggle("is-on", el.getAttribute("data-rail") === key); });
+    }
+    if (railEl) {
+      var max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      railEl.style.setProperty("--p", Math.min(1, Math.max(0, window.scrollY / max)).toFixed(4));
     }
   }
 
@@ -1605,6 +1636,7 @@ body[data-scene="listen"] .scene-listen{
     var p = clamp(-rect.top / range, 0, 1);
     currentP = p;
     applyUi(p);
+    updateRail(p, rect);
     if (!ampReady || !inStage) return;
 
     targetFrame = frameFor(p);
@@ -1622,7 +1654,7 @@ body[data-scene="listen"] .scene-listen{
     }
     var dt = lastT ? Math.min(0.05, Math.max(0.001, (now - lastT) / 1000)) : 0.016;
     lastT = now;
-    var k = 1 - Math.exp(-15 * dt);
+    var k = 1 - Math.exp(-32 * dt);
     shownFrame += (targetFrame - shownFrame) * k;
     if (Math.abs(targetFrame - shownFrame) < 0.015) shownFrame = targetFrame;
     drawFrame(shownFrame);
@@ -1656,7 +1688,7 @@ body[data-scene="listen"] .scene-listen{
     return rect.top < window.innerHeight && rect.bottom > 0;
   }
   var snapAnimId = 0;
-  function snapEase(t) { return t * t * (3 - 2 * t); }   /* smoothstep 3t^2-2t^3（参考 scroll.js） */
+  function snapEase(t) { var u = 1 - t; return 1 - u * u * u; }   /* easeOutCubic：起始就有速度，滚轮一触发立刻起步 */
   function snapJump(target) {
     var y = Math.round(stage.offsetTop + getRange() * target);
     var from = window.scrollY;
@@ -1673,6 +1705,7 @@ body[data-scene="listen"] .scene-listen{
       if (myId !== snapAnimId) return;
       var t = Math.min(1, (now - t0) / dur);
       window.scrollTo(0, from + (y - from) * snapEase(t));
+      schedule();
       if (t < 1) requestAnimationFrame(step);
       else { window.scrollTo(0, y); wheelLockUntil = performance.now() + 120; }
     }
@@ -1724,7 +1757,7 @@ body[data-scene="listen"] .scene-listen{
     else if (target === "start") scrollToY(stageTop + range * 0.44);
     else if (target === "idea") scrollToY(stageTop + range * 0.46);
     else if (target === "listen") scrollToY(stageTop + range * 0.92);
-    else if (target === "mechanism" || target === "download") {
+    else if (target === "mechanism" || target === "scenes" || target === "download") {
       var sec = document.getElementById(target);
       if (sec) scrollToY(sec.getBoundingClientRect().top + window.pageYOffset);
     }
