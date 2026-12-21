@@ -329,7 +329,7 @@ body[data-scene="listen"] .scene-listen{
 
 /* ---------- 01 封面 ---------- */
 .scene-hero::before{
-  background:linear-gradient(180deg,rgba(7,9,13,.9) 0%,rgba(7,9,13,.5) 22%,rgba(7,9,13,0) 46%,rgba(7,9,13,0) 74%,rgba(7,9,13,.86) 100%);
+  background:linear-gradient(180deg,rgba(7,9,13,.9) 0%,rgba(7,9,13,.5) 22%,rgba(7,9,13,0) 46%);
 }
 .hero-top{
   display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--gap);align-items:end;
@@ -1010,30 +1010,30 @@ body[data-scene="listen"] .scene-listen{
   }
 }
 
-/* 01 地面透视副标题：两行（作者 / 项目名），低透明度、只在 01 场景里（随 scene-hero 显隐） */
-.scene-hero .hero-ground{
-  position:absolute;left:50%;bottom:34px;transform:translateX(-50%);z-index:4;
-  pointer-events:none;text-align:center;white-space:nowrap;
+/* 01 地面透视副标题：两行巨字铺满模型底部→页面底部的空间；位于 3D 画布下层，模型会压住它 */
+#stageView > .hero-ground{
+  position:absolute;left:0;right:0;bottom:0;height:62vh;z-index:1;
+  display:flex;align-items:flex-end;justify-content:center;overflow:hidden;
+  pointer-events:none;opacity:0;visibility:hidden;
+  transition:opacity .35s var(--ease);
+  --hg-scale:3.8;--hg-tilt:26deg;--hg-persp:1200px;
 }
-.scene-hero .hero-ground-in{
-  display:flex;flex-direction:column;align-items:center;gap:4px;
-  transform:perspective(640px) rotateX(56deg) scale(1.8);transform-origin:50% 100%;
-  color:rgba(232,238,248,.42);
-  text-shadow:0 0 18px rgba(0,0,0,.7);
+#stage[data-scene="hero"] #stageView > .hero-ground{opacity:1;visibility:visible}
+#stageView > .hero-ground .hero-ground-in{
+  display:flex;flex-direction:column;align-items:center;gap:0;
+  transform-origin:50% 100%;
+  transform:perspective(var(--hg-persp)) rotateX(var(--hg-tilt)) scale(var(--hg-scale));
+  white-space:nowrap;color:rgba(232,238,248,.30);
+  text-shadow:0 0 22px rgba(0,0,0,.55);
 }
-.scene-hero .hero-ground .hg-author{
-  font-size:var(--fs-h2);line-height:1.02;font-weight:800;letter-spacing:.66em;text-indent:.66em;text-transform:uppercase;
+#stageView > .hero-ground .hg-author,
+#stageView > .hero-ground .hg-project{
+  font-size:var(--fs-h2);line-height:1.12;font-weight:800;letter-spacing:.05em;text-transform:uppercase;
 }
-.scene-hero .hero-ground .hg-project{
-  font-family:inherit;font-size:var(--fs-quote);line-height:1.12;font-weight:800;letter-spacing:.56em;text-indent:.56em;text-transform:uppercase;
-  color:rgba(232,163,61,.62);
-}
+#stageView > .hero-ground .hg-project{color:rgba(232,163,61,.42)}
 
 @media (max-width:680px){
-  .scene-hero .hero-ground{bottom:20px}
-  .scene-hero .hero-ground-in{transform:perspective(520px) rotateX(56deg) scale(0.95)}
-  .scene-hero .hero-ground .hg-author{font-size:var(--fs-quote);letter-spacing:.34em;text-indent:.34em}
-  .scene-hero .hero-ground .hg-project{font-size:var(--fs-14);letter-spacing:.42em;text-indent:.42em}
+  #stageView > .hero-ground{height:40vh;--hg-scale:1.4;--hg-tilt:30deg;--hg-persp:700px}
 }
 </style>
 </head>
@@ -1065,6 +1065,13 @@ body[data-scene="listen"] .scene-listen{
            onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src=this.src.replace(/\.webp$/,'.jpg');}" />
     </div>
 
+    <div class="hero-ground" aria-label="作者 kenzakiABE9 · 项目 jazzamb-v3">
+      <div class="hero-ground-in">
+        <span class="hg-author">kenzakiABE9</span>
+        <span class="hg-project">jazzamb-v3</span>
+      </div>
+    </div>
+
     <canvas id="ampCanvas" aria-hidden="true"></canvas>
 
     
@@ -1088,13 +1095,7 @@ body[data-scene="listen"] .scene-listen{
         </div>
       </div>
     
-      <div class="hero-ground" aria-label="作者 kenzakiABE9 · 项目 jazzamb-v3">
-        <div class="hero-ground-in">
-          <span class="hg-author">kenzakiABE9</span>
-          <span class="hg-project">jazzamb-v3</span>
-        </div>
-      </div>
-    </section>
+</section>
 
     <!-- 02 · 理念（单块完成：Why jazz） -->
     <section class="scene scene-idea" id="idea" data-panel="idea" aria-labelledby="ideaTitle" aria-hidden="true">
