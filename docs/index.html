@@ -360,14 +360,19 @@ body[data-scene="listen"] .scene-listen{
   width:min(560px,calc(100% - var(--pad) * 2));
   display:flex;flex-direction:column;gap:var(--sp-3);
 }
+/* 02 Why jazz 图块：主陈述块（2px 琥珀竖线 + 大号 Why jazz 标签 + 20px 正文）—— 与右上细线列表式说明点区分 */
 .scene-idea .why-card{
   position:static;left:auto;top:auto;transform:none;width:auto;
-  padding:22px 26px 24px;border-radius:var(--shape-2xl);
-  background:rgba(21,26,33,.95);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);
-  box-shadow:var(--elev-3);
+  padding:2px 0 2px 24px;border-left:2px solid var(--md-primary);
+  border-radius:0;background:transparent;
+  box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;
 }
-.scene-idea .why-card .eyebrow{margin-bottom:var(--sp-3)}
-.scene-idea .why-body{font-size:var(--fs-16);line-height:1.6;font-weight:300;color:var(--md-on-surface-variant);max-width:30em;text-wrap:pretty}
+.scene-idea .why-card .eyebrow{margin-bottom:16px}
+.scene-idea .why-card .eyebrow > span:last-child{
+  font-size:var(--fs-quote);line-height:1.05;font-weight:600;letter-spacing:-.01em;
+  color:var(--md-on-surface);text-shadow:0 2px 12px rgba(0,0,0,.5);
+}
+.scene-idea .why-body{font-size:var(--fs-20);line-height:1.55;font-weight:300;color:rgba(230,235,242,.75);max-width:22em;text-wrap:pretty;text-shadow:0 1px 10px rgba(0,0,0,.45)}
 /* 说明点：右上角，线性线框风格（透明底 + 细线），与主界面填充卡片刻意拉开差距 */
 .scene-idea .pillar-list{
   position:absolute; right:var(--pad); top:100px; width:min(372px, 31vw);
@@ -760,7 +765,7 @@ body[data-scene="listen"] .scene-listen{
   .scene-idea .why-stack{position:static;left:auto;right:auto;top:auto;bottom:auto;transform:none;width:auto;
     max-height:none;overflow:visible;padding:0 var(--pad);gap:10px;border-radius:0;background:transparent;
     -webkit-backdrop-filter:none;backdrop-filter:none;margin-bottom:12px}
-  .scene-idea .why-card{padding:0;background:transparent;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;border-radius:0;max-height:none;overflow:visible}
+  .scene-idea .why-card{padding:2px 0 2px 16px;border-left:2px solid var(--md-primary);background:transparent;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;border-radius:0;max-height:none;overflow:visible}
   .scene-idea .pillar-list{position:static;right:auto;top:auto;width:auto;padding:0 var(--pad)}
   .scene-idea .pillar{padding:11px 0 12px;background:transparent;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;border-radius:0}
 
@@ -817,7 +822,7 @@ body[data-scene="listen"] .scene-listen{
 
 /* 矮屏桌面：收紧 02 卡片内边距，why-stack 仍贴 top 100 */
 @media (max-height:820px) and (min-width:681px){
-  .scene-idea .why-card{padding:22px 24px}
+  .scene-idea .why-card{padding:2px 0 2px 22px}
   .scene-idea .why-card .eyebrow{margin-bottom:var(--sp-2)}
   .scene-idea .pillar{padding:var(--sp-3) 0}
 }
