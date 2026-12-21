@@ -52,13 +52,23 @@ PREVIEW_DIR = ROOT / "data" / "blend" / "vdtm_preview"
 STATS_JSON = ROOT / "data" / "blend" / "vdtm_stats.json"
 
 # 机身贴图分辨率（UV 布局同 AO 轮，分辨率独立）
+# 机身贴图分辨率（UV 布局同 AO 轮，分辨率独立；按 hero f1 / f72 / f96 三机位屏幕占比分级）
+#   · 2048：顶面/前脸上带/下裙/旋钮/左右翼（三机位里画面占比最大的 5 块）
+#   · 1024：下裙左右块、侧窗玻璃、面板铬条、显示窗
+#   · 512 ：显示窗 7 枚按键 + 黄铜点缀；  · 256：底脚、背部两条（相机路径看不到）
 SIZE_OVERRIDES = {
-    "Material_17": 1024, "Material_18": 1024, "Material_19": 1024,
-    "Material_4": 1024, "Material_11": 1024,
-    "Material_6": 512, "Material_13": 512,
-    "Material_5": 512, "Material_12": 512, "Material_15": 512, "Material_16": 512,
-    "Material_20": 512, "Material_21": 512, "Material_14": 512, "Material_33": 512,
-    "Material_22": 256, "Material_28": 256, "Material_23": 256,
+    "Material_17": 2048, "Material_18": 2048, "Material_19": 2048,
+    "Material_4": 2048, "Material_11": 2048,
+    "Material_6": 1024, "Material_13": 1024,
+    "Material_5": 1024, "Material_12": 1024,
+    "Material_20": 1024, "Material_21": 1024,
+    "Material_22": 512, "Material_23": 512, "Material_24": 512, "Material_25": 512,
+    "Material_26": 512, "Material_27": 512, "Material_28": 512,
+    "Material_14": 512, "Material_33": 512,
+    "Material_0": 256, "Material_1": 256, "Material_2": 256, "Material_3": 256,
+    "Material_7": 256, "Material_8": 256, "Material_9": 256, "Material_10": 256,
+    "Material_29": 256, "Material_30": 256, "Material_31": 256, "Material_32": 256,
+    "Material_15": 256, "Material_16": 256,
     "Floor": 2048,
 }
 
@@ -81,9 +91,9 @@ def parse_args():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     opts = {
         "sets": DEFAULT_SETS,
-        "res": "1920x1080",
+        "res": "2560x1440",
         "samples": 128,
-        "quality": 88,
+        "quality": 86,
         "scale": 1.0,
         "crossfade": 5.0,      # 相邻两套件交叉淡入淡出的半宽（帧）
         "reuse": False,

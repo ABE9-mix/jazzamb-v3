@@ -186,6 +186,20 @@ h1,h2,h3,h4{color:var(--md-on-surface);font-weight:600;line-height:1.2;letter-sp
 }
 #stage[data-amp="ready"] #ampCanvas{opacity:1}
 
+/* 降级：三张 Cycles 渲染静帧（对应 3 个关键帧），代替 3D 层 */
+.stage-stills{
+  position:absolute;inset:0;z-index:1;pointer-events:none;
+  opacity:0;visibility:hidden;transition:opacity .6s var(--ease);
+}
+.stage-stills .stage-still{
+  position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 58%;
+  opacity:0;transition:opacity .35s var(--ease);
+}
+#stage[data-amp="fallback"] .stage-stills{opacity:1;visibility:visible}
+#stage[data-amp="fallback"][data-scene="hero"] .stage-still[data-still="hero"],
+#stage[data-amp="fallback"][data-scene="idea"] .stage-still[data-still="idea"],
+#stage[data-amp="fallback"][data-scene="listen"] .stage-still[data-still="listen"]{opacity:1}
+
 /* 降级：3D 不可用时的静态功放剪影 */
 .stage-fallback{
   position:absolute;inset:0;z-index:1;display:grid;place-items:center;
@@ -289,8 +303,8 @@ h1,h2,h3,h4{color:var(--md-on-surface);font-weight:600;line-height:1.2;letter-sp
 }
 .stage-status i{width:8px;height:8px;border-radius:50%;background:var(--md-primary);flex:none;animation:statusPulse 1.8s ease-in-out infinite}
 #stage[data-amp="ready"] .stage-status{opacity:0;visibility:hidden;transition:opacity .4s var(--ease),visibility 0s linear .4s}
-#stage[data-amp="error"] .stage-status i{animation:none;opacity:.8}
-#stage[data-amp="error"] .stage-status{color:var(--md-on-surface)}
+#stage[data-amp="error"] .stage-status i,#stage[data-amp="fallback"] .stage-status i{animation:none;opacity:.8}
+#stage[data-amp="error"] .stage-status,#stage[data-amp="fallback"] .stage-status{color:var(--md-on-surface)}
 
 /* ---------- 场景层与切换 ---------- */
 .scene{
@@ -341,7 +355,7 @@ body[data-scene="listen"] .scene-listen{
 }
 .hero-bottom{
   position:absolute;left:var(--pad);right:var(--pad);bottom:28px;
-  display:flex;align-items:flex-end;justify-content:space-between;gap:var(--sp-6);
+  display:flex;align-items:flex-end;justify-content:flex-end;gap:var(--sp-6);
 }
 .hero-meta{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:var(--sp-2)}
 .hero-meta li{
@@ -937,6 +951,15 @@ body[data-scene="listen"] .scene-listen{
       </div>
     </div>
 
+    <div class="stage-stills" aria-hidden="true">
+      <img class="stage-still" data-still="hero" src="assets/img/fallback/f01.webp" alt="" decoding="async"
+           onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src=this.src.replace(/\.webp$/,'.jpg');}" />
+      <img class="stage-still" data-still="idea" src="assets/img/fallback/f72.webp" alt="" decoding="async" loading="lazy"
+           onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src=this.src.replace(/\.webp$/,'.jpg');}" />
+      <img class="stage-still" data-still="listen" src="assets/img/fallback/f96.webp" alt="" decoding="async" loading="lazy"
+           onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src=this.src.replace(/\.webp$/,'.jpg');}" />
+    </div>
+
     <canvas id="ampCanvas" aria-hidden="true"></canvas>
 
     <header class="stage-nav">
@@ -983,10 +1006,6 @@ body[data-scene="listen"] .scene-listen{
           <p class="hero-claim">不播放歌单。<br>让一支爵士乐队，<br>为这间房即兴。</p>
         </div>
         <div class="hero-bottom">
-          <a class="fab fab--primary scroll-cue" href="#idea" data-goto="start" aria-label="向下滚动，进入理念">
-            <span>向下滚动</span>
-            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4L12 20M6 14L12 20L18 14"/></svg>
-          </a>
           <ul class="hero-meta" aria-label="核心参数">
             <li><b>72</b> 小节完整曲式</li>
             <li><b>5</b> 声部独立通道</li>
@@ -1468,8 +1487,46 @@ body[data-scene="listen"] .scene-listen{
     if (ampReady || ampFailed) return;
     ampFailed = true;
     if (failTimer) { clearTimeout(failTimer); failTimer = 0; }
-    stage.dataset.amp = "error";
-    if (statusText) statusText.textContent = "3D 预览未载入 · 静态示意";
+    if (pollTimer) { clearInterval(pollTimer); pollTimer = 0; }
+    stage.dataset.amp = "fallback";
+    if (statusText) statusText.textContent = "静态预览 · 3D 已停用";
+  }
+
+  /* ---------- 客户端能力评估：无 WebGL / 软件渲染（无 GPU 加速）/ 省流 / 低内存 → 直接走渲染图 ---------- */
+  var force3D = false, forceFallback = false;
+  try {
+    var q = new URLSearchParams(window.location.search);
+    force3D = q.get("force3d") === "1";
+    forceFallback = q.get("fallback") === "1";
+  } catch (e2) {}
+  function gpuLooksOk() {
+    try {
+      var tc = document.createElement("canvas");
+      var gl = tc.getContext("webgl2") || tc.getContext("webgl");
+      if (!gl) return false;
+      var ext = gl.getExtension("WEBGL_debug_renderer_info");
+      var rn = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || "") : "";
+      if (/swiftshader|llvmpipe|softpipe|software|basic render/i.test(rn)) return false;
+      if (navigator.connection && navigator.connection.saveData) return false;
+      if (typeof navigator.deviceMemory === "number" && navigator.deviceMemory > 0 && navigator.deviceMemory < 2) return false;
+      return true;
+    } catch (e3) { return false; }
+  }
+  var allow3D = force3D ? true : (forceFallback ? false : gpuLooksOk());
+  var slowDraws = 0, drawSamples = 0;
+
+  /* 已就绪后若连续几帧渲染过慢（低端集显/被限频），降级成静帧，不再占用主线程 */
+  function degradeToStills() {
+    if (!allow3D || force3D) return;
+    ampReady = false;
+    ampFailed = true;
+    if (failTimer) { clearTimeout(failTimer); failTimer = 0; }
+    if (pollTimer) { clearInterval(pollTimer); pollTimer = 0; }
+    stage.dataset.amp = "fallback";
+    if (statusText) statusText.textContent = "静态预览 · 3D 已停用";
+    if (window.AmpAnim && typeof window.AmpAnim.dispose === "function") {
+      try { window.AmpAnim.dispose(); } catch (e4) {}
+    }
   }
 
   window.addEventListener("ampanim-ready", markReady);
@@ -1479,7 +1536,7 @@ body[data-scene="listen"] .scene-listen{
     markError();
   });
 
-  if (ampApi && typeof ampApi.mount === "function") {
+  if (allow3D && ampApi && typeof ampApi.mount === "function") {
     try {
       ampApi.mount(canvas, {
         url: "assets/models/amp_anim.glb",
@@ -1509,6 +1566,7 @@ body[data-scene="listen"] .scene-listen{
     var api = window.AmpAnim || ampApi;
     if (!api) return;
     var f = clamp(frame, 1, 96);
+    var t0 = (allow3D && !force3D) ? performance.now() : 0;
     try {
       if (capi === "setFrame" && typeof api.setFrame === "function") api.setFrame(f);
       else if (typeof api.scrub === "function") api.scrub((f - 1) / 95);
@@ -1516,6 +1574,15 @@ body[data-scene="listen"] .scene-listen{
       else if (typeof api.setFrame === "function") api.setFrame(f);
     } catch (err) {
       markError();
+      return;
+    }
+    if (t0) {
+      var cost = performance.now() - t0;
+      drawSamples++;
+      if (drawSamples > 2) {
+        if (cost > 200) slowDraws++; else slowDraws = Math.max(0, slowDraws - 1);
+        if (slowDraws >= 3) degradeToStills();
+      }
     }
   }
 

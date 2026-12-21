@@ -5,8 +5,8 @@
  "glb": "docs/assets/models/amp_anim.glb",
  "method": "VDTM: Cycles AgX renders (4 area lights + floor + all specular) reprojected to bake UV layout per island",
  "renderRes": [
-  1920,
-  1080
+  2560,
+  1440
  ],
  "colorSpace": "srgb-display (AgX), load with colorSpace=SRGBColorSpace, flipY=false",
  "uvBin": "bake_uv.bin",
@@ -1123,7 +1123,7 @@
    }
   },
   "Material_4": {
-   "size": 1024,
+   "size": 2048,
    "uvOffset": 43380,
    "count": 852,
    "mesh": "Mesh_4",
@@ -1138,7 +1138,7 @@
    }
   },
   "Material_5": {
-   "size": 512,
+   "size": 1024,
    "uvOffset": 45084,
    "count": 504,
    "mesh": "Mesh_5",
@@ -1153,7 +1153,7 @@
    }
   },
   "Material_6": {
-   "size": 512,
+   "size": 1024,
    "uvOffset": 46092,
    "count": 444,
    "mesh": "Mesh_6",
@@ -1228,7 +1228,7 @@
    }
   },
   "Material_11": {
-   "size": 1024,
+   "size": 2048,
    "uvOffset": 2016,
    "count": 852,
    "mesh": "Mesh_11",
@@ -1243,7 +1243,7 @@
    }
   },
   "Material_12": {
-   "size": 512,
+   "size": 1024,
    "uvOffset": 3720,
    "count": 486,
    "mesh": "Mesh_12",
@@ -1258,7 +1258,7 @@
    }
   },
   "Material_13": {
-   "size": 512,
+   "size": 1024,
    "uvOffset": 4692,
    "count": 300,
    "mesh": "Mesh_13",
@@ -1288,7 +1288,7 @@
    }
   },
   "Material_15": {
-   "size": 512,
+   "size": 256,
    "uvOffset": 5940,
    "count": 324,
    "mesh": "Mesh_15",
@@ -1303,7 +1303,7 @@
    }
   },
   "Material_16": {
-   "size": 512,
+   "size": 256,
    "uvOffset": 6588,
    "count": 132,
    "mesh": "Mesh_16",
@@ -1318,7 +1318,7 @@
    }
   },
   "Material_17": {
-   "size": 1024,
+   "size": 2048,
    "uvOffset": 6852,
    "count": 1512,
    "mesh": "Mesh_17",
@@ -1333,7 +1333,7 @@
    }
   },
   "Material_18": {
-   "size": 1024,
+   "size": 2048,
    "uvOffset": 9876,
    "count": 4182,
    "mesh": "Mesh_18",
@@ -1348,7 +1348,7 @@
    }
   },
   "Material_19": {
-   "size": 1024,
+   "size": 2048,
    "uvOffset": 18240,
    "count": 1164,
    "mesh": "Mesh_19",
@@ -1363,7 +1363,7 @@
    }
   },
   "Material_20": {
-   "size": 512,
+   "size": 1024,
    "uvOffset": 21216,
    "count": 720,
    "mesh": "Mesh_20",
@@ -1378,7 +1378,7 @@
    }
   },
   "Material_21": {
-   "size": 512,
+   "size": 1024,
    "uvOffset": 22656,
    "count": 2778,
    "mesh": "Mesh_21",
@@ -1393,7 +1393,7 @@
    }
   },
   "Material_22": {
-   "size": 256,
+   "size": 512,
    "uvOffset": 28212,
    "count": 1368,
    "mesh": "Mesh_22",
@@ -1408,7 +1408,7 @@
    }
   },
   "Material_23": {
-   "size": 256,
+   "size": 512,
    "uvOffset": 30948,
    "count": 576,
    "mesh": "Mesh_23",
@@ -1423,7 +1423,7 @@
    }
   },
   "Material_24": {
-   "size": 256,
+   "size": 512,
    "uvOffset": 32100,
    "count": 576,
    "mesh": "Mesh_24",
@@ -1438,7 +1438,7 @@
    }
   },
   "Material_25": {
-   "size": 256,
+   "size": 512,
    "uvOffset": 33252,
    "count": 576,
    "mesh": "Mesh_25",
@@ -1453,7 +1453,7 @@
    }
   },
   "Material_26": {
-   "size": 256,
+   "size": 512,
    "uvOffset": 34404,
    "count": 576,
    "mesh": "Mesh_26",
@@ -1468,7 +1468,7 @@
    }
   },
   "Material_27": {
-   "size": 256,
+   "size": 512,
    "uvOffset": 35556,
    "count": 576,
    "mesh": "Mesh_27",
@@ -1483,7 +1483,7 @@
    }
   },
   "Material_28": {
-   "size": 256,
+   "size": 512,
    "uvOffset": 36708,
    "count": 1368,
    "mesh": "Mesh_28",
@@ -1591,7 +1591,7 @@
   },
   "alphaFade": 0.16
  },
- "totalBytes": 2755263,
+ "totalBytes": 6492282,
  "camera": {
   "format": "[px,py,pz,qx,qy,qz,qw] x 96 (frame 1..96), glTF/three world, camera -Z forward +Y up",
   "fovY": 22.9,

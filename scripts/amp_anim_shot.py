@@ -39,6 +39,10 @@ async def main():
     ap.add_argument("--no-reload", action="store_true", help="不刷新页面，直接对当前页面截图")
     ap.add_argument("--ready-timeout", type=float, default=60.0)
     ap.add_argument("--settle", type=float, default=0.35, help="每帧渲染后等待合成器出图的时间（秒）")
+    ap.add_argument("--wait-bg", type=float, default=90.0,
+                    help="等运行时后台渐进加载的其余烘焙套件全部就绪的最长秒数（0=不等；运行时无渐进加载时自动跳过）")
+    ap.add_argument("--dpr", type=float, default=0.0,
+                    help="可选：重新 mount 并固定 DPR（同时关闭自适应 DPR，如 1.5）；0=沿用页面自身 mount")
     args = ap.parse_args()
 
     frames = [int(round(float(x))) for x in args.frames.split(",") if x.strip()]
@@ -166,6 +170,32 @@ async def main():
             if val:
                 ready = True
                 break
+
+        # 可选：固定 DPR 重新 mount（关闭自适应 DPR，保证截图清晰度可复现）
+        if ready and args.dpr > 0:
+            await ev("(function(){var c=document.querySelector('canvas'); if(!c) return 0;"
+                     "AmpAnim.mount(c,{url:'assets/models/amp_anim.glb',env:'assets/env/studio_small_08_1k.hdr',dpr:%s,adaptiveDpr:false}); return 1;})()" % args.dpr)
+            deadline2 = time.monotonic() + args.ready_timeout
+            while time.monotonic() < deadline2:
+                await pump(0.4)
+                if await ev("!!(window.AmpAnim && AmpAnim.ready === true)"):
+                    break
+            print("remount dpr=%s -> ready=%s" % (args.dpr, await ev("!!(window.AmpAnim && AmpAnim.ready === true)")))
+
+        # 渐进加载运行时：等后台套件全部就绪（否则 72/96 帧仍用首屏套件顶替，画面不对）
+        if ready and args.wait_bg > 0:
+            t_bg = time.monotonic()
+            bg_state = None
+            while time.monotonic() - t_bg < args.wait_bg:
+                await pump(0.4)
+                bg_state = await ev(
+                    "(function(){try{var d=window.AmpAnim&&AmpAnim._debug; if(!d||!d.bake) return 'no-bake';"
+                    "var s=d.bakeStats?d.bakeStats():null; var bg=s&&s.bg; if(bg) return bg.allLoaded?'done':('bg '+bg.done+'/'+bg.total);"
+                    "if(d.bake._bgAllLoaded) return 'done'; return 'waiting';}catch(e){return 'err';}})()"
+                )
+                if bg_state in ("done", "no-bake", "err"):
+                    break
+            print("bake sets: %s (%.1fs)" % (bg_state, time.monotonic() - t_bg))
 
         state = await ev("JSON.stringify({ready: !!(window.AmpAnim && AmpAnim.ready), frame: window.AmpAnim && AmpAnim.frame, "
                          "progress: window.AmpAnim && AmpAnim.progress, clips: window.AmpAnim && AmpAnim.animations, "

@@ -13,7 +13,13 @@
      把 功放.blend 里 4 盏面光的直接照明/高光/阴影、金属本色与视角相关反射、地面灯池与柔影，
      沿相机动画逐关键帧用 Cycles 渲染（AgX）后反投影进 AOBake UV 布局的 6 套贴图 + 1 套地面贴图。
      运行时按逐帧 LUT 在相邻两套间混合（还原 1..96 的灯光动画），用无光照材质直通显示
-     （合成 pass 跳过 ACES，只做曝光 + sRGB 编码），等效关闭自建 PBR 灯组；地面贴图带 alpha 渐隐。
+     （合成 pass 跳过 ACES，只做曝光 + sRGB 编码），等效关闭自建 PBR 灯组。
+     · 渐进加载：首屏只加载 manifest/uv + 当前帧必需套件（frame 1 → a 套）+ GLB，不请求 HDRI、
+       不建 PBR 灯组/阴影贴图；ready 出首帧后其余套件以 4 并发在后台空闲时段加载并预上传，
+       到达后自动合并替换；未加载套件按中心帧距离用最近已加载套替代（权重不变，等价归一到可用套）。
+     · 贴图各向异性 8x（min(8, maxAnisotropy)）+ 三线性 mipmap，保证低俯角首屏清晰。
+     · 自适应 DPR：连续 3 帧渲染耗时超预算（同步 >48ms 或 rAF 出帧间隔 >46ms）时按
+       2.0→1.5→1.25→1.0 阶梯降一档并重绘；正常机器不触发，opts.dpr 显式指定时默认不启用。
    · 降级路径（bake 资源不可用 / opts.bake === false）：HDRI(PMREM) + 6 盏 RectAreaLight + 2 盏
      方向光 + Cycles 烘焙 AO（docs/assets/models/ao/）→ ACES + Bloom，即上一版实现。
    ========================================================================== */
@@ -32,6 +38,15 @@ const DPR_MIN = 1.5;               // 1x 屏超采样 1.5x，压住高光锯齿
 const NARROW_REF_ASPECT = 1.6;     // 窄于 16:10 时按水平视场等比放大垂直 FOV
 const DEFAULT_URL = 'assets/models/amp_anim.glb';
 const DEFAULT_ENV = 'assets/env/studio_small_08_1k.hdr';
+
+/* 首次加载 / 渐进加载 / 自适应清晰度 */
+const BAKE_FIRST_CONCURRENCY = 8;    // 首屏必需套件：8 并发，尽快出首帧
+const BAKE_BG_CONCURRENCY = 4;       // 其余套件：ready 后后台 4 并发渐进加载（不抢首屏带宽）
+const ADAPTIVE_SLOW_MS = 48;         // renderNow 同步耗时超过该值记一次慢帧
+const ADAPTIVE_PAINT_SLOW_MS = 46;   // rAF 实际出帧间隔超过该值记一次慢帧（≈20fps 以下）
+const ADAPTIVE_PAINT_FAST_MS = 30;   // 低于该值清零（30Hz 显示器 33ms 不会误触发）
+const ADAPTIVE_SLOW_STREAK = 3;      // 连续 3 次慢帧 → DPR 降一档
+const ADAPTIVE_STEPS = [2.0, 1.5, 1.25, 1.0]; // DPR 降级阶梯（只降不升，避免抖动）
 
 /* ==========================================================================
    轨道相机表（由 scripts/blend_camera_orbit.py 生成，与烘焙用 功放.blend / 功放_ao.blend 的新相机动画一致）
@@ -141,6 +156,7 @@ const ORBIT_CAM = [
 /* ORBIT_CAM_END */
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const perfNow = () => ((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now());
 
 /* 曝光 / 环境 */
 const LOOK = {
@@ -272,6 +288,14 @@ function mount(canvas, opts) {
     bakeBinds: [],
     bakeFloor: null,
     bakeApplied: 0,
+    contactShadow: null,
+    shadowCatcher: null,
+    /* 首次加载分段时间戳（performance.now 相对 boot 开始，ms） */
+    perf: null,
+    /* 自适应 DPR：{ enabled, baseDpr, dpr, slowStreak, paintStreak, frames, drops, ... } */
+    adaptive: null,
+    _adaptHold: false,
+    _paintRaf: 0,
   };
   current = ctx;
   api._debug = { ctx };
@@ -296,10 +320,14 @@ function fail(ctx, opts, err) {
 }
 
 /* ==========================================================================
-   启动：渲染器 / 场景 → 并行加载 HDRI + GLB → 搭灯与材质 → 出首帧
+   启动：渲染器 / 场景 → GLB + 烘焙首屏套件并行 → 搭场景 → 预热 → 首帧 → ready
+   · 烘焙主路径：只加载 manifest/uv + 首屏所需套件（frame 1 → a 套）+ GLB；
+     不请求 HDRI、不做 PMREM、不建 PBR 灯组、不开阴影贴图；其余套件 ready 后后台低并发渐进加载。
+   · 降级路径（opts.bake === false / 烘焙资源不可用）：HDRI + PMREM + AO + PBR 灯组 + 阴影。
    ========================================================================== */
 async function boot(ctx) {
   const { canvas, opts } = ctx;
+  ctx.perf = { t0: perfNow(), marks: {} };
 
   let renderer;
   try {
@@ -311,7 +339,6 @@ async function boot(ctx) {
       powerPreference: 'high-performance',
     });
   } catch (err) {
-
     fail(ctx, opts, err);
     return;
   }
@@ -319,13 +346,15 @@ async function boot(ctx) {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = LOOK.exposure;
-  renderer.shadowMap.enabled = true;
+  /* 烘焙主路径用不到阴影贴图；只有走 PBR 降级分支时才打开 */
+  renderer.shadowMap.enabled = false;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.setClearColor(0x000000, 0);
   if (opts.background) {
     const bg = new THREE.Color(opts.background);
     renderer.setClearColor(bg, 1);
   }
+  ctx.perf.marks.renderer = +(perfNow() - ctx.perf.t0).toFixed(1);
 
   const scene = new THREE.Scene();
   ctx.scene = scene;
@@ -333,6 +362,21 @@ async function boot(ctx) {
   ctx.camera = camera;
 
   /* 尺寸与 DPR 先就位，保证加载期间也有合理缓冲区 */
+  const baseDpr = resolveBaseDpr(ctx);
+  ctx.adaptive = {
+    /* 默认（未显式传 opts.dpr）开启；显式 opts.dpr 时保持固定像素比，opts.adaptiveDpr 可强制开/关 */
+    enabled: opts.adaptiveDpr === true || (opts.adaptiveDpr !== false && opts.dpr == null),
+    baseDpr: baseDpr,
+    dpr: null,              // 降档后的当前 DPR（null = 跟随 baseDpr）
+    slowStreak: 0,          // 同步 renderNow 连续慢帧
+    paintStreak: 0,         // rAF 实际出帧间隔连续慢帧
+    frames: 0,
+    paintSamples: 0,
+    paintPending: false,
+    drops: [],
+    lastSyncMs: 0,
+    lastPaintMs: 0,
+  };
   const dpr = resolveDpr(ctx);
   ctx.dpr = dpr;
   ctx.width = Math.max(1, canvas.clientWidth || window.innerWidth || 1);
@@ -340,83 +384,113 @@ async function boot(ctx) {
   renderer.setPixelRatio(dpr);
   renderer.setSize(ctx.width, ctx.height, false);
 
-  const hdrLoader = new HDRLoader();
   const gltfLoader = new GLTFLoader();
+  const hdrLoader = new HDRLoader();
   const url = opts.url || DEFAULT_URL;
   const envUrl = opts.env || DEFAULT_ENV;
+  const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 
-  /* 全光照烘焙（VDTM）与 GLB/HDRI 并行加载；不可用时才加载 AO 侧车走 PBR 降级 */
+  /* 全光照烘焙（VDTM）只先加载 manifest/uv + 首屏所需套件，与 GLB 并行；
+     HDRI 在烘焙主路径完全不请求，只有明确关闭烘焙或烘焙失败走 PBR 降级时才加载。 */
   const bakeWanted = LOOK.bake && opts.bake !== false;
   const bakeBase = bakeWanted ? resolveAssetBase(url, opts, 'bake', 'bakeBase') : null;
   const bakeTask = bakeWanted
-    ? loadBakeAssets(bakeBase).catch((err) => {
+    ? loadBakeAssets(bakeBase, {
+        initialFrame: clamp(pendingFrame, FRAME0, FRAME1),
+        maxAniso: maxAniso,
+        renderer: renderer,
+        ctx: ctx,
+      }).catch((err) => {
         console.warn('[AmpAnim] 全光照烘焙资源不可用，退回 AO+PBR：' + ((err && err.message) || err));
         return null;
       })
     : Promise.resolve(null);
+  /* 明确关闭烘焙时，HDRI 仍与 GLB 并行（保持旧降级路径的加载速度） */
+  let hdrPromise = null;
+  if (!bakeWanted) {
+    hdrPromise = hdrLoader.loadAsync(envUrl);
+    hdrPromise.catch(() => { /* 错误在下面 await 时处理，避免未处理拒绝 */ });
+  }
 
-  let gltf, hdr, bake, ao = null;
+  let gltf, bake, hdr = null;
   try {
-    const [g, h, b] = await Promise.all([gltfLoader.loadAsync(url), hdrLoader.loadAsync(envUrl), bakeTask]);
+    const [g, b] = await Promise.all([gltfLoader.loadAsync(url), bakeTask]);
     gltf = g;
-    hdr = h;
     bake = b;
   } catch (err) {
-
     fail(ctx, opts, err);
     return;
   }
   if (ctx.disposed) { disposeBakeAssets(bake); return; }
+  ctx.perf.marks.modelAndBake = +(perfNow() - ctx.perf.t0).toFixed(1);
+  ctx.perf.gltfAnimations = gltf.animations ? gltf.animations.length : 0;
+
   ctx.bake = bake || null;
   ctx.bakeActive = !!(bake && bake.sets && bake.sets.length);
 
-  if (!ctx.bakeActive) {
+  if (ctx.bakeActive) {
+    /* 烘焙直通显示：无光照材质不需要 HDRI / PMREM / 灯组 / 阴影；
+       曝光用 bakeExposure（合成 pass 直接线性→sRGB，不再 ACES） */
+    renderer.toneMappingExposure = LOOK.bakeExposure;
+    ctx.perf.mode = 'bake';
+  } else {
+    ctx.perf.mode = 'pbr';
+
+    /* ---------------- HDRI → PMREM 环境反射（仅降级路径） ---------------- */
+    try {
+      hdr = hdrPromise ? await hdrPromise : await hdrLoader.loadAsync(envUrl);
+    } catch (err) {
+      fail(ctx, opts, err);
+      return;
+    }
+    if (ctx.disposed) { if (hdr && hdr.dispose) hdr.dispose(); return; }
+
     const aoWanted = LOOK.ao && opts.ao !== false;
     if (aoWanted) {
       try {
-        ao = await loadAoAssets(resolveAssetBase(url, opts, 'ao', 'aoBase'));
+        const ao = await loadAoAssets(resolveAssetBase(url, opts, 'ao', 'aoBase'));
+        if (ctx.disposed) { disposeAoAssets(ao); return; }
+        ctx.ao = ao;
       } catch (err) {
         console.warn('[AmpAnim] AO 资源不可用，跳过 AO：' + ((err && err.message) || err));
-        ao = null;
+        ctx.ao = null;
       }
-      if (ctx.disposed) { disposeAoAssets(ao); return; }
     }
-    ctx.ao = ao;
-  } else {
-    /* 烘焙直通显示：曝光用 bakeExposure（合成 pass 直接线性→sRGB，不再 ACES） */
-    renderer.toneMappingExposure = LOOK.bakeExposure;
+
+    try {
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      pmrem.compileEquirectangularShader();
+      hdr.mapping = THREE.EquirectangularReflectionMapping;
+      const envRT = pmrem.fromEquirectangular(hdr);
+      ctx.envRT = envRT;
+      scene.environment = envRT.texture;
+      scene.environmentIntensity = LOOK.envIntensity;
+      scene.environmentRotation.set(0, LOOK.envRotation, 0);
+      hdr.dispose();
+      pmrem.dispose();
+    } catch (err) {
+      fail(ctx, opts, err);
+      return;
+    }
+    renderer.shadowMap.enabled = true;
   }
+  ctx.perf.marks.envAndAo = +(perfNow() - ctx.perf.t0).toFixed(1);
 
-  /* ---------------- HDRI → PMREM 环境反射 ---------------- */
-  try {
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    pmrem.compileEquirectangularShader();
-    hdr.mapping = THREE.EquirectangularReflectionMapping;
-    const envRT = pmrem.fromEquirectangular(hdr);
-    ctx.envRT = envRT;
-    scene.environment = envRT.texture;
-    scene.environmentIntensity = LOOK.envIntensity;
-    scene.environmentRotation.set(0, LOOK.envRotation, 0);
-    hdr.dispose();
-    pmrem.dispose();
-  } catch (err) {
-
-    fail(ctx, opts, err);
-    return;
-  }
-
-  /* ---------------- 模型 / 相机 / 动画 ---------------- */
+  /* ---------------- 模型 / 相机 / 动画 / 场景对象 ---------------- */
   try {
     setupModel(ctx, gltf);
-    setupLights(ctx);
-    setupGround(ctx);
-    if (ctx.bakeActive) setupBakeFloor(ctx);
+    if (ctx.bakeActive) {
+      setupBakeFloor(ctx);
+    } else {
+      setupLights(ctx);
+      setupGround(ctx);
+    }
     if (LOOK.post && ctx.opts.post !== false) setupPost(ctx);
   } catch (err) {
-
     fail(ctx, opts, err);
     return;
   }
+  ctx.perf.marks.sceneSetup = +(perfNow() - ctx.perf.t0).toFixed(1);
 
   /* ---------------- 尺寸监听 ---------------- */
   ctx.onWinResize = () => resize(ctx);
@@ -426,11 +500,34 @@ async function boot(ctx) {
     ctx.ro.observe(canvas);
   }
 
-  /* 先摆好首帧，再一次性置 ready / 调 onReady；画面已经画出来 */
+  /* 尺寸/RT 就位后预热材质编译：支持 KHR_parallel_shader_compile 时用 compileAsync 异步编译
+     （带 2.5s 兜底，避免驱动异常拖死 ready）；否则同步 compile（先自己探测扩展，避免 three 打告警） */
   resize(ctx, true);
+  try {
+    const canAsync = typeof renderer.compileAsync === 'function' &&
+      !!(renderer.extensions && typeof renderer.extensions.has === 'function' && renderer.extensions.has('KHR_parallel_shader_compile'));
+    if (canAsync) {
+      await Promise.race([
+        renderer.compileAsync(scene, camera),
+        new Promise((resolve) => setTimeout(resolve, 2500)),
+      ]);
+    } else {
+      renderer.compile(scene, camera);
+    }
+  } catch (err) {
+    console.warn('[AmpAnim] shader 预热跳过：' + ((err && err.message) || err));
+  }
+  if (ctx.disposed) return;
+  ctx.perf.marks.compileDone = +(perfNow() - ctx.perf.t0).toFixed(1);
+
+  /* 先摆好首帧，再一次性置 ready / 调 onReady；画面已经画出来 */
   ctx.ready = true;
   ctx.frame = clamp(pendingFrame, FRAME0, FRAME1);
   renderNow(ctx, ctx.frame);
+  ctx.perf.marks.firstFrame = +(perfNow() - ctx.perf.t0).toFixed(1);
+
+  /* 首帧渲染完再启动其余烘焙套件的后台渐进加载（低并发；未加载套件先用最近已加载套顶替） */
+  if (ctx.bakeActive) startBakeBackground(ctx);
 
   api.ready = true;
   api.mounting = false;
@@ -455,21 +552,133 @@ async function boot(ctx) {
     bakeFloor: ctx.bakeFloor,
     bakeApplied: ctx.bakeApplied,
     bakeActive: ctx.bakeActive,
+    perf: ctx.perf,
+    adaptive: ctx.adaptive,
+    bakeStats: () => bakeStats(ctx),
     render: () => renderNow(ctx, ctx.frame),
     applyLook: (patch) => applyLook(ctx, patch),
   };
+  ctx.perf.marks.ready = +(perfNow() - ctx.perf.t0).toFixed(1);
 
   if (typeof opts.onReady === 'function') opts.onReady(api);
   window.dispatchEvent(new CustomEvent('ampanim-ready', { detail: api }));
 }
 
-function resolveDpr(ctx) {
+function bakeStats(ctx) {
+  const bk = ctx.bake;
+  return {
+    mode: ctx.bakeActive ? 'bake' : 'pbr',
+    dpr: ctx.dpr,
+    baseDpr: resolveBaseDpr(ctx),
+    adaptiveDrops: ctx.adaptive ? ctx.adaptive.drops.slice() : [],
+    sets: bk && bk.sets ? bk.sets.map((s) => ({ name: s.name, status: s.status, textures: s.textures.size, floor: !!s.floorTex, failed: s.failed })) : [],
+    bg: bk ? { total: bk._bgTotal, done: bk._bgDone, allLoaded: !!bk._bgAllLoaded, concurrency: BAKE_BG_CONCURRENCY } : null,
+    perf: ctx.perf ? Object.assign({}, ctx.perf.marks) : null,
+  };
+}
+
+function resolveBaseDpr(ctx) {
   if (ctx.opts && ctx.opts.dpr != null) {
     const manual = Number(ctx.opts.dpr);
     if (isFinite(manual) && manual > 0) return clamp(manual, 1, DPR_CAP);
   }
   const raw = window.devicePixelRatio || 1;
   return clamp(Math.max(DPR_MIN, raw), 1, DPR_CAP);
+}
+
+/* 当前实际使用的 DPR：自适应降档后取 min(baseDpr, 降档值) */
+function resolveDpr(ctx) {
+  const base = resolveBaseDpr(ctx);
+  const ad = ctx && ctx.adaptive;
+  return (ad && ad.dpr != null) ? Math.min(base, ad.dpr) : base;
+}
+
+/* ------------------------------ 自适应 DPR ------------------------------ */
+function adaptiveLadder(base) {
+  const out = [clamp(base, 1, DPR_CAP)];
+  for (const s of ADAPTIVE_STEPS) {
+    if (s < base - 1e-3 && s >= 1) out.push(s);
+  }
+  out.sort((a, b) => b - a);
+  return out;
+}
+
+/* 按帧预算降一档 DPR（只降不升）：重设缓冲区并立即重绘当前帧。
+   正常机器（renderNow 同步耗时 < 48ms 且 rAF 出帧间隔正常）永远不会触发。 */
+function dropAdaptiveDpr(ctx, cause) {
+  const ad = ctx.adaptive;
+  if (!ad || !ad.enabled || ctx.disposed) return false;
+  const base = resolveBaseDpr(ctx);
+  const ladder = adaptiveLadder(base);
+  const cur = ad.dpr != null ? ad.dpr : base;
+  let next = null;
+  for (let i = 0; i < ladder.length; i++) {
+    if (ladder[i] < cur - 1e-3) { next = ladder[i]; break; }
+  }
+  if (next == null) return false;
+  ad.dpr = next;
+  ad.slowStreak = 0;
+  ad.paintStreak = 0;
+  ad.drops.push({
+    from: cur, to: next, cause: cause || 'sync',
+    atMs: +(perfNow() - ctx.perf.t0).toFixed(0),
+    frame: ctx.frame, frames: ad.frames,
+  });
+  ctx._adaptHold = true;      // 降档后的补绘不计入慢帧统计
+  try {
+    resize(ctx, true);        // resolveDpr → ad.dpr；同步 setPixelRatio / setSize / resizePost / renderNow
+  } finally {
+    ctx._adaptHold = false;
+  }
+  return true;
+}
+
+function noteRenderCost(ctx, ms) {
+  const ad = ctx.adaptive;
+  if (!ad) return;
+  ad.lastSyncMs = +ms.toFixed(1);
+  if (ctx._adaptHold || !ad.enabled || ctx.disposed) return;
+  /* 先渲染 2 帧预热（首帧/换套后的首次绘制），不计入统计 */
+  if (ad.frames < 2) { ad.frames++; return; }
+  ad.frames++;
+  if (ms > ADAPTIVE_SLOW_MS) {
+    ad.slowStreak++;
+    if (ad.slowStreak >= ADAPTIVE_SLOW_STREAK) {
+      if (!dropAdaptiveDpr(ctx, 'sync')) ad.slowStreak = 0;
+    }
+  } else {
+    ad.slowStreak = 0;
+  }
+  schedulePaintProbe(ctx);
+}
+
+/* 额外用 rAF 出帧间隔衡量 GPU 侧真实帧时间（同步提交很快但 GPU 很慢时也能识别） */
+function schedulePaintProbe(ctx) {
+  const ad = ctx.adaptive;
+  if (!ad || !ad.enabled || ad.paintPending || ctx.disposed) return;
+  if (typeof requestAnimationFrame !== 'function') return;
+  ad.paintPending = true;
+  const stamp = perfNow();
+  ctx._paintRaf = requestAnimationFrame(() => {
+    ad.paintPending = false;
+    ctx._paintRaf = 0;
+    if (ctx.disposed || !ctx.adaptive || !ad.enabled) return;
+    const lat = perfNow() - stamp;
+    if (lat > 1500) return;   // 标签页切后台/挂起后的陈旧回调，不计入
+    ad.lastPaintMs = +lat.toFixed(1);
+    if (ad.paintSamples < 2) { ad.paintSamples++; return; }
+    ad.paintSamples++;
+    if (lat > ADAPTIVE_PAINT_SLOW_MS) {
+      ad.paintStreak++;
+      if (ad.paintStreak >= ADAPTIVE_SLOW_STREAK) {
+        if (!dropAdaptiveDpr(ctx, 'paint')) ad.paintStreak = 0;
+      }
+    } else if (lat < ADAPTIVE_PAINT_FAST_MS) {
+      ad.paintStreak = 0;
+    } else {
+      ad.paintStreak = Math.max(0, ad.paintStreak - 1);
+    }
+  });
 }
 
 /* ==========================================================================
@@ -699,24 +908,90 @@ function resolveAssetBase(url, opts, sub, optKey) {
    · 合成 pass 走直通模式（uToneMode = 1：线性曝光 → sRGB），不再叠加 ACES，避免二次色调映射。
    · 任一环节失败 → 自动退回上一版「AO + PBR 灯组」路径。
    ========================================================================== */
-/* 加载一张烘焙贴图（AgX sRGB 显示值）。uvChannel：机身件用 1（uv1 / AOBake 布局），地面用 0（自带 uv）。 */
-function loadBakeTexture(loader, href, name, uvChannel) {
-  return loader.loadAsync(href).then((tex) => {
-    tex.name = name;
-    tex.flipY = false;                        // 侧车 UV 为 glTF 约定（v 向下）
-    tex.channel = uvChannel;                  // 采样 uv1（机身）或 uv（地面）
-    tex.colorSpace = THREE.SRGBColorSpace;    // AgX 显示值：硬件 sRGB 解码到线性（进合成前）
-    tex.wrapS = THREE.ClampToEdgeWrapping;
-    tex.wrapT = THREE.ClampToEdgeWrapping;
-    tex.minFilter = THREE.LinearMipmapLinearFilter;
-    tex.magFilter = THREE.LinearFilter;
-    tex.generateMipmaps = true;
-    tex.needsUpdate = true;
-    return tex;
-  });
+/* 配置一张烘焙贴图（AgX sRGB 显示值）。uvChannel：机身件用 1（uv1 / AOBake 布局），地面用 0（自带 uv）。
+   anisotropy 在贴图首次上传 GPU 前写好：frame 1 俯角很小，顶面/前面板被压扁，默认 1x 会明显发糊。 */
+function configureBakeTexture(tex, name, uvChannel, maxAniso) {
+  tex.name = name;
+  tex.flipY = false;                        // 侧车 UV 为 glTF 约定（v 向下）
+  tex.channel = uvChannel;                  // 采样 uv1（机身）或 uv（地面）
+  tex.colorSpace = THREE.SRGBColorSpace;    // AgX 显示值：硬件 sRGB 解码到线性（进合成前）
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;  // 三线性 + mipmap，缩小/斜视时保持清晰
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = true;
+  tex.anisotropy = maxAniso || 1;
+  tex.needsUpdate = true;
+  return tex;
 }
 
-async function loadBakeAssets(base) {
+/* 逐帧 LUT：3 个采样槽的权重（与 applyPose 的插值公式一致）与原始套件槽位 */
+function bakeWeightsAt(bake, frame) {
+  const f = clamp(frame, FRAME0, FRAME1);
+  const i0 = Math.floor(f);
+  const i1 = Math.min(FRAME1, i0 + 1);
+  const ft = f - i0;
+  const a = i0 * 3; const b = i1 * 3;
+  return [
+    bake.lut[a] * (1 - ft) + bake.lut[b] * ft,
+    bake.lut[a + 1] * (1 - ft) + bake.lut[b + 1] * ft,
+    bake.lut[a + 2] * (1 - ft) + bake.lut[b + 2] * ft,
+  ];
+}
+
+function bakeRawSlots(bake, frame) {
+  const rf = clamp(Math.round(frame), 0, FRAME1) * 3;
+  return [bake.slots[rf] | 0, bake.slots[rf + 1] | 0, bake.slots[rf + 2] | 0];
+}
+
+/* 某一帧真正用到的套件（权重 > 0 的槽）；用于首屏挑必需套件 + 后台优先级 */
+function bakeRequiredSets(bake, frame) {
+  const w = bakeWeightsAt(bake, frame);
+  const s = bakeRawSlots(bake, frame);
+  const out = [];
+  for (let k = 0; k < 3; k++) {
+    if (w[k] > 1e-3 && out.indexOf(s[k]) < 0) out.push(s[k]);
+  }
+  if (!out.length) out.push(s[0]);
+  return out;
+}
+
+/* 可用套件（至少加载到一张贴图）；null 表示需重建缓存 */
+function bakeRefreshAvail(bake) {
+  const avail = [];
+  const sets = bake.sets || [];
+  for (let i = 0; i < sets.length; i++) {
+    const t = sets[i].textures;
+    if (t && t.size > 0) avail.push(i);
+  }
+  bake._avail = avail.length ? avail : [0];
+  return bake._avail;
+}
+
+/* 目标套件未加载时，按套件中心帧距离找最近的已加载套件顶替（权重不变 → 等价归一到可用套） */
+function bakeNearestAvailSlot(bake, si) {
+  const avail = bake._avail || bakeRefreshAvail(bake);
+  for (let i = 0; i < avail.length; i++) {
+    if (avail[i] === si) return si;
+  }
+  const sets = bake.sets || [];
+  const ts = sets[si];
+  const tc = ts && isFinite(ts.center) ? ts.center : si * 16;
+  let best = avail[0];
+  let bestD = Infinity;
+  for (let i = 0; i < avail.length; i++) {
+    const ai = avail[i];
+    const as = sets[ai];
+    const ac = as && isFinite(as.center) ? as.center : ai * 16;
+    const d = Math.abs(ac - tc);
+    if (d < bestD - 1e-6 || (Math.abs(d - bestD) <= 1e-6 && Math.abs(ai - si) < Math.abs(best - si))) {
+      bestD = d; best = ai;
+    }
+  }
+  return best;
+}
+
+async function fetchBakeBundle(base) {
   const baseUrl = new URL(base, window.location.href);
   const res = await fetch(new URL('bake_index.json', baseUrl).href);
   if (!res.ok) throw new Error('bake_index.json HTTP ' + res.status);
@@ -724,44 +999,104 @@ async function loadBakeAssets(base) {
   const uvRes = await fetch(new URL(manifest.uvBin || 'bake_uv.bin', baseUrl).href);
   if (!uvRes.ok) throw new Error('bake_uv.bin HTTP ' + uvRes.status);
   const uv = new Float32Array(await uvRes.arrayBuffer());
+  return { manifest: manifest, uv: uv, baseUrl: baseUrl };
+}
+
+/* 单张贴图加载 + 合并进对应套件（不抛错；失败只告警，套件内其余贴图照常） */
+async function loadAndMergeBakeJob(bake, job, preUpload) {
+  const s = bake.sets[job.si];
+  if (!s || s.attempted.has(job.name)) return false;
+  let tex = null;
+  try {
+    const raw = await bake._loader.loadAsync(job.url);
+    if (bake._disposed || (bake._ctx && bake._ctx.disposed)) {
+      if (raw && raw.dispose) raw.dispose();
+      return false;
+    }
+    configureBakeTexture(raw, 'amp_bake_' + s.name + '_' + job.name, job.kind === 'floor' ? 0 : 1, bake.maxAniso);
+    tex = raw;
+    /* 后台套件：贴图一到就预上传（含 mipmap 生成），把切换套件时的 GPU 上传卡顿摊到空闲时间 */
+    if (preUpload && bake._renderer) {
+      try { bake._renderer.initTexture(tex); } catch (_) { /* 预上传失败不影响正常渲染 */ }
+    }
+  } catch (err) {
+    if (job.kind === 'floor') {
+      console.warn('[AmpAnim] 地面烘焙贴图加载失败：' + s.name + ' ' + ((err && err.message) || err));
+    } else {
+      console.warn('[AmpAnim] bake 贴图加载失败：' + s.name + '/' + job.name + ' ' + ((err && err.message) || err));
+    }
+  }
+  if (bake._disposed) { if (tex) tex.dispose(); return false; }
+  s.attempted.add(job.name);
+  s.jobsLeft = Math.max(0, s.jobsLeft - 1);
+  if (!tex) { s.failed++; return false; }
+  if (job.kind === 'floor') {
+    s.floorTex = tex;
+    if (bake.floor) bake.floor.texBySet[job.si] = tex;
+  } else {
+    s.textures.set(job.name, tex);
+  }
+  return true;
+}
+
+/* 固定并发跑一批任务（首屏必需套件用） */
+async function runBakeJobs(bake, jobs, concurrency, preUpload) {
+  let idx = 0;
+  const n = Math.min(concurrency, jobs.length);
+  const workers = [];
+  for (let w = 0; w < n; w++) {
+    workers.push((async () => {
+      while (idx < jobs.length) {
+        if (bake._disposed) return;
+        const job = jobs[idx++];
+        await loadAndMergeBakeJob(bake, job, preUpload);
+      }
+    })());
+  }
+  await Promise.all(workers);
+}
+
+/* 首屏只加载 manifest/uv + 当前帧必需的套件（frame 1 → a 套，约 400KB / 35 张）；其余套件后台渐进 */
+async function loadBakeAssets(base, loadOpts) {
+  loadOpts = loadOpts || {};
+  const bundle = await fetchBakeBundle(base);
+  const manifest = bundle.manifest;
+  const uv = bundle.uv;
+  const baseUrl = bundle.baseUrl;
 
   const materials = manifest.materials || {};
   const names = Object.keys(materials);
   const setDefs = Array.isArray(manifest.sets) ? manifest.sets : [];
   if (!names.length || !setDefs.length) throw new Error('bake manifest empty');
 
-  const loader = new THREE.TextureLoader();
-  const sets = await Promise.all(setDefs.map(async (sd) => {
-    const textures = new Map();
-    const jobs = names.map(async (name) => {
+  const maxAniso = loadOpts.maxAniso || 1;
+  const sets = setDefs.map((sd) => {
+    const jobs = [];
+    const sdName = sd.name;
+    for (const name of names) {
       const rec = materials[name];
       let rel = rec && rec.tex;
-      if (rel && typeof rel === 'object') rel = rel[sd.name];
-      if (!rel) return;
-      try {
-        const tex = await loadBakeTexture(loader, new URL(rel, baseUrl).href, 'amp_bake_' + sd.name + '_' + name, 1);
-        textures.set(name, tex);
-      } catch (err) {
-        console.warn('[AmpAnim] bake 贴图加载失败：' + sd.name + '/' + name + ' ' + ((err && err.message) || err));
-      }
-    });
-    if (manifest.floor && manifest.floor.tex) {
-      const frel = manifest.floor.tex[sd.name];
-      if (frel) {
-        jobs.push(loadBakeTexture(loader, new URL(frel, baseUrl).href, 'amp_bake_' + sd.name + '_Floor', 0)
-          .catch((err) => { console.warn('[AmpAnim] 地面烘焙贴图加载失败：' + sd.name + ' ' + ((err && err.message) || err)); }));
-      }
+      if (rel && typeof rel === 'object') rel = rel[sdName];
+      if (!rel) continue;
+      jobs.push({ name: name, kind: 'mat', url: new URL(rel, baseUrl).href });
     }
-    const loaded = await Promise.all(jobs);
-    let floorTex = null;
     if (manifest.floor && manifest.floor.tex) {
-      floorTex = loaded[names.length] || null;
+      const frel = manifest.floor.tex[sdName];
+      if (frel) jobs.push({ name: 'Floor', kind: 'floor', url: new URL(frel, baseUrl).href });
     }
-    return { name: sd.name, frames: sd.frames || [], textures, floorTex };
-  }));
-  let total = 0;
-  for (const s of sets) total += s.textures.size;
-  if (!total) throw new Error('bake textures none loaded');
+    return {
+      name: sdName,
+      frames: sd.frames || [],
+      center: Number(sd.center),
+      textures: new Map(),
+      floorTex: null,
+      status: 'pending',
+      jobs: jobs,
+      jobsLeft: jobs.length,
+      failed: 0,
+      attempted: new Set(),
+    };
+  });
 
   /* 逐帧：3 个采样槽对应的套件索引 slots[f] + 权重 lut[f]（frame 0..96） */
   const srcLut = Array.isArray(manifest.lut) ? manifest.lut : [];
@@ -781,35 +1116,213 @@ async function loadBakeAssets(base) {
     }
   }
 
-  /* 地面/背景：rect = [x0, x1, y0, y1]（Blender world x,y；glTF 世界 (x, 0, -y)） */
+  /* 地面/背景：rect = [x0, x1, y0, y1]（Blender world x,y；glTF 世界 (x, 0, -y)）；贴图随套件陆续填入 */
   let floor = null;
   if (manifest.floor && manifest.floor.rect) {
-    const ft = sets.map((s) => s.floorTex).filter(Boolean);
-    if (ft.length) {
-      const fb = sets.map((s) => s.floorTex || ft[0]);
-      floor = {
-        rect: manifest.floor.rect.slice(0, 4),
-        alphaFade: manifest.floor.alphaFade != null ? manifest.floor.alphaFade : 0.16,
-        texBySet: fb,
-      };
+    floor = {
+      rect: manifest.floor.rect.slice(0, 4),
+      alphaFade: manifest.floor.alphaFade != null ? manifest.floor.alphaFade : 0.16,
+      texBySet: new Array(nSets).fill(null),
+    };
+  }
+
+  const bake = {
+    manifest: manifest, uv: uv, sets: sets, lut: lut, slots: slots,
+    weights: { value: new THREE.Vector3(1, 0, 0) },
+    floor: floor, base: baseUrl.href,
+    maxAniso: maxAniso,
+    _rev: 0,
+    _avail: null,
+    _slotKey: '',
+    _resolvedKey: '',
+    _disposed: false,
+    _ctx: loadOpts.ctx || null,
+    _renderer: loadOpts.renderer || null,
+    _loader: new THREE.TextureLoader(),
+    _bgStarted: false,
+    _bgScheduled: false,
+    _bgQueue: [],
+    _bgTotal: 0,
+    _bgDone: 0,
+    _bgActive: 0,
+    _bgLeftBySet: [],
+    _bgFinishedSets: new Set(),
+    _bgAllLoaded: false,
+    initialSets: [],
+  };
+
+  /* 首屏必需套件：与 GLB 并行加载，8 并发；加载完当前帧就能出图 */
+  const initFrame = clamp(loadOpts.initialFrame != null ? loadOpts.initialFrame : FRAME0, FRAME0, FRAME1);
+  const need = bakeRequiredSets(bake, initFrame);
+  bake.initialSets = need.slice();
+  const initJobs = [];
+  for (const si of need) {
+    for (const job of sets[si].jobs) initJobs.push({ si: si, name: job.name, kind: job.kind, url: job.url });
+  }
+  await runBakeJobs(bake, initJobs, BAKE_FIRST_CONCURRENCY, false);
+  for (const si of need) {
+    const s = sets[si];
+    s.status = s.textures.size > 0 ? 'ready' : 'failed';
+  }
+  let total = 0;
+  for (const s of sets) total += s.textures.size;
+  if (!total) throw new Error('bake textures none loaded');
+  bake._avail = null;
+  bakeRefreshAvail(bake);
+  return bake;
+}
+
+/* ---------------- 后台渐进加载：ready 后低并发把其余套件补齐并合并 ---------------- */
+function startBakeBackground(ctx) {
+  const bake = ctx.bake;
+  if (!bake || bake._disposed || bake._bgStarted) return;
+  bake._bgStarted = true;
+  bake._ctx = ctx;
+  bake._renderer = bake._renderer || ctx.renderer;
+  const queue = [];
+  const leftBySet = [];
+  for (let si = 0; si < bake.sets.length; si++) {
+    const s = bake.sets[si];
+    if (s.status !== 'pending') { leftBySet.push(0); continue; }
+    let n = 0;
+    for (const job of s.jobs) {
+      if (!s.attempted.has(job.name)) {
+        queue.push({ si: si, name: job.name, kind: job.kind, url: job.url });
+        n++;
+      }
+    }
+    leftBySet.push(n);
+    if (n === 0) { s.status = s.textures.size > 0 ? 'ready' : 'failed'; }
+  }
+  bake._bgQueue = queue;
+  bake._bgLeftBySet = leftBySet;
+  bake._bgTotal = queue.length;
+  bake._bgDone = 0;
+  bake._bgActive = 0;
+  bake._bgAllLoaded = queue.length === 0;
+  /* 当前停在别的帧（ready 前页面已 setFrame）时，优先加载该帧需要的套件 */
+  prioritizeBakeSetsForFrame(ctx, ctx.frame);
+  if (!bake._bgAllLoaded) scheduleBakePump(ctx, 160);
+}
+
+function scheduleBakePump(ctx, timeout) {
+  const bake = ctx && ctx.bake;
+  if (!bake || bake._disposed || ctx.disposed || bake._bgAllLoaded || bake._bgScheduled) return;
+  bake._bgScheduled = true;
+  const run = () => {
+    bake._bgScheduled = false;
+    if (!bake._disposed && !ctx.disposed) pumpBakeBg(ctx);
+  };
+  if (typeof requestIdleCallback === 'function') {
+    requestIdleCallback(run, { timeout: timeout || 160 });
+  } else {
+    setTimeout(run, 0);
+  }
+}
+
+function pumpBakeBg(ctx) {
+  const bake = ctx.bake;
+  if (!bake || bake._disposed || ctx.disposed || bake._bgAllLoaded) return;
+  while (bake._bgActive < BAKE_BG_CONCURRENCY && bake._bgQueue.length) {
+    const job = bake._bgQueue.shift();
+    const s = bake.sets[job.si];
+    if (!s || s.status !== 'pending' || s.attempted.has(job.name)) continue;
+    bake._bgActive++;
+    loadAndMergeBakeJob(bake, job, true).then(() => {
+      if (bake._disposed || ctx.disposed) return;
+      bake._bgActive--;
+      bake._bgDone++;
+      const left = Math.max(0, (bake._bgLeftBySet[job.si] || 0) - 1);
+      bake._bgLeftBySet[job.si] = left;
+      if (left === 0 && !bake._bgFinishedSets.has(job.si)) {
+        bake._bgFinishedSets.add(job.si);
+        completeBakeSet(ctx, job.si);
+      }
+      if (bake._bgDone >= bake._bgTotal) {
+        bake._bgAllLoaded = true;
+        ctx.perf.marks.bakeAllLoaded = +(perfNow() - ctx.perf.t0).toFixed(1);
+        console.info('[AmpAnim] 烘焙套件后台加载完成：' + bake.sets.length + ' 套 / ' + bake._bgTotal + ' 张，' + ctx.perf.marks.bakeAllLoaded + 'ms');
+      }
+      scheduleBakePump(ctx, 160);
+    });
+  }
+}
+
+/* 某个后台套件全部贴图到位：刷新各材质的套件贴图引用；当前帧若受益于新套件则立刻重绘替换 */
+function completeBakeSet(ctx, si) {
+  const bake = ctx.bake;
+  if (!bake || bake._disposed) return;
+  const s = bake.sets[si];
+  if (!s || s.status !== 'pending') return;
+  s.status = s.textures.size > 0 ? 'ready' : 'failed';
+  bake._avail = null;
+  bakeRefreshAvail(bake);
+  for (const bd of ctx.bakeBinds) {
+    if (bd.isFloor) {
+      const ft = bake.floor && bake.floor.texBySet[si];
+      if (ft) bd.texBySet[si] = ft;
+    } else {
+      const t = bd.matName ? s.textures.get(bd.matName) : null;
+      if (t) bd.texBySet[si] = t;
     }
   }
-  return { manifest, uv, sets, lut, slots, weights: { value: new THREE.Vector3(1, 0, 0) }, floor, base: baseUrl.href };
+  let force = false;
+  if (!ctx.bakeFloor && bake.floor && bake.floor.texBySet.some(Boolean)) {
+    setupBakeFloor(ctx);       // 首屏套件的地面贴图失败时，等别的套件地面贴图到位再建
+    force = true;
+  }
+  bake._rev++;
+  if (!ctx.ready) return;
+  const raw = bakeRawSlots(bake, ctx.frame);
+  const resolved = [
+    bakeNearestAvailSlot(bake, raw[0]),
+    bakeNearestAvailSlot(bake, raw[1]),
+    bakeNearestAvailSlot(bake, raw[2]),
+  ].join(',');
+  if (force || resolved !== bake._resolvedKey) {
+    bake._slotKey = '';
+    renderNow(ctx, ctx.frame);
+  }
+}
+
+/* 页面 setFrame 撞到未加载的套件时，把该套件的待加载任务提到后台队列最前 */
+function prioritizeBakeSetsForFrame(ctx, frame) {
+  const bake = ctx && ctx.bake;
+  const q = bake && bake._bgQueue;
+  if (!q || !q.length) return;
+  const need = bakeRequiredSets(bake, frame);
+  const wanted = [];
+  for (const si of need) {
+    const s = bake.sets[si];
+    if (s && s.status === 'pending') wanted.push(si);
+  }
+  if (!wanted.length) return;
+  const head = [];
+  const rest = [];
+  for (const job of q) {
+    if (wanted.indexOf(job.si) >= 0) head.push(job); else rest.push(job);
+  }
+  if (head.length === q.length) return;   // 已经在最前
+  bake._bgQueue = head.concat(rest);
 }
 
 function disposeBakeAssets(bake) {
   if (!bake) return;
+  bake._disposed = true;
+  if (bake._bgQueue) bake._bgQueue.length = 0;
+  const seen = new Set();
+  const kill = (t) => { if (t && !seen.has(t)) { seen.add(t); t.dispose(); } };
   if (bake.sets) {
     for (const s of bake.sets) {
       if (s.textures) {
-        for (const t of s.textures.values()) t.dispose();
+        for (const t of s.textures.values()) kill(t);
         s.textures.clear();
       }
-      if (s.floorTex) { s.floorTex.dispose(); s.floorTex = null; }
+      if (s.floorTex) { kill(s.floorTex); s.floorTex = null; }
     }
   }
   if (bake.floor) {
-    if (bake.floor.texBySet) for (const t of bake.floor.texBySet) { if (t) t.dispose(); }
+    if (bake.floor.texBySet) for (const t of bake.floor.texBySet) { if (t) kill(t); }
     bake.floor = null;
   }
 }
@@ -821,9 +1334,9 @@ function createBakeMixMaterial(ctx, name, texBySet, opts) {
   opts = opts || {};
   const bake = ctx.bake;
   const n = texBySet.length;
-  const base = texBySet[0];
-  const uBakeT1 = { value: n > 1 ? texBySet[1] : base };
-  const uBakeT2 = { value: n > 2 ? texBySet[2] : base };
+  const base = texBySet.find(Boolean) || texBySet[0];
+  const uBakeT1 = { value: (n > 1 && texBySet[1]) || base };
+  const uBakeT2 = { value: (n > 2 && texBySet[2]) || base };
   const uBakeW = bake.weights;
   const floorFade = opts.floorFade || 0;
   const isFloor = floorFade > 0;
@@ -859,7 +1372,8 @@ ${fadeCode}#endif
 `);
   };
   mat.customProgramCacheKey = () => (isFloor ? 'amp-baked-floor-v1' : 'amp-baked-v1');
-  return { mat, bind: { mat, texBySet, uBakeT1, uBakeT2, base } };
+  /* bind 里带上 matName / isFloor：后台套件到达时按套件索引回填 texBySet[i] */
+  return { mat, bind: { mat, texBySet, uBakeT1, uBakeT2, base, matName: opts.matName || name, isFloor } };
 }
 
 function applyBake(ctx, mesh) {
@@ -882,10 +1396,11 @@ function applyBake(ctx, mesh) {
   if (!geo) return false;
   mesh.geometry = geo;
 
-  const maxAniso = Math.min(8, ctx.renderer.capabilities.getMaxAnisotropy());
-  for (const t of texBySet) t.anisotropy = maxAniso;
+  /* 各向异性在 configureBakeTexture 里已写好；这里只兜底尚未覆盖到的贴图（首屏套件首次上传前） */
+  const maxAniso = bake.maxAniso || Math.min(8, ctx.renderer.capabilities.getMaxAnisotropy());
+  for (const t of texBySet) if (t.anisotropy !== maxAniso) t.anisotropy = maxAniso;
 
-  const built = createBakeMixMaterial(ctx, name, texBySet, { orig });
+  const built = createBakeMixMaterial(ctx, name, texBySet, { orig, matName: name });
   mesh.material = built.mat;
   ctx.bakeMats.push(built.mat);
   ctx.bakeBinds.push(built.bind);
@@ -896,9 +1411,12 @@ function applyBake(ctx, mesh) {
 /* 地面/背景：把 manifest.floor 的矩形（Blender world x0..x1, y0..y1 → glTF (x, 0, -y)）做成 3D 地面 quad，
    贴 Cycles 烘焙的地面贴图（含机身柔影、4 盏面光的灯池/反光），四边 alpha 渐隐叠到页面深色底上。 */
 function setupBakeFloor(ctx) {
+  if (ctx.bakeFloor) return;
   const bake = ctx.bake;
   const f = bake && bake.floor;
   if (!f || !f.texBySet || !f.texBySet.length) return;
+  const first = f.texBySet.find(Boolean);
+  if (!first) return;      // 地面贴图都还没到（首屏套件的地面贴图失败时，等后台套件到达后由 completeBakeSet 再建）
   const x0 = f.rect[0], x1 = f.rect[1], y0 = f.rect[2], y1 = f.rect[3];
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([
@@ -910,11 +1428,10 @@ function setupBakeFloor(ctx) {
   geo.setIndex([0, 1, 2, 0, 2, 3]);
   geo.computeBoundingSphere();
   const texBySet = f.texBySet.slice();
-  const first = texBySet.find(Boolean);
   for (let i = 0; i < texBySet.length; i++) if (!texBySet[i]) texBySet[i] = first;
-  const maxAniso = Math.min(8, ctx.renderer.capabilities.getMaxAnisotropy());
-  for (const t of texBySet) t.anisotropy = maxAniso;
-  const built = createBakeMixMaterial(ctx, 'Floor', texBySet, { floorFade: f.alphaFade });
+  const maxAniso = bake.maxAniso || Math.min(8, ctx.renderer.capabilities.getMaxAnisotropy());
+  for (const t of texBySet) if (t.anisotropy !== maxAniso) t.anisotropy = maxAniso;
+  const built = createBakeMixMaterial(ctx, 'Floor', texBySet, { floorFade: f.alphaFade, matName: 'Floor' });
   const mesh = new THREE.Mesh(geo, built.mat);
   mesh.name = 'bakeFloor';
   mesh.frustumCulled = false;
@@ -1548,34 +2065,31 @@ function applyPose(ctx, frame) {
   ctx.root.updateMatrixWorld(true);
 
   /* 烘焙贴图逐帧混合：按 LUT 权重 + 采样槽位绑定的套件贴图（多套覆盖灯光动画）。
-     调试时可用 _debug.applyLook({bakeMix:[a,b,c]}) 锁定权重。 */
+     调试时可用 _debug.applyLook({bakeMix:[a,b,c]}) 锁定权重。
+     渐进加载期间：未加载套件按中心帧距离用最近的已加载套件顶替（权重不变 → 等价归一到可用套）。 */
   if (ctx.bakeActive && ctx.bake) {
     const bk = ctx.bake;
     const f = clamp(frame, 1, FRAME1);
-    const i0 = Math.floor(f);
-    const i1 = Math.min(FRAME1, i0 + 1);
-    const ft = f - i0;
-    const a = i0 * 3; const b = i1 * 3;
     if (bk.override) {
       bk.weights.value.set(bk.override[0] || 0, bk.override[1] || 0, bk.override[2] || 0);
     } else {
-      bk.weights.value.set(
-        bk.lut[a] * (1 - ft) + bk.lut[b] * ft,
-        bk.lut[a + 1] * (1 - ft) + bk.lut[b + 1] * ft,
-        bk.lut[a + 2] * (1 - ft) + bk.lut[b + 2] * ft
-      );
+      const w = bakeWeightsAt(bk, f);
+      bk.weights.value.set(w[0], w[1], w[2]);
     }
     /* 槽位 → 套件索引（四舍五入到整数帧；交叉淡入淡出边界两侧权重为 0/1，切换无跳变） */
     const rf = clamp(Math.round(f), 0, FRAME1) * 3;
     const s0 = bk.slots[rf] | 0, s1 = bk.slots[rf + 1] | 0, s2 = bk.slots[rf + 2] | 0;
-    const key = s0 + ',' + s1 + ',' + s2;
+    const r0 = bakeNearestAvailSlot(bk, s0), r1 = bakeNearestAvailSlot(bk, s1), r2 = bakeNearestAvailSlot(bk, s2);
+    const key = s0 + ',' + s1 + ',' + s2 + '|' + r0 + ',' + r1 + ',' + r2 + '|' + bk._rev;
     if (bk._slotKey !== key) {
       bk._slotKey = key;
+      bk._resolvedKey = r0 + ',' + r1 + ',' + r2;
+      bk._rawKey = s0 + ',' + s1 + ',' + s2;
       for (const bd of ctx.bakeBinds) {
         const tb = bd.texBySet;
-        bd.mat.map = tb[s0] || bd.base;
-        bd.uBakeT1.value = tb[s1] || bd.base;
-        bd.uBakeT2.value = tb[s2] || bd.base;
+        bd.mat.map = tb[r0] || bd.base;
+        bd.uBakeT1.value = tb[r1] || bd.base;
+        bd.uBakeT2.value = tb[r2] || bd.base;
       }
     }
   }
@@ -1624,9 +2138,11 @@ function applyPose(ctx, frame) {
 function renderNow(ctx, frame) {
   if (!ctx || ctx.disposed || !ctx.ready) return;
   ctx.frame = frame;
+  const t0 = perfNow();
   applyPose(ctx, frame);
   if (ctx.post && ctx.post.enabled) renderPost(ctx);
   else ctx.renderer.render(ctx.scene, ctx.camera);
+  noteRenderCost(ctx, perfNow() - t0);
 }
 
 function resize(ctx, force) {
@@ -1664,6 +2180,8 @@ function setFrame(f) {
   current.frame = v;
   api.frame = v;
   api.progress = (v - FRAME0) / (FRAME1 - FRAME0);
+  /* 撞到未加载的烘焙套件：把该套件的后台加载任务提到队列最前，尽快替换掉顶替套 */
+  if (current.bakeActive && current.bake) prioritizeBakeSetsForFrame(current, v);
   if (current.ready) renderNow(current, v);
   return v;
 }
@@ -1698,6 +2216,8 @@ function disposeCtx(ctx) {
 
   if (ctx.ro) { ctx.ro.disconnect(); ctx.ro = null; }
   if (ctx.onWinResize) { window.removeEventListener('resize', ctx.onWinResize); ctx.onWinResize = null; }
+  if (ctx._paintRaf) { try { cancelAnimationFrame(ctx._paintRaf); } catch (_) {} ctx._paintRaf = 0; }
+  if (ctx.adaptive) ctx.adaptive.paintPending = false;
   if (ctx.mixer) { ctx.mixer.stopAllAction(); ctx.mixer.uncacheRoot(ctx.root); }
 
   if (ctx.scene) {
