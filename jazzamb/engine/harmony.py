@@ -444,6 +444,15 @@ def available_progressions(style: str) -> Tuple[str, ...]:
     return tuple(pool.keys())
 
 
+def alt_progression_id(style: str) -> str:
+    """返回该风格第一个非 core 的进行池 id；没有 alt 池时返回 "core"。"""
+    pool = PROGRESSION_POOLS.get(style, {})
+    for pid in pool:
+        if pid != "core":
+            return pid
+    return "core"
+
+
 def chord_for_beat(style: str, beat: float) -> Chord:
     """返回某一拍位置所处的和弦（每小节一个和弦）。"""
     bar = int(max(0.0, beat) // 4)

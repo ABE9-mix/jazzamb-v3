@@ -1077,7 +1077,8 @@ def generate_rhythm_harmony(params: MusicalParams, bars: int,
 
     total_beats = bars * 4.0
     events: List[NoteEvent] = []
-    chords = progression_for(params.style, bars)
+    # 和声方向：按 params.progression_id 选池（缺省 core，旧行为不变）
+    chords = progression_for(params.style, bars, getattr(params, "progression_id", "core") or "core")
     # MusicalParams 没有 energy 字段：density 是映射层对 energy 的直接投影，
     # 这里反归一到 0..1 作为鼓型档位选择依据；有 motion 时以动作密度为准。
     energy_basis = float(params.density)

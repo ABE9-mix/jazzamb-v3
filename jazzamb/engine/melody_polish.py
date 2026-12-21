@@ -47,7 +47,8 @@ class MelodyPolisher:
     def __init__(self, params: MusicalParams, bars: int, seed: int = 0):
         self.params = params
         self.bars = int(bars)
-        self.chords = progression_for(params.style, bars)
+        # 和声方向：按 params.progression_id 选池（缺省 core，旧行为不变）
+        self.chords = progression_for(params.style, bars, getattr(params, "progression_id", "core") or "core")
         self.rng = random.Random(seed)
         self.adjust_log: List[dict] = []
 

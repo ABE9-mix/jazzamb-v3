@@ -20,13 +20,14 @@ from __future__ import annotations
 import os
 import sys
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Dict, List, Optional
 
 BASE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(BASE, "src"))
 
 from jazzamb.contracts import MusicalParams, NoteEvent
+from jazzamb.engine.harmony import alt_progression_id
 from jazzamb.engine.song_arc import SongArc
 from jazzamb.engine.rhythm import generate_rhythm_harmony
 from jazzamb.engine.lead import generate_lead
@@ -337,7 +338,8 @@ class ArrangementGenerator:
     def _polish_lead(self, lead: List[NoteEvent], sec: ArrangementSection) -> List[NoteEvent]:
         """lead 旋律审美优化：和弦咬合 + 轮廓 + 动机呼应 + 律动对齐。"""
         from jazzamb.engine.melody_polish import MelodyPolisher
-        lead = MelodyPolisher(self.plan.params, sec.bars,
+        # 用 _section_params(sec)：和弦锚定必须跟本段实际的和声方向一致（peak 走 alt）
+        lead = MelodyPolisher(self._section_params(sec), sec.bars,
                               seed=self.rng.randint(0, 10 ** 6)).process(lead)
         if sec.spotlight_role == "lead":
             lead = [NoteEvent(n.beat, n.pitch, n.duration, min(127, int(n.velocity * 1.15)),
@@ -346,16 +348,19 @@ class ArrangementGenerator:
 
     # ---------------------------------------------------------------- RAG 兜底
     def _section_params(self, sec: ArrangementSection) -> MusicalParams:
-        """本段 RAG 兜底用的参数：复用段按 ``density_scale`` 降密度（breath 做减法）。"""
+        """本段 RAG 兜底用的参数：复用段按 ``density_scale`` 降密度（breath 做减法）。
+
+        和声方向（deterministic）：基准段里只有 peak（B 段）换该风格的 alt 进行池，
+        其余段保持 core；复用段（breath/build2）只套基准段素材的变换，不重新分配方向。
+        """
         rp = self._reuse_by_index.get(int(sec.index))
         scale = float(getattr(rp, "density_scale", 1.0) or 1.0) if rp is not None else 1.0
         p = self.plan.params
+        direction = alt_progression_id(p.style) if sec.stage == "peak" else "core"
+        base = replace(p, progression_id=direction)
         if abs(scale - 1.0) < 1e-6:
-            return p
-        return MusicalParams(style=p.style, bpm=p.bpm, swing=p.swing,
-                             density=max(0.05, min(1.0, float(p.density) * scale)),
-                             airiness=p.airiness, warmth=p.warmth, tension=p.tension,
-                             bars_per_segment=p.bars_per_segment)
+            return base
+        return replace(base, density=max(0.05, min(1.0, float(p.density) * scale)))
 
     def _rag_rhythm(self, sec: ArrangementSection, role: str) -> List[NoteEvent]:
         """RAG 节奏/和声层：drums/bass 常驻，comp/pad 兜底。"""
@@ -428,7 +433,7 @@ class ArrangementGenerator:
 
     def _base_events(self, sec: ArrangementSection, role: str) -> List[NoteEvent]:
         """基准段/独立段的生成逻辑（P0-2：五个声部全段优先 Transformer）。"""
-        p = self.plan.params
+        p = self._section_params(sec)   # 含本段和声方向（peak → alt）
         bars = sec.bars
         # P0-2：五个声部全部优先用 generate_full 的产出。仍然每段只采样一次
         # （_full_voices 按 (段, 小节数) 缓存），第二个及之后的声部命中缓存。

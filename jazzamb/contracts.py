@@ -40,6 +40,7 @@ class MusicalParams:
     warmth: float = 0.60
     tension: float = 0.30
     bars_per_segment: int = 8
+    progression_id: str = "core"       # 和声进行池 id（默认 core = 旧行为）
 
 
 @dataclass

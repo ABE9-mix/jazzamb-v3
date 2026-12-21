@@ -618,7 +618,8 @@ def render_bass_events(params: MusicalParams, bars: int,
 
     from jazzamb.engine.harmony import bass_pitch, progression_for
 
-    chords = progression_for(params.style, bars)
+    # 和声方向：按 params.progression_id 选池（缺省 core，旧行为不变）
+    chords = progression_for(params.style, bars, getattr(params, "progression_id", "core") or "core")
     total_beats = bars * 4.0
     density = _clamp(_safe_float(getattr(params, "density", 0.5), 0.5), 0.0, 1.0)
     vel = int(76 + 18 * density)

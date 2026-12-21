@@ -1146,7 +1146,8 @@ def generate_lead(params: MusicalParams, bars: int, seed: Optional[int] = None,
 
     total_beats = bars * 4.0
     rng = random.Random(seed) if seed is not None else random.Random()
-    chords = progression_for(params.style, bars)
+    # 和声方向：按 params.progression_id 选池（缺省 core，旧行为不变）
+    chords = progression_for(params.style, bars, getattr(params, "progression_id", "core") or "core")
     energy = _clamp((float(params.density) - 0.20) / 0.60)
 
     windows = plan_spotlights(bars, energy, params.tension, rng, bias=spotlight_bias)
