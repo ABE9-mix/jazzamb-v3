@@ -10,9 +10,13 @@
    · GLB 的相机/面光空节点动画全部挂在同一个 AnimationMixer 上，逐帧
      mixer.setTime() 后把 GLB 相机的世界位姿拷给渲染相机，保证相机曲线与
      Blender 一致；灯光、材质、环境反射、接触阴影、后期在 three.js 侧重搭。
-   · 画面链路：HDRI(PMREM) + 6 盏 RectAreaLight 柔光箱 + 2 盏方向光
+   · 画面链路：HDRI(PMREM) + 6 盏 RectAreaLight 柔光箱 + 2 盏方向光 + Cycles 烘焙 AO
      → HalfFloat MSAA 离屏 → 两级高光 Bloom → ACES Filmic + 轻微 S 曲线
      → 透明底输出（alpha 完整保留，接触阴影也走 canvas alpha）。
+   · AO：Blender Cycles 逐材质烘出的 AO 贴图（docs/assets/models/ao/，scripts/blend_bake_ao.py），
+     因原 GLB 的 TEXCOORD_0 是重叠投影 UV，AO 用独立 Smart-UV 布局经侧车 ao_uv.bin 写入 uv1，
+     aoMap.channel = 1 采样，不影响原 UV；同时把 AO 按权重注入直接光漫反射/高光，让接缝、
+     旋钮根部、面板边缘有接近 Cycles 的接触阴影。
    ========================================================================== */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -34,7 +38,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 /* 曝光 / 环境 */
 const LOOK = {
-  exposure: 1.0,
+  exposure: 1.14,          // 接入 Cycles AO 后整体略微提亮，补回 AO 压掉的中间调，同时保留缝隙暗部对比
   envIntensity: 0.55,
   envRotation: -0.45,      // 让 HDRI 的主柔光落在机身左前，frame 1 顶面出现柔和渐变
   /* 后期：自建轻量管线（HDR 离屏 → 两级高光 Bloom → ACES + 轻微 S 曲线），保留 alpha */
@@ -46,6 +50,11 @@ const LOOK = {
   bloomWide: 0.30,
   curve: 0.18,
   saturation: 1.04,
+  /* Cycles 烘焙 AO（docs/assets/models/ao/，由 GLB 同目录的 ao/ 子目录加载） */
+  ao: true,
+  aoIntensity: 1.0,        // aoMapIntensity：环境(IBL)漫反射/高光遮蔽
+  aoDirectDiffuse: 0.95,   // 直接光漫反射额外乘的 AO 权重（0 = 只走 three 原生 aoMap，1 = 完全按 AO 衰减）
+  aoDirectSpecular: 0.55,  // 直接光高光额外乘的 AO 权重（比漫反射轻，保住金属高光带）
 };
 
 /* 灯光：冷白主光 + 顶部条灯 + 右侧冷轮廓 + 后低位长条反射 + 左后暖色轮廓 + 前脸条形补光 */
@@ -132,6 +141,10 @@ function mount(canvas, opts) {
     post: null,
     ro: null,
     onWinResize: null,
+    /* Cycles AO 侧车：{ manifest, uv: Float32Array, textures: Map<材质名, Texture> } */
+    ao: null,
+    aoByMaterial: new Map(),
+    aoApplied: 0,
   };
   current = ctx;
   api._debug = { ctx };
@@ -205,17 +218,29 @@ async function boot(ctx) {
   const url = opts.url || DEFAULT_URL;
   const envUrl = opts.env || DEFAULT_ENV;
 
-  let gltf, hdr;
+  /* AO 与 GLB/HDRI 并行加载；AO 资源缺失只 warn 不阻断挂载 */
+  const aoWanted = LOOK.ao && opts.ao !== false;
+  const aoBase = aoWanted ? resolveAoBase(url, opts) : null;
+  const aoTask = aoWanted
+    ? loadAoAssets(aoBase).catch((err) => {
+        console.warn('[AmpAnim] AO 资源不可用，跳过 AO：' + ((err && err.message) || err));
+        return null;
+      })
+    : Promise.resolve(null);
+
+  let gltf, hdr, ao;
   try {
-    const [g, h] = await Promise.all([gltfLoader.loadAsync(url), hdrLoader.loadAsync(envUrl)]);
+    const [g, h, a] = await Promise.all([gltfLoader.loadAsync(url), hdrLoader.loadAsync(envUrl), aoTask]);
     gltf = g;
     hdr = h;
+    ao = a;
   } catch (err) {
 
     fail(ctx, opts, err);
     return;
   }
-  if (ctx.disposed) return;
+  if (ctx.disposed) { disposeAoAssets(ao); return; }
+  ctx.ao = ao;
 
   /* ---------------- HDRI → PMREM 环境反射 ---------------- */
   try {
@@ -275,6 +300,9 @@ async function boot(ctx) {
     camera,
     lights: ctx.lights,
     materials: ctx.materials,
+    ao: ctx.ao,
+    aoByMaterial: ctx.aoByMaterial,
+    aoApplied: ctx.aoApplied,
     render: () => renderNow(ctx, ctx.frame),
     applyLook: (patch) => applyLook(ctx, patch),
   };
@@ -322,6 +350,8 @@ function setupModel(ctx, gltf) {
       visited.add(o.material);
       gradeMaterial(ctx, o);
     }
+    /* AO 必须接在 gradeMaterial 之后：材质被重调/替换成 MeshPhysicalMaterial 后，再把 aoMap 挂到最终材质上 */
+    applyAO(ctx, o);
   });
   if (!ctx.camNode && gltf.cameras && gltf.cameras.length) ctx.camNode = gltf.cameras[0];
   if (!ctx.camNode) throw new Error('AmpAnim: GLB 中未找到相机');
@@ -490,6 +520,176 @@ function gradeMaterial(ctx, mesh) {
   }
 
   ctx.materials.set(src.name || name, { src, mat, name });
+}
+
+/* ==========================================================================
+   Cycles 烘焙 AO 接入
+   --------------------------------------------------------------------------
+   · 资源：<glb 目录>/ao/ao_index.json + ao_uv.bin + ao_Material_XX.jpg（可选 opts.aoBase 覆盖，
+     opts.ao === false 关闭）。
+   · 原 GLB 的 TEXCOORD_0 是重叠投影 UV，不能直接烘 AO；Blender 端对每个 mesh 焊接顶点后
+     Smart UV Project 出一套 AO 专用 UV，按 GLB 顶点顺序写进 ao_uv.bin（glTF 约定，v 向下）。
+     运行时把它挂成第二个 UV 属性 uv1，aoMap.channel = 1 + texture.flipY = false 采样，
+     原 uv / 其他贴图不受影响。GLB 三角形是 index 0..N-1 的顶点汤，uv1 直接按顶点写入。
+   · 材质：aoMapIntensity 走 three 原生 aoMap（遮蔽 IBL 漫反射、清漆间接高光与 IBL 高光）；
+     额外通过 onBeforeCompile 在 aomap_fragment 之后按权重把 AO 乘进直接光漫反射/高光
+     （RectAreaLight、方向光），权重见 LOOK.aoDirectDiffuse / LOOK.aoDirectSpecular。
+   ========================================================================== */
+function resolveAoBase(url, opts) {
+  if (opts && typeof opts.aoBase === 'string' && opts.aoBase) return opts.aoBase;
+  const clean = String(url || DEFAULT_URL).replace(/[?#].*$/, '');
+  const cut = clean.lastIndexOf('/');
+  return (cut >= 0 ? clean.slice(0, cut + 1) : '') + 'ao/';
+}
+
+async function loadAoAssets(base) {
+  const baseUrl = new URL(base, window.location.href);
+  const res = await fetch(new URL('ao_index.json', baseUrl).href);
+  if (!res.ok) throw new Error('ao_index.json HTTP ' + res.status);
+  const manifest = await res.json();
+  const uvRes = await fetch(new URL(manifest.uvBin || 'ao_uv.bin', baseUrl).href);
+  if (!uvRes.ok) throw new Error('ao_uv.bin HTTP ' + uvRes.status);
+  const uv = new Float32Array(await uvRes.arrayBuffer());
+
+  const materials = manifest.materials || {};
+  const names = Object.keys(materials);
+  const loader = new THREE.TextureLoader();
+  const textures = new Map();
+  const loaded = await Promise.all(names.map(async (name) => {
+    const rec = materials[name];
+    if (!rec || !rec.tex) return null;
+    try {
+      const tex = await loader.loadAsync(new URL(rec.tex, baseUrl).href);
+      tex.name = 'amp_ao_' + name;
+      tex.flipY = false;                     // 侧车 UV 为 glTF 约定（v 向下），与 TEXCOORD_0 一致
+      tex.channel = 1;                       // 采样 uv1
+      tex.colorSpace = THREE.NoColorSpace;   // 线性遮蔽数据，不做 sRGB 解码
+      tex.wrapS = THREE.ClampToEdgeWrapping;
+      tex.wrapT = THREE.ClampToEdgeWrapping;
+      tex.minFilter = THREE.LinearMipmapLinearFilter;
+      tex.magFilter = THREE.LinearFilter;
+      tex.needsUpdate = true;
+      return [name, tex];
+    } catch (err) {
+      console.warn('[AmpAnim] AO 贴图加载失败：' + name + ' ' + ((err && err.message) || err));
+      return null;
+    }
+  }));
+  for (const item of loaded) if (item) textures.set(item[0], item[1]);
+  return { manifest, uv, textures, base: baseUrl.href };
+}
+
+function disposeAoAssets(ao) {
+  if (!ao) return;
+  if (ao.textures) {
+    for (const t of ao.textures.values()) t.dispose();
+    ao.textures.clear();
+  }
+}
+
+const AO_DIRECT_PARS = `
+#ifdef USE_AOMAP
+uniform float ampAoDirectDiffuse;
+uniform float ampAoDirectSpecular;
+#endif
+`;
+
+const AO_DIRECT_APPLY = `
+#ifdef USE_AOMAP
+  {
+    float ampAo = clamp( ambientOcclusion, 0.0, 1.0 );
+    reflectedLight.directDiffuse *= mix( 1.0, ampAo, ampAoDirectDiffuse );
+    reflectedLight.directSpecular *= mix( 1.0, ampAo, ampAoDirectSpecular );
+  }
+#endif
+`;
+
+function attachAoDirectHook(mat) {
+  if (!mat.userData) mat.userData = {};
+  if (mat.userData.ampAoHook) return;
+  mat.userData.ampAoHook = true;
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.ampAoDirectDiffuse = { value: LOOK.aoDirectDiffuse };
+    shader.uniforms.ampAoDirectSpecular = { value: LOOK.aoDirectSpecular };
+    mat.userData.ampAoUniforms = shader.uniforms;
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <aomap_pars_fragment>', '#include <aomap_pars_fragment>\n' + AO_DIRECT_PARS)
+      .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n' + AO_DIRECT_APPLY);
+  };
+  mat.customProgramCacheKey = () => 'amp-ao-direct-v1';
+}
+
+function prepareAoGeometry(geo, uvSlice, count) {
+  const pos = geo.getAttribute('position');
+  if (!pos) return null;
+  const index = geo.getIndex();
+
+  /* 快路径：GLB 为顶点汤（index = 0..N-1），uvSlice 直接按顶点顺序挂成 uv1 */
+  if (pos.count === count && (!index || index.count === count)) {
+    let sequential = true;
+    if (index) {
+      for (let i = 0; i < count; i++) {
+        if (index.getX(i) !== i) { sequential = false; break; }
+      }
+    }
+    if (sequential) {
+      geo.setAttribute('uv1', new THREE.BufferAttribute(uvSlice, 2));
+      return geo;
+    }
+  }
+
+  /* 通用回退：顶点顺序与侧车不同 → 拆成非索引几何，逐角写 uv1（uvSlice 仍按原顶点索引取） */
+  const nAttr = geo.getAttribute('normal');
+  const uvAttr = geo.getAttribute('uv');
+  const n = index ? index.count : pos.count;
+  const p = new Float32Array(n * 3);
+  const nn = nAttr ? new Float32Array(n * 3) : null;
+  const u0 = uvAttr ? new Float32Array(n * 2) : null;
+  const u1 = new Float32Array(n * 2);
+  for (let k = 0; k < n; k++) {
+    const v = index ? index.getX(k) : k;
+    p[k * 3] = pos.getX(v); p[k * 3 + 1] = pos.getY(v); p[k * 3 + 2] = pos.getZ(v);
+    if (nn) { nn[k * 3] = nAttr.getX(v); nn[k * 3 + 1] = nAttr.getY(v); nn[k * 3 + 2] = nAttr.getZ(v); }
+    if (u0) { u0[k * 2] = uvAttr.getX(v); u0[k * 2 + 1] = uvAttr.getY(v); }
+    if (v * 2 + 1 < uvSlice.length) { u1[k * 2] = uvSlice[v * 2]; u1[k * 2 + 1] = uvSlice[v * 2 + 1]; }
+  }
+  const g = new THREE.BufferGeometry();
+  g.name = geo.name || '';
+  g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+  if (nn) g.setAttribute('normal', new THREE.BufferAttribute(nn, 3));
+  if (u0) g.setAttribute('uv', new THREE.BufferAttribute(u0, 2));
+  g.setAttribute('uv1', new THREE.BufferAttribute(u1, 2));
+  g.computeBoundingBox();
+  g.computeBoundingSphere();
+  return g;
+}
+
+function applyAO(ctx, mesh) {
+  const ao = ctx.ao;
+  if (!ao || !mesh || !mesh.geometry) return;
+  const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+  if (mats.length !== 1 || !mats[0]) return;   // 本 GLB 每个 mesh 单材质，按 material.name 一一对应
+  const mat = mats[0];
+  const name = (mat.name || '').replace(/\.\d+$/, '');
+  const rec = ao.manifest.materials && ao.manifest.materials[name];
+  const tex = ao.textures.get(name);
+  if (!rec || !tex) return;
+  const start = rec.uvOffset | 0;
+  const count = rec.count | 0;
+  if (start < 0 || count <= 0 || start + count * 2 > ao.uv.length) return;
+
+  const geo = prepareAoGeometry(mesh.geometry, ao.uv.subarray(start, start + count * 2), count);
+  if (!geo) return;
+  mesh.geometry = geo;
+
+  tex.anisotropy = Math.min(8, ctx.renderer.capabilities.getMaxAnisotropy());
+  mat.aoMap = tex;
+  mat.aoMapIntensity = LOOK.aoIntensity;
+  attachAoDirectHook(mat);
+  mat.needsUpdate = true;
+
+  ctx.aoByMaterial.set(name, mat);
+  ctx.aoApplied = (ctx.aoApplied || 0) + 1;
 }
 
 /* ==========================================================================
@@ -1033,7 +1233,7 @@ function disposeCtx(ctx) {
         const ms = Array.isArray(o.material) ? o.material : [o.material];
         for (const m of ms) {
           mats.add(m);
-          for (const k of ['map', 'alphaMap', 'roughnessMap', 'metalnessMap', 'normalMap', 'emissiveMap', 'clearcoatMap', 'clearcoatRoughnessMap']) {
+          for (const k of ['map', 'alphaMap', 'roughnessMap', 'metalnessMap', 'normalMap', 'emissiveMap', 'clearcoatMap', 'clearcoatRoughnessMap', 'aoMap']) {
             if (m[k]) texs.add(m[k]);
           }
         }
@@ -1047,6 +1247,9 @@ function disposeCtx(ctx) {
     const t = ctx.contactShadow.material && ctx.contactShadow.material.alphaMap;
     if (t) t.dispose();
   }
+  if (ctx.aoByMaterial) ctx.aoByMaterial.clear();
+  disposeAoAssets(ctx.ao);
+  ctx.ao = null;
   disposePost(ctx);
   if (ctx.envRT) ctx.envRT.dispose();
   if (ctx.renderer) {
@@ -1062,8 +1265,19 @@ function applyLook(ctx, patch) {
   if (patch.exposure != null) ctx.renderer.toneMappingExposure = patch.exposure;
   if (patch.envIntensity != null) ctx.scene.environmentIntensity = patch.envIntensity;
   if (patch.envRotation != null) ctx.scene.environmentRotation.y = patch.envRotation;
-  if (ctx.post && patch.post) Object.assign(ctx.post.params, patch.post);
+  if (patch.post && patch.post) Object.assign(ctx.post.params, patch.post);
   if (ctx.post && patch.postEnabled != null) ctx.post.enabled = !!patch.postEnabled;
+  if (patch.aoIntensity != null && ctx.aoByMaterial) {
+    for (const m of ctx.aoByMaterial.values()) m.aoMapIntensity = patch.aoIntensity;
+  }
+  if ((patch.aoDirectDiffuse != null || patch.aoDirectSpecular != null) && ctx.aoByMaterial) {
+    for (const m of ctx.aoByMaterial.values()) {
+      const u = m.userData && m.userData.ampAoUniforms;
+      if (!u) continue;
+      if (patch.aoDirectDiffuse != null && u.ampAoDirectDiffuse) u.ampAoDirectDiffuse.value = patch.aoDirectDiffuse;
+      if (patch.aoDirectSpecular != null && u.ampAoDirectSpecular) u.ampAoDirectSpecular.value = patch.aoDirectSpecular;
+    }
+  }
   if (patch.lights) {
     for (const [name, l] of Object.entries(patch.lights)) {
       const light = ctx.lights[name];

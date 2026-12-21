@@ -1,0 +1,360 @@
+{
+ "version": 1,
+ "generator": "scripts/blend_bake_ao.py",
+ "source": "data/blend/功放.blend",
+ "glb": "docs/assets/models/amp_anim.glb",
+ "device": "OPTIX",
+ "aoDistance": 0.1,
+ "samples": 48,
+ "jpegQuality": 88,
+ "aoCurve": {
+  "gamma": 1.8,
+  "floor": 0.04
+ },
+ "uvBin": "ao_uv.bin",
+ "uvConvention": "gltf-uv (u right, v down), per-vertex in GLB vertex order; use with texture.channel=1 / flipY=false",
+ "uvFloats": 48996,
+ "totalJpgBytes": 690913,
+ "materials": {
+  "Material_0": {
+   "tex": "ao_Material_0.jpg",
+   "mesh": "Mesh_0",
+   "object": "Extruded.015",
+   "size": 256,
+   "uvOffset": 0,
+   "count": 336,
+   "area": 0.0186,
+   "jpgBytes": 10161
+  },
+  "Material_1": {
+   "tex": "ao_Material_1.jpg",
+   "mesh": "Mesh_1",
+   "object": "Extruded.014",
+   "size": 256,
+   "uvOffset": 672,
+   "count": 336,
+   "area": 0.0186,
+   "jpgBytes": 4453
+  },
+  "Material_10": {
+   "tex": "ao_Material_10.jpg",
+   "mesh": "Mesh_10",
+   "object": "Extruded.017",
+   "size": 256,
+   "uvOffset": 1344,
+   "count": 336,
+   "area": 0.0186,
+   "jpgBytes": 10108
+  },
+  "Material_11": {
+   "tex": "ao_Material_11.jpg",
+   "mesh": "Mesh_11",
+   "object": "Extruded.011",
+   "size": 1024,
+   "uvOffset": 2016,
+   "count": 852,
+   "area": 0.8327,
+   "jpgBytes": 27534
+  },
+  "Material_12": {
+   "tex": "ao_Material_12.jpg",
+   "mesh": "Mesh_12",
+   "object": "Solid.005",
+   "size": 512,
+   "uvOffset": 3720,
+   "count": 486,
+   "area": 0.164,
+   "jpgBytes": 13629
+  },
+  "Material_13": {
+   "tex": "ao_Material_13.jpg",
+   "mesh": "Mesh_13",
+   "object": "Extruded.009",
+   "size": 1024,
+   "uvOffset": 4692,
+   "count": 300,
+   "area": 0.9736,
+   "jpgBytes": 51850
+  },
+  "Material_14": {
+   "tex": "ao_Material_14.jpg",
+   "mesh": "Mesh_14",
+   "object": "Extruded.020",
+   "size": 512,
+   "uvOffset": 5292,
+   "count": 324,
+   "area": 0.029,
+   "jpgBytes": 49477
+  },
+  "Material_15": {
+   "tex": "ao_Material_15.jpg",
+   "mesh": "Mesh_15",
+   "object": "Extruded.007",
+   "size": 512,
+   "uvOffset": 5940,
+   "count": 324,
+   "area": 0.1419,
+   "jpgBytes": 26255
+  },
+  "Material_16": {
+   "tex": "ao_Material_16.jpg",
+   "mesh": "Mesh_16",
+   "object": "Solid_79",
+   "size": 512,
+   "uvOffset": 6588,
+   "count": 132,
+   "area": 0.125,
+   "jpgBytes": 20125
+  },
+  "Material_17": {
+   "tex": "ao_Material_17.jpg",
+   "mesh": "Mesh_17",
+   "object": "Solid_62",
+   "size": 1024,
+   "uvOffset": 6852,
+   "count": 1512,
+   "area": 1.7225,
+   "jpgBytes": 31599
+  },
+  "Material_18": {
+   "tex": "ao_Material_18.jpg",
+   "mesh": "Mesh_18",
+   "object": "Solid_66",
+   "size": 1024,
+   "uvOffset": 9876,
+   "count": 4182,
+   "area": 2.0661,
+   "jpgBytes": 42370
+  },
+  "Material_19": {
+   "tex": "ao_Material_19.jpg",
+   "mesh": "Mesh_19",
+   "object": "Extruded.002",
+   "size": 1024,
+   "uvOffset": 18240,
+   "count": 1164,
+   "area": 0.0941,
+   "jpgBytes": 77152
+  },
+  "Material_2": {
+   "tex": "ao_Material_2.jpg",
+   "mesh": "Mesh_2",
+   "object": "Extruded.012",
+   "size": 256,
+   "uvOffset": 20568,
+   "count": 324,
+   "area": 0.0186,
+   "jpgBytes": 4172
+  },
+  "Material_20": {
+   "tex": "ao_Material_20.jpg",
+   "mesh": "Mesh_20",
+   "object": "Solid_121",
+   "size": 512,
+   "uvOffset": 21216,
+   "count": 720,
+   "area": 0.0062,
+   "jpgBytes": 57314
+  },
+  "Material_21": {
+   "tex": "ao_Material_21.jpg",
+   "mesh": "Mesh_21",
+   "object": "Solid_146",
+   "size": 512,
+   "uvOffset": 22656,
+   "count": 2778,
+   "area": 0.1111,
+   "jpgBytes": 26057
+  },
+  "Material_22": {
+   "tex": "ao_Material_22.jpg",
+   "mesh": "Mesh_22",
+   "object": "Solid_125",
+   "size": 128,
+   "uvOffset": 28212,
+   "count": 1368,
+   "area": 0.0079,
+   "jpgBytes": 2785
+  },
+  "Material_23": {
+   "tex": "ao_Material_23.jpg",
+   "mesh": "Mesh_23",
+   "object": "Solid_137",
+   "size": 256,
+   "uvOffset": 30948,
+   "count": 576,
+   "area": 0.0137,
+   "jpgBytes": 7657
+  },
+  "Material_24": {
+   "tex": "ao_Material_24.jpg",
+   "mesh": "Mesh_24",
+   "object": "Solid.001",
+   "size": 256,
+   "uvOffset": 32100,
+   "count": 576,
+   "area": 0.0137,
+   "jpgBytes": 7656
+  },
+  "Material_25": {
+   "tex": "ao_Material_25.jpg",
+   "mesh": "Mesh_25",
+   "object": "Solid.002",
+   "size": 256,
+   "uvOffset": 33252,
+   "count": 576,
+   "area": 0.0137,
+   "jpgBytes": 8006
+  },
+  "Material_26": {
+   "tex": "ao_Material_26.jpg",
+   "mesh": "Mesh_26",
+   "object": "Solid.003",
+   "size": 256,
+   "uvOffset": 34404,
+   "count": 576,
+   "area": 0.0137,
+   "jpgBytes": 7755
+  },
+  "Material_27": {
+   "tex": "ao_Material_27.jpg",
+   "mesh": "Mesh_27",
+   "object": "Solid.004",
+   "size": 256,
+   "uvOffset": 35556,
+   "count": 576,
+   "area": 0.0137,
+   "jpgBytes": 7701
+  },
+  "Material_28": {
+   "tex": "ao_Material_28.jpg",
+   "mesh": "Mesh_28",
+   "object": "Solid_142",
+   "size": 128,
+   "uvOffset": 36708,
+   "count": 1368,
+   "area": 0.0079,
+   "jpgBytes": 2585
+  },
+  "Material_29": {
+   "tex": "ao_Material_29.jpg",
+   "mesh": "Mesh_29",
+   "object": "Extruded.003",
+   "size": 256,
+   "uvOffset": 39444,
+   "count": 336,
+   "area": 0.0186,
+   "jpgBytes": 3688
+  },
+  "Material_3": {
+   "tex": "ao_Material_3.jpg",
+   "mesh": "Mesh_3",
+   "object": "Extruded.013",
+   "size": 256,
+   "uvOffset": 40116,
+   "count": 324,
+   "area": 0.0186,
+   "jpgBytes": 10304
+  },
+  "Material_30": {
+   "tex": "ao_Material_30.jpg",
+   "mesh": "Mesh_30",
+   "object": "Extruded.004",
+   "size": 256,
+   "uvOffset": 40764,
+   "count": 336,
+   "area": 0.0186,
+   "jpgBytes": 10955
+  },
+  "Material_31": {
+   "tex": "ao_Material_31.jpg",
+   "mesh": "Mesh_31",
+   "object": "Extruded.005",
+   "size": 256,
+   "uvOffset": 41436,
+   "count": 324,
+   "area": 0.0186,
+   "jpgBytes": 10113
+  },
+  "Material_32": {
+   "tex": "ao_Material_32.jpg",
+   "mesh": "Mesh_32",
+   "object": "Extruded.001",
+   "size": 256,
+   "uvOffset": 42084,
+   "count": 324,
+   "area": 0.0186,
+   "jpgBytes": 4396
+  },
+  "Material_33": {
+   "tex": "ao_Material_33.jpg",
+   "mesh": "Mesh_33",
+   "object": "Extruded.021",
+   "size": 512,
+   "uvOffset": 42732,
+   "count": 324,
+   "area": 0.029,
+   "jpgBytes": 39186
+  },
+  "Material_4": {
+   "tex": "ao_Material_4.jpg",
+   "mesh": "Mesh_4",
+   "object": "Extruded.010",
+   "size": 1024,
+   "uvOffset": 43380,
+   "count": 852,
+   "area": 0.8327,
+   "jpgBytes": 27325
+  },
+  "Material_5": {
+   "tex": "ao_Material_5.jpg",
+   "mesh": "Mesh_5",
+   "object": "Solid.006",
+   "size": 512,
+   "uvOffset": 45084,
+   "count": 504,
+   "area": 0.164,
+   "jpgBytes": 13734
+  },
+  "Material_6": {
+   "tex": "ao_Material_6.jpg",
+   "mesh": "Mesh_6",
+   "object": "Extruded.008",
+   "size": 1024,
+   "uvOffset": 46092,
+   "count": 444,
+   "area": 0.9734,
+   "jpgBytes": 54686
+  },
+  "Material_7": {
+   "tex": "ao_Material_7.jpg",
+   "mesh": "Mesh_7",
+   "object": "Extruded.016",
+   "size": 256,
+   "uvOffset": 46980,
+   "count": 336,
+   "area": 0.0186,
+   "jpgBytes": 4177
+  },
+  "Material_8": {
+   "tex": "ao_Material_8.jpg",
+   "mesh": "Mesh_8",
+   "object": "Extruded.019",
+   "size": 256,
+   "uvOffset": 47652,
+   "count": 336,
+   "area": 0.0186,
+   "jpgBytes": 5801
+  },
+  "Material_9": {
+   "tex": "ao_Material_9.jpg",
+   "mesh": "Mesh_9",
+   "object": "Extruded.018",
+   "size": 256,
+   "uvOffset": 48324,
+   "count": 336,
+   "area": 0.0186,
+   "jpgBytes": 10147
+  }
+ }
+}
