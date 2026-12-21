@@ -56,3 +56,22 @@
 3. 每个新风格 `generate_lead(params, 16, seed)` 非空、`generate_rhythm_harmony(params, 16)` 的 drums/bass/comp/pad 非空
 4. 新风格之间要能听出区别：音阶/和声/鼓型/音色都不能雷同
 5. 不新加载 Transformer；纯 RAG 路径验证
+
+---
+
+## 落地状态（2026-12-21 · v9.0）
+
+已实现并通过全部验收：
+
+| 项 | 验收 |
+|---|---|
+| 6 新风格全链路（harmony / lead / rhythm / timbre / guardrails / mapper） | verify_style_pack 102/102 · verify_style_rhythm 104/104 · verify_style_wiring 79/79 |
+| 每风格 2 个和声池，peak 段自动用 alt（同风格第二方向） | verify_style_directions 73/73 |
+| 去机械重复：短语计划循环轮换 + 主题循环变奏（倒序/镜像）+ 2 小节块级重复断路器 + 4 音 n-gram 去重 + 强拍和弦契合兜底 | verify_rag_variety ALL PASS（8 风格 × 3 seeds：ngram4_rep 0.04~0.13 → 0.00，rhythm_block_rep 3~9 → 0） |
+| 旧回归 | Gate2 42/42 · song_arc ALL PASS · lead_retrieval 70/70 · melody_quality ALL PASS |
+
+新增验收脚本：scripts/verify_style_pack.py、erify_style_rhythm.py、erify_style_wiring.py、
+erify_style_directions.py、erify_rag_variety.py。
+
+备注：MusicalParams 增加 progression_id（默认 "core"，向后兼容）；arrangement 的 peak 段
+自动切到该风格的 alt 和声池（如 jp → modal_bossa，bossa_lounge → bossa_alt）。
