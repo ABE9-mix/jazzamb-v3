@@ -961,15 +961,22 @@ body[data-scene="listen"] .scene-listen{
 .scene-idea .pillar h3{font-size:var(--fs-16);line-height:1.4;font-weight:600;margin-bottom:2px}
 .scene-idea .pillar p{font-size:var(--fs-14);line-height:1.6;font-weight:300;color:var(--md-on-surface-variant)}
 
-/* ---------- 03 试听：demo 窗贴屏幕左下角（突破 shell 宽度），放大 ---------- */
+/* ---------- 03 试听：demo 窗对齐 1440 版心（content column），靠下对齐，尽可能大 ---------- */
 .scene-listen .demo-window{
-  position:absolute;left:28px;bottom:28px;z-index:2;
-  width:min(760px,62vw);max-width:none;margin:0;
+  position:absolute;left:50%;bottom:20px;transform:translateX(-50%);z-index:2;
+  width:min(1128px,calc(100vw - 2*var(--pad)),calc((100svh - 190px) * 1.6));
+  max-width:none;margin:0;
   border-radius:var(--shape-xl);
   box-shadow:0 -14px 54px -22px rgba(0,0,0,.7),var(--elev-3);
 }
-@media (max-width:1080px){
-  .scene-listen .demo-window{width:min(620px,66vw)}
+@media (min-width:681px){
+  /* 03 标题收成一行小标题，给下方大窗让位 */
+  .scene-listen .listen-grid{padding-top:84px}
+  .scene-listen .listen-head{display:flex;align-items:center;flex-wrap:wrap;gap:8px 18px}
+  .scene-listen .listen-head .eyebrow{margin-bottom:0}
+  .scene-listen .listen-head h2{margin:0;font-size:var(--fs-quote);line-height:1.2;white-space:nowrap}
+  .scene-listen .listen-head h2 .m-break{display:inline}
+  .scene-listen .listen-head h2 .m-break + .m-break{margin-left:.32em}
 }
 @media (max-width:680px){
   .scene-idea .why-stack{
@@ -983,6 +990,7 @@ body[data-scene="listen"] .scene-listen{
   .scene-idea .pillar{padding:12px 14px;background:var(--md-surface-container-high);box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
   .scene-listen .demo-window{
     position:absolute;left:var(--pad);right:var(--pad);bottom:var(--pad);top:auto;width:auto;margin:0;max-width:none;
+    transform:none;
     border-radius:var(--shape-xl);box-shadow:var(--elev-3);
   }
 }
