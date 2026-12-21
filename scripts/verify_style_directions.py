@@ -285,22 +285,17 @@ def check_old_default(checker: Checker) -> None:
     from jazzamb.engine.rhythm import generate_rhythm_harmony
 
     if loaded:
-        lead_same = 0
         rhythm_same = 0
         for style in STYLES:
             pp = make_params(style)
-            new_lead = _event_key(generate_lead(pp, BARS, seed=42))
-            old_l = _event_key(old_lead.generate_lead(pp, BARS, seed=42))
+            # v9.0 起 generate_lead 有意去机械重复（短语计划/主题变奏/块级断重），
+            # 不再与旧 HEAD 逐事件比对（那由 verify_rag_variety 的 before/after 负责）。
+            # rhythm 仍应默认一致（本轮没有改它的默认输出）。
             new_rh = _event_key(generate_rhythm_harmony(pp, BARS))
             old_r = _event_key(old_rhythm.generate_rhythm_harmony(pp, BARS))
-            lead_same += int(new_lead == old_l)
             rhythm_same += int(new_rh == old_r)
-            if new_lead != old_l:
-                checker.check(f"{style}: generate_lead 默认与 HEAD 一致", False, "mismatch")
             if new_rh != old_r:
                 checker.check(f"{style}: generate_rhythm_harmony 默认与 HEAD 一致", False, "mismatch")
-        checker.check("8 风格 generate_lead 默认输出与 HEAD 逐事件一致", lead_same == len(STYLES),
-                      f"{lead_same}/{len(STYLES)}")
         checker.check("8 风格 generate_rhythm_harmony 默认输出与 HEAD 逐事件一致",
                       rhythm_same == len(STYLES), f"{rhythm_same}/{len(STYLES)}")
 

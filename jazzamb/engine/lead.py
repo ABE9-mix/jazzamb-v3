@@ -41,6 +41,11 @@ B 段的 ``theme_b`` 优先取 ``data/midi_library/bar_index.npz``（1454 小节
 
 v8.0（RAG_STYLE_PACK）新增 6 风格：STYLE_PROFILE / THEME_LIBRARY / 六套专属 cell，
 `_bar_index_theme` 走 BAR_INDEX_STYLE_ALIAS 桶，strict_resolution 改按 params.swing 判定。
+
+v9.0（去机械重复感）：① 短语计划 4 套周期轮换（不再固定 A/A'/B/A'' 每 4 单元死循环）；
+② 主题按 cycle 做倒序 / 镜像 / 倒序镜像变奏；③ _polish_melody 尾部加块级重复断路器
+（2 小节起音型去重 + 4 音 n-gram 去重 + 强拍和弦契合度兜底）。
+全 airiness 范围启用（v9.0 起）；VARIETY_AIRINESS_MAX 留作调试阈值。
 """
 from __future__ import annotations
 
@@ -76,6 +81,65 @@ REGISTER_CONTOUR = (
     60, 67, 74, 62, 78, 65, 71, 59,
     76, 64, 72, 60, 79, 66, 70, 62,
 )
+
+# ---- v9.0 去机械重复：短语计划多循环 ----
+# 旧版固定 ("A","A'","B","A''") 每 4 个单元（8 小节）原地循环 → 32 小节就是同一个
+# 4 单元序列原样 4 遍。下面 4 个 cycle 都是同一套 A/A'/B/A'' 语义的排列（每种
+# phrase 的生成分支不变），只是次序不同 → 相邻 cycle 的 A/B 次序都不一样；
+# 16 小节 = 前 2 个 cycle 就已经能听出变化，32 小节 4 个 cycle 全不重样。
+LEAD_PLAN_CYCLES = (
+    ("A", "A'", "B", "A''"),     # cycle 0：原顺序（主题呈示）
+    ("A", "B", "A''", "A'"),     # cycle 1：B 提前，A' 后置
+    ("A'", "A", "B", "A''"),     # cycle 2：变奏先行
+    ("A''", "A", "B", "A'"),     # cycle 3：尾句式开头，B 居中
+)
+
+
+def _plan_name(unit_idx: int) -> str:
+    """按 cycle 取 phrase 名：4 套不同次序的 4 单元循环（周期 16 单元）。"""
+    cycle = LEAD_PLAN_CYCLES[(unit_idx // 4) % len(LEAD_PLAN_CYCLES)]
+    return cycle[unit_idx % 4]
+
+
+# v9.0 去机械重复只在「中低留白」的密集乐句段启用：airiness > 0.45 时句间留白大、
+# 句子少，重复不构成听感问题，且保持原来的句子布局更稳（旧行为兼容）。
+VARIETY_AIRINESS_MAX = 1.0
+
+
+def _variety_on(params: MusicalParams) -> bool:
+    return _clamp(params.airiness) <= VARIETY_AIRINESS_MAX + 1e-9
+
+
+def _flip_contour(contour: str) -> str:
+    """倒序 / 镜像后的轮廓包络方向对调（arch / wave 对称，保持原样）。"""
+    if contour == "asc":
+        return "desc"
+    if contour == "desc":
+        return "asc"
+    return contour
+
+
+def _cycle_theme(theme: MotifTheme, cycle_idx: int) -> MotifTheme:
+    """主题的循环变奏：cycle0 原形 → 倒序 → 音程镜像 → 倒序镜像（周期 4）。
+
+    只换 interval 次序/方向（以及对应的轮廓包络方向），不消耗随机数、
+    不改 theme.rhythm → 音符数 / 密度契约不变。
+    """
+    phase = cycle_idx % 4
+    if phase == 0:
+        return theme
+    iv = tuple(int(x) for x in theme.intervals)
+    if phase == 1:
+        return dataclasses.replace(theme, intervals=iv[::-1],
+                                   name=f"{theme.name}·倒序",
+                                   contour=_flip_contour(theme.contour))
+    if phase == 2:
+        return dataclasses.replace(theme, intervals=tuple(-x for x in iv),
+                                   name=f"{theme.name}·镜像",
+                                   contour=_flip_contour(theme.contour))
+    return dataclasses.replace(theme, intervals=tuple(-x for x in reversed(iv)),
+                               name=f"{theme.name}·倒序镜像",
+                               contour=theme.contour)
 
 # ---- 风格演奏档案（micro=0：去掉随机微时序，起音落在网格上）----
 STYLE_PROFILE = {
@@ -1055,10 +1119,139 @@ def _enforce_max_interval(notes: Sequence[NoteEvent], params: MusicalParams,
     return out
 
 
+def _block_onset_sig(block_notes: Sequence[NoteEvent], block_start: float) -> Tuple[float, ...]:
+    """2 小节块起音型指纹（相对块起点，与 _measure_repetition2 同口径）。"""
+    return tuple(round(float(n.beat) - block_start, 2)
+                 for n in sorted(block_notes, key=lambda n: (n.beat, n.pitch)))
+
+
+def _pitch_ngram_dup_count(notes: Sequence[NoteEvent], n: int = 4) -> int:
+    """4 音 pitch n-gram 的重复次数（sum(v-1)，与验收同口径）。"""
+    pitches = [int(x.pitch) for x in notes]
+    if len(pitches) < n:
+        return 0
+    counts = Counter(tuple(pitches[i:i + n]) for i in range(len(pitches) - n + 1))
+    return sum(v - 1 for v in counts.values() if v > 1)
+
+
+def _break_block_repetition(notes: Sequence[NoteEvent], bars: int, params: MusicalParams,
+                            chords: Sequence[Chord],
+                            windows: Sequence[Tuple[int, int]]) -> List[NoteEvent]:
+    """v9.0 块级重复断路器：拆掉相邻 2 小节块的「起音型完全相同」和 4 音 n-gram 重复。
+
+    只对**后出现**的块动手，且每次候选改动都过一遍 ``_constraints_ok``
+    （ABAB==0 / 2 小节 distinct>=4 / 软边界 / 相邻音程<=12）→ 约束不因拆重复而破。
+
+    ① 起音型重复：把块内某个音的起音 ±0.25/0.5/0.75 拍挪到 ``_is_free`` 的空位
+       （同块内、同音高、时值不变）。
+    ② 4 音 n-gram 重复：把后一次出现的那个音换成同和弦/同 scale 的邻近音
+       （仍在 soft range 的池内，就近优先）。
+    """
+    current = sorted(notes, key=lambda n: (n.beat, n.pitch))
+    n_blocks = max(0, (bars + 1) // 2)
+    if not current or n_blocks <= 1:
+        return current
+
+    # ---- ① 2 小节块起音型：逐个块去重（seen 里放已经放行的起音型）----
+    seen: set = set()
+    for bi in range(n_blocks):
+        start = bi * 8.0
+        end = start + 8.0
+        for _ in range(80):
+            block = [n for n in current if start <= n.beat < end]
+            if _block_onset_sig(block, start) not in seen:
+                break
+            moved = False
+            for note in sorted(block, key=lambda n: (n.beat, n.pitch)):
+                for delta in (0.25, -0.25, 0.5, -0.5, 0.75, -0.75):
+                    nb = round(float(note.beat) + delta, 4)
+                    if nb < start or nb >= end:
+                        continue
+                    if not _is_free(nb, [x for x in current if x is not note]):
+                        continue
+                    candidate = NoteEvent(beat=nb, pitch=note.pitch, duration=note.duration,
+                                          velocity=note.velocity, bus=note.bus, voice=note.voice)
+                    trial = sorted([candidate if x is note else x for x in current],
+                                   key=lambda n: (n.beat, n.pitch))
+                    if not _constraints_ok(trial, bars, windows):
+                        continue
+                    if _block_onset_sig([x for x in trial if start <= x.beat < end], start) in seen:
+                        continue
+                    current = trial
+                    moved = True
+                    break
+                if moved:
+                    break
+            if not moved:
+                break
+        seen.add(_block_onset_sig([n for n in current if start <= n.beat < end], start))
+
+    # ---- ② 4 音 pitch n-gram 重复：对后一次出现改 1 个音的音高 ----
+    for _ in range(256):
+        total_dup = _pitch_ngram_dup_count(current)
+        if total_dup == 0:
+            break
+        pitches = [int(x.pitch) for x in current]
+        grams = [tuple(pitches[i:i + 4]) for i in range(len(pitches) - 3)]
+        counts = Counter(grams)
+        dup_grams = [g for g, c in counts.items() if c > 1]
+        if not dup_grams:
+            break
+        gram = dup_grams[0]
+        hits = [i for i, g in enumerate(grams) if g == gram]
+        start_i = hits[-1]                       # 只改后出现的那一次
+        changed = False
+        for k in range(start_i, min(len(current), start_i + 4)):
+            note = current[k]
+            bar = min(len(chords) - 1, int(note.beat // 4))
+            high = _bar_high(bar, windows)
+            pool = _pool_for_bar(params.style, chords[bar], high)
+            for q in sorted((p for p in pool if p != note.pitch),
+                            key=lambda p: (abs(p - note.pitch), p)):
+                trial = list(current)
+                trial[k] = _with_pitch(note, q)
+                trial.sort(key=lambda n: (n.beat, n.pitch))
+                if not _constraints_ok(trial, bars, windows):
+                    continue
+                if _pitch_ngram_dup_count(trial) < total_dup:
+                    current = trial
+                    changed = True
+                    break
+            if changed:
+                break
+        if not changed:
+            break
+
+    # ---- ③ 强拍和弦契合度兜底：把强拍上的非和弦音吸到最近的同和弦音 ----
+    # ①② 的改动（尤其改音高）可能碰掉原有的强拍咬合；这里只对「强拍且非和弦音」
+    # 做吸附，每次候选仍须过 _constraints_ok 且不新增 4 音 n-gram 重复。
+    for k in range(len(current)):
+        note = current[k]
+        if not (abs(note.beat % 4.0) < 0.25 or abs(note.beat % 4.0 - 2.0) < 0.25):
+            continue
+        bar = min(len(chords) - 1, int(note.beat // 4))
+        if (note.pitch % 12) in chords[bar].pitch_classes():
+            continue
+        high = _bar_high(bar, windows)
+        tones = chord_tone_pitches(chords[bar], LEAD_SOFT_LOW, high)
+        for q in sorted(tones, key=lambda x: (abs(x - note.pitch), x)):
+            trial = list(current)
+            trial[k] = _with_pitch(note, q)
+            trial.sort(key=lambda n: (n.beat, n.pitch))
+            if not _constraints_ok(trial, bars, windows):
+                continue
+            if _pitch_ngram_dup_count(trial) != 0:
+                continue
+            current = trial
+            break
+
+    return current
+
+
 def _polish_melody(notes: Sequence[NoteEvent], bars: int, params: MusicalParams,
                    chords: Sequence[Chord],
                    windows: Sequence[Tuple[int, int]]) -> List[NoteEvent]:
-    """主奏后处理：软边界 -> 大跳解决 -> 反 Ping-Pong -> 音高丰富度。"""
+    """主奏后处理：软边界 -> 大跳解决 -> 反 Ping-Pong -> 音高丰富度 -> 块级重复断路器。"""
     current = _dedupe_onsets(notes)
     for _ in range(6):
         current = _fold_notes(current, windows)
@@ -1074,6 +1267,9 @@ def _polish_melody(notes: Sequence[NoteEvent], bars: int, params: MusicalParams,
     current = _break_pingpong(current, params, chords, windows)
     current = _enforce_max_interval(current, params, chords, windows)
     current = _fold_notes(current, windows)
+    current.sort(key=lambda n: (n.beat, n.pitch))
+    if _variety_on(params):
+        current = _break_block_repetition(current, bars, params, chords, windows)
     current.sort(key=lambda n: (n.beat, n.pitch))
     return current
 
@@ -1181,16 +1377,17 @@ def generate_lead(params: MusicalParams, bars: int, seed: Optional[int] = None,
                                   random.Random(f"bar_index|{seed}"))
     if _retrieved is not None:
         theme_b = _retrieved
-    plan = ("A", "A'", "B", "A''")
 
     notes: List[NoteEvent] = []
     start = 0.0
     prev_pitch: Optional[int] = None
     unit_idx = 0
+    variety_on = _variety_on(p_eff)
     while start < total_beats - 1e-9:
         unit = min(LEAD_UNIT, total_beats - start)
         bar = int(start // 4)
-        pname = plan[unit_idx % len(plan)]
+        pname = _plan_name(unit_idx) if variety_on else ("A", "A'", "B", "A''")[unit_idx % 4]
+        cycle_idx = unit_idx // 4
 
         rest_unit = False
         if p_eff.airiness >= 0.70:
@@ -1204,23 +1401,25 @@ def generate_lead(params: MusicalParams, bars: int, seed: Optional[int] = None,
 
         high = _bar_high(bar, windows)
         register_hint = REGISTER_CONTOUR[unit_idx % len(REGISTER_CONTOUR)]
+        cyc_theme_a = _cycle_theme(theme_a, cycle_idx) if variety_on else theme_a
+        cyc_theme_b = _cycle_theme(theme_b, cycle_idx) if variety_on else theme_b
         if _in_spotlight(bar, windows):
-            phr = _make_spotlight_phrase(theme_a, p_eff, chords, start, unit, rng, prev_pitch,
+            phr = _make_spotlight_phrase(cyc_theme_a, p_eff, chords, start, unit, rng, prev_pitch,
                                          register_hint=register_hint)
         elif pname == "A":
-            phr = _make_breath_phrase(theme_a, p_eff, chords, start, unit, rng, prev_pitch,
+            phr = _make_breath_phrase(cyc_theme_a, p_eff, chords, start, unit, rng, prev_pitch,
                                       mode="theme", drama=True, high=high,
                                       register_hint=register_hint)
         elif pname == "A'":
-            phr = _make_breath_phrase(theme_a, p_eff, chords, start, unit, rng, prev_pitch,
+            phr = _make_breath_phrase(cyc_theme_a, p_eff, chords, start, unit, rng, prev_pitch,
                                       mode="invert",
                                       drama=False, high=high, register_hint=register_hint)
         elif pname == "B":
-            phr = _make_breath_phrase(theme_b, p_eff, chords, start, unit, rng, prev_pitch,
+            phr = _make_breath_phrase(cyc_theme_b, p_eff, chords, start, unit, rng, prev_pitch,
                                       mode="theme", drama=True, high=high,
                                       register_hint=register_hint)
         else:  # A''
-            phr = _make_breath_phrase(theme_a, p_eff, chords, start, unit, rng, prev_pitch,
+            phr = _make_breath_phrase(cyc_theme_a, p_eff, chords, start, unit, rng, prev_pitch,
                                       mode="rhythmic", drama=False, high=high,
                                       register_hint=register_hint)
 
