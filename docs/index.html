@@ -360,7 +360,7 @@ body[data-scene="listen"] .scene-listen{
 }
 .why-card{
   position:absolute;left:var(--pad);top:50%;transform:translateY(-50%);
-  width:min(640px,calc(100% - var(--pad) * 2));
+  width:min(560px,calc(100% - var(--pad) * 2));
   padding:var(--sp-6) 28px;
   border-radius:var(--shape-2xl);
   background:rgba(21,26,33,.95);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);
@@ -410,7 +410,7 @@ body[data-scene="listen"] .scene-listen{
 
 .demo-window{
   grid-column:1 / span 8;position:relative;z-index:2;
-  width:100%;max-width:620px;margin-top:var(--sp-6);
+  width:100%;max-width:500px;margin-top:var(--sp-6);
   border-radius:var(--shape-xl);overflow:hidden;background:var(--md-surface-container-high);
   box-shadow:var(--elev-3);
 }
@@ -1041,7 +1041,6 @@ body[data-scene="listen"] .scene-listen{
               <span class="eyebrow-badge">03</span><span>试听</span><span class="eyebrow-sep" aria-hidden="true">/</span><span class="eyebrow-chip">Live Demo</span>
             </p>
             <h2 id="listenTitle"><span class="m-break">听见它</span><span class="m-break">此刻的即兴</span></h2>
-            <p class="listen-desc">点一下播放。换气氛、弹一段，都在这里。</p>
           </div>
 
           <div class="demo-window" id="demoWindow">
@@ -1054,19 +1053,7 @@ body[data-scene="listen"] .scene-listen{
             </div>
           </div>
 
-          <div class="listen-foot">
-            <a class="btn btn--filled" href="demo/index.html" target="_blank" rel="noopener">在新窗口打开完整演示
-              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg>
-            </a>
-            <span class="listen-hint">实时界面 · 可直接点击与播放</span>
-          </div>
         </div>
-
-        <a class="next-cue" href="#mechanism" data-goto="mechanism" aria-label="继续向下，查看 04 机制与循环">
-          <span class="next-num">04</span>
-          机制与循环
-          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9L12 15L18 9"/></svg>
-        </a>
       </div>
     </section>
 

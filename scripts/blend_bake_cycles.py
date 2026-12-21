@@ -843,6 +843,20 @@ def main():
         }
     total_bytes = sum(f.stat().st_size for f in OUT_DIR.rglob("*") if f.is_file())
     manifest["totalBytes"] = int(total_bytes)
+
+    # 相机路径（scripts/blend_camera_orbit.py 生成的解析轨道；运行时 amp-anim-entry.js 内嵌同一张表，覆盖 GLB 旧相机动画）
+    cam_json = ROOT / "data" / "blend" / "camera_orbit.json"
+    if cam_json.exists():
+        cj = json.loads(cam_json.read_text(encoding="utf-8"))
+        k = []
+        for fr in cj.get("frames", []):
+            k.append([round(v, 5) for v in fr["pos_g"]] + [round(v, 6) for v in fr["quat_g"]])
+        manifest["camera"] = {
+            "format": "[px,py,pz,qx,qy,qz,qw] x 96 (frame 1..96), glTF/three world, camera -Z forward +Y up",
+            "fovY": cj.get("params", {}).get("fovY16x9Deg", 22.9),
+            "params": cj.get("params", {}),
+            "k": k,
+        }
     (OUT_DIR / "bake_index.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1), encoding="utf-8")
 
     stats = {
