@@ -2231,6 +2231,33 @@ function setupGroundTitle(ctx) {
     group.add(sMesh);
     mats.push(smat);
   })();
+  /* ---------- 02 理念：标题贴地（逆时针旋转 90°）：两列中文，沿世界 -Z 方向读 ---------- */
+  var group2 = new THREE.Group();
+  group2.name = 'groundTitle2';
+  group2.rotation.y = Math.PI / 2;   /* 本地 +X（文字方向）→ 世界 -Z；本地 +Z（换列）→ 世界 +X */
+  var mats2 = [];
+  var defs2 = [
+    { text: '\u7235\u58eb\u7684\u81ea\u7531\u5ea6', color: 'rgba(232,238,248,0.12)', xw: -0.45, z0: 0.55, z1: 1.15, d: 0.20 },
+    { text: '\u4e0d\u540c\u4e8e\u6c1b\u56f4\u7535\u5b50\u6216\u6b4c\u5355', color: 'rgba(232,163,61,0.13)', xw: -0.12, z0: 0.40, z1: 1.20, d: 0.20 }
+  ];
+  defs2.forEach(function (d) {
+    var W = d.z1 - d.z0;
+    var aspect = W / d.d;
+    var tex = makeTex(d.text, d.color, aspect);
+    var geo = new THREE.PlaneGeometry(W, d.d);
+    var mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: true, toneMapped: false });
+    var mesh = new THREE.Mesh(geo, mat);
+    mesh.rotation.x = -Math.PI / 2;
+    /* 世界: x = local z + gx(0), z = -local x + gz(0) → local z = xw, local x = -(z0+z1)/2 */
+    mesh.position.set(-(d.z0 + d.z1) / 2, 0.002, d.xw);
+    mesh.renderOrder = 3;
+    mesh.frustumCulled = false;
+    group2.add(mesh);
+    mats2.push(mat);
+  });
+  scene.add(group2);
+  ctx.groundTitle2 = { group: group2, mats: mats2, lastK: -1 };
+
   scene.add(group);
   ctx.groundTitle = { group: group, mats: mats, lastK: -1 };
 }
@@ -2244,6 +2271,17 @@ function updateGroundTitle(ctx, frame) {
     gt.lastK = k;
     gt.group.visible = k > 0.002;
     for (var i = 0; i < gt.mats.length; i++) gt.mats[i].opacity = k;
+  }
+  var g2 = ctx.groundTitle2;
+  if (g2) {
+    var inK = Math.max(0, Math.min(1, (f - 22) / 10));
+    var outK = Math.max(0, Math.min(1, (80 - f) / 8));
+    var k2 = Math.min(inK, outK);
+    if (g2.lastK !== k2) {
+      g2.lastK = k2;
+      g2.group.visible = k2 > 0.002;
+      for (var j = 0; j < g2.mats.length; j++) g2.mats[j].opacity = k2;
+    }
   }
 }
 

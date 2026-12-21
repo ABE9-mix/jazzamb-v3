@@ -449,7 +449,7 @@ body[data-scene="listen"] .scene-listen{
 }
 .demo-bar-live i{width:6px;height:6px;border-radius:50%;background:var(--md-primary);flex:none;animation:statusPulse 2.4s ease-in-out infinite}
 .demo-viewport{position:relative;width:100%;aspect-ratio:12 / 5;overflow:hidden;background:var(--md-surface)}
-.demo-viewport iframe{position:absolute;left:0;top:0;width:1600px;height:667px;border:0;transform-origin:top left;background:var(--md-surface)}
+.demo-viewport iframe{position:absolute;left:0;top:0;width:1200px;height:500px;border:0;transform-origin:top left;background:var(--md-surface)}
 .listen-foot{
   grid-column:1 / span 8;width:100%;max-width:620px;margin-top:var(--sp-4);
   display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp-3) var(--sp-4);
@@ -938,7 +938,7 @@ body[data-scene="listen"] .scene-listen{
 
 /* ---------- 02 理念：文本卡 + 三张独立卡片纵排（排开、减文本） ---------- */
 .scene-idea .why-stack{
-  position:absolute;left:var(--pad);top:50%;transform:translateY(-50%);
+  position:absolute;left:var(--pad);top:100px;transform:none;
   width:min(560px,calc(100% - var(--pad) * 2));
   display:flex;flex-direction:column;gap:12px;
 }
@@ -964,8 +964,8 @@ body[data-scene="listen"] .scene-listen{
 
 /* ---------- 03 试听：demo 窗对齐 1440 版心（content column），靠下对齐，尽可能大 ---------- */
 .scene-listen .demo-window{
-  position:absolute;left:50%;bottom:20px;transform:translateX(-50%);z-index:2;
-  width:min(1128px,calc(100vw - 2*var(--pad)),calc((100svh - 190px) * 2.4));
+  position:absolute;left:max(var(--pad),calc((100vw - 1240px)/2 + var(--pad)));bottom:20px;transform:none;z-index:2;
+  width:min(880px,64vw,calc(100vw - 2*var(--pad)));
   max-width:none;margin:0;
   border-radius:var(--shape-xl);
   box-shadow:0 -14px 54px -22px rgba(0,0,0,.7),var(--elev-3);
@@ -1099,14 +1099,14 @@ body[data-scene="listen"] .scene-listen{
 </section>
 
     <!-- 02 · 理念（单块完成：Why jazz） -->
-    <section class="scene scene-idea" id="idea" data-panel="idea" aria-labelledby="ideaTitle" aria-hidden="true">
+    <section class="scene scene-idea" id="idea" data-panel="idea" aria-label="为什么是爵士" aria-hidden="true">
       <div class="shell scene-shell">
         <div class="why-stack">
           <article class="why-card" id="whyCard">
             <p class="eyebrow">
               <span class="eyebrow-badge">02</span><span class="eyebrow-sep" aria-hidden="true">/</span><span>Why jazz</span>
             </p>
-            <h2 id="ideaTitle"><span class="hl">爵士的自由度</span><span class="hl">不同于氛围电子或歌单</span></h2>
+            
             <p class="why-body">爵士不是审美偏好，是工程判断：结构带着呼吸，规则写成护栏，护栏之内是即兴空间。</p>
           </article>
           <ol class="pillar-list" aria-label="Why jazz 的三点">
@@ -1155,7 +1155,7 @@ body[data-scene="listen"] .scene-listen{
           <span class="demo-bar-live"><i aria-hidden="true"></i>LIVE</span>
         </div>
         <div class="demo-viewport" id="demoViewport">
-          <iframe id="demoFrame" src="demo/index.html?screen=now&amp;theme=dark" title="Juke 软件界面交互演示" width="1600" height="667" allow="autoplay"></iframe>
+          <iframe id="demoFrame" src="demo/index.html?screen=now&amp;theme=dark" title="Juke 软件界面交互演示" width="1200" height="500" allow="autoplay"></iframe>
         </div>
       </div>
     </section>
