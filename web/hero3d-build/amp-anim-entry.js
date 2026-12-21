@@ -485,6 +485,7 @@ async function boot(ctx) {
       setupLights(ctx);
       setupGround(ctx);
     }
+    setupGroundTitle(ctx);
     if (LOOK.post && ctx.opts.post !== false) setupPost(ctx);
   } catch (err) {
     fail(ctx, opts, err);
@@ -2135,11 +2136,123 @@ function applyPose(ctx, frame) {
   cam.updateMatrixWorld(true);
 }
 
+/* ---------------- 01 地面副标题（三维空间里的地面文字：透视与遮挡由场景自然处理；只在首段显示） ---------------- */
+function setupGroundTitle(ctx) {
+  if (!ctx || ctx.groundTitle) return;
+  var scene = ctx.scene;
+  if (!scene) return;
+  var aEl = document.querySelector('.hero-ground .hg-author');
+  var pEl = document.querySelector('.hero-ground .hg-project');
+  var author = (aEl && aEl.textContent || '').trim();
+  var project = (pEl && pEl.textContent || '').trim();
+  if (!author && !project) return;
+
+  /* 世界坐标（frame 1 机位投影反推）：两行分别贴地，z0 远 z1 近 */
+  var defs = [
+    { text: author.toUpperCase(), color: 'rgba(232,238,248,0.10)', z0: 0.24, z1: 0.94, w: 1.95 },
+    { text: project.toUpperCase(), color: 'rgba(232,163,61,0.13)', z0: 1.00, z1: 1.65, w: 1.53 }
+  ];
+  var group = new THREE.Group();
+  group.name = 'groundTitle';
+  var mats = [];
+  var makeTex = function (text, color, aspect) {
+    var cw = 2048, ch = Math.max(64, Math.round(2048 / aspect));
+    var c = document.createElement('canvas');
+    c.width = cw; c.height = ch;
+    var g = c.getContext('2d');
+    var tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = (ctx.renderer && ctx.renderer.capabilities)
+      ? Math.min(8, ctx.renderer.capabilities.getMaxAnisotropy()) : 1;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    var draw = function () {
+      g.clearRect(0, 0, cw, ch);
+      var fs = Math.round(cw * 0.16);
+      g.font = '800 ' + fs + 'px "MiSans Web", "MiSans", sans-serif';
+      var tw = g.measureText(text).width || 1;
+      fs = Math.max(10, Math.floor(fs * (cw * 0.92) / tw));
+      g.font = '800 ' + fs + 'px "MiSans Web", "MiSans", sans-serif';
+      var m = g.measureText(text);
+      var inkH = (m.actualBoundingBoxAscent || fs * 0.72) + (m.actualBoundingBoxDescent || 0);
+      var ky = (ch * 0.74) / Math.max(1, inkH);
+      g.save();
+      g.translate(cw / 2, ch / 2);
+      g.scale(1, ky);
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillStyle = color;
+      g.fillText(text, 0, 0);
+      g.restore();
+      tex.needsUpdate = true;
+    };
+    draw();
+    if (document.fonts && document.fonts.load) {
+      document.fonts.load('800 40px "MiSans Web"').then(function () { draw(); }).catch(function () {});
+    }
+    return tex;
+  };
+  defs.forEach(function (d) {
+    if (!d.text) return;
+    var depth = d.z1 - d.z0;
+    var aspect = d.w / depth;
+    var tex = makeTex(d.text, d.color, aspect);
+    var geo = new THREE.PlaneGeometry(d.w, depth);
+    var mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: true, toneMapped: false });
+    var mesh = new THREE.Mesh(geo, mat);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(0, 0.002, (d.z0 + d.z1) / 2);
+    mesh.renderOrder = 3;
+    mesh.frustumCulled = false;
+    group.add(mesh);
+    mats.push(mat);
+  });
+  /* 模型底部投到地面/副标题上的接触阴影（盖在副标题上方，往下渐隐） */
+  (function () {
+    var sc = document.createElement('canvas');
+    sc.width = 16; sc.height = 512;
+    var sg = sc.getContext('2d');
+    var grad = sg.createLinearGradient(0, 0, 0, 512);
+    grad.addColorStop(0, 'rgba(0,0,0,0.88)');
+    grad.addColorStop(0.30, 'rgba(0,0,0,0.64)');
+    grad.addColorStop(0.62, 'rgba(0,0,0,0.28)');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    sg.fillStyle = grad;
+    sg.fillRect(0, 0, 16, 512);
+    var stex = new THREE.CanvasTexture(sc);
+    stex.colorSpace = THREE.SRGBColorSpace;
+    var smat = new THREE.MeshBasicMaterial({ map: stex, transparent: true, depthWrite: false, depthTest: true, toneMapped: false });
+    var sgeo = new THREE.PlaneGeometry(2.8, 0.90);
+    var sMesh = new THREE.Mesh(sgeo, smat);
+    sMesh.rotation.x = -Math.PI / 2;
+    sMesh.position.set(0, 0.004, 0.05 + 0.90 / 2);
+    sMesh.renderOrder = 4;
+    sMesh.frustumCulled = false;
+    group.add(sMesh);
+    mats.push(smat);
+  })();
+  scene.add(group);
+  ctx.groundTitle = { group: group, mats: mats, lastK: -1 };
+}
+
+function updateGroundTitle(ctx, frame) {
+  var gt = ctx && ctx.groundTitle;
+  if (!gt) return;
+  var f = Number(frame) || 1;
+  var k = Math.max(0, Math.min(1, (20 - f) / 12));   /* ≤8 全显，20 之后隐去 */
+  if (gt.lastK !== k) {
+    gt.lastK = k;
+    gt.group.visible = k > 0.002;
+    for (var i = 0; i < gt.mats.length; i++) gt.mats[i].opacity = k;
+  }
+}
+
 function renderNow(ctx, frame) {
   if (!ctx || ctx.disposed || !ctx.ready) return;
   ctx.frame = frame;
   const t0 = perfNow();
   applyPose(ctx, frame);
+  updateGroundTitle(ctx, frame);
   if (ctx.post && ctx.post.enabled) renderPost(ctx);
   else ctx.renderer.render(ctx.scene, ctx.camera);
   noteRenderCost(ctx, perfNow() - t0);

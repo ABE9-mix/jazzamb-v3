@@ -1019,18 +1019,19 @@ body[data-scene="listen"] .scene-listen{
   --hg-scale:3.8;--hg-tilt:26deg;--hg-persp:1200px;
 }
 #stage[data-scene="hero"] #stageView > .hero-ground{opacity:1;visibility:visible}
+#stage[data-amp="ready"] #stageView > .hero-ground{opacity:0;visibility:hidden}
 #stageView > .hero-ground .hero-ground-in{
   display:flex;flex-direction:column;align-items:center;gap:0;
   transform-origin:50% 100%;
   transform:perspective(var(--hg-persp)) rotateX(var(--hg-tilt)) scale(var(--hg-scale));
-  white-space:nowrap;color:rgba(232,238,248,.30);
+  white-space:nowrap;color:rgba(232,238,248,.14);
   text-shadow:0 0 22px rgba(0,0,0,.55);
 }
 #stageView > .hero-ground .hg-author,
 #stageView > .hero-ground .hg-project{
   font-size:var(--fs-h2);line-height:1.12;font-weight:800;letter-spacing:.05em;text-transform:uppercase;
 }
-#stageView > .hero-ground .hg-project{color:rgba(232,163,61,.42)}
+#stageView > .hero-ground .hg-project{color:rgba(232,163,61,.20)}
 
 @media (max-width:680px){
   #stageView > .hero-ground{height:40vh;--hg-scale:1.4;--hg-tilt:30deg;--hg-persp:700px}
