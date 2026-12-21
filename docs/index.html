@@ -963,9 +963,9 @@ body[data-scene="listen"] .scene-listen{
 
 /* ---------- 03 试听：demo 窗贴屏幕左下角（突破 shell 宽度），放大 ---------- */
 .scene-listen .demo-window{
-  position:absolute;left:0;bottom:0;z-index:2;
+  position:absolute;left:28px;bottom:28px;z-index:2;
   width:min(760px,62vw);max-width:none;margin:0;
-  border-radius:0 var(--shape-xl) 0 0;
+  border-radius:var(--shape-xl);
   box-shadow:0 -14px 54px -22px rgba(0,0,0,.7),var(--elev-3);
 }
 @media (max-width:1080px){
@@ -984,6 +984,20 @@ body[data-scene="listen"] .scene-listen{
   .scene-listen .demo-window{
     position:absolute;left:var(--pad);right:var(--pad);bottom:var(--pad);top:auto;width:auto;margin:0;max-width:none;
     border-radius:var(--shape-xl);box-shadow:var(--elev-3);
+  }
+}
+
+/* 02/03 左侧/底部暗角遮罩收窄：别把产品模型压暗（桌面） */
+@media (min-width:681px){
+  .scene-idea::before{
+    background:
+      linear-gradient(90deg,rgba(7,9,13,.80) 0%,rgba(7,9,13,.56) 14%,rgba(7,9,13,.20) 26%,rgba(7,9,13,0) 36%),
+      linear-gradient(0deg,rgba(7,9,13,.55) 0%,rgba(7,9,13,.14) 12%,rgba(7,9,13,0) 24%);
+  }
+  .scene-listen::before{
+    background:
+      linear-gradient(90deg,rgba(7,9,13,.86) 0%,rgba(7,9,13,.62) 13%,rgba(7,9,13,.22) 24%,rgba(7,9,13,0) 33%),
+      linear-gradient(0deg,rgba(7,9,13,.50) 0%,rgba(7,9,13,.12) 12%,rgba(7,9,13,0) 24%);
   }
 }
 </style>
