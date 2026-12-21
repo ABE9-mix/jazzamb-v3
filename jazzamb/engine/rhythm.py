@@ -46,6 +46,10 @@ SHAKER = 70
 # us_swing 的摇摆八分音符落点：每拍后半拍放在 2/3 处（三连音的感觉）
 SWING_OFFBEAT = 2.0 / 3.0
 
+# v8.0 新风格 energy 分档阈值（energy = (density - 0.2) / 0.6 的 0..1 归一，见下）
+_NEW_ENERGY_LOW = 0.35
+_NEW_ENERGY_HIGH = 0.70
+
 
 def _add(
     events: List[NoteEvent],
@@ -382,6 +386,582 @@ def _jp_pad(events: List[NoteEvent], bar: int, chord: Chord, warmth: float, tota
 
 
 # --------------------------------------------------------------------------- #
+# 新风格 rhythm section（v8.0 RAG 多风格扩展）
+#   bossa_lounge / modal_nocturne / blues_shuffle / lofi_chill / latin_jazz / soul_jazz
+# 每个风格自成一套 drum / bass / comp / pad 函数；只在 generate_rhythm_harmony 的
+# 新 elif 分支里走，jp_club_jazz / us_swing 的原路径逐行不动。
+# --------------------------------------------------------------------------- #
+
+# ---- bossa_lounge：16 分 shaker + rim 3-2 clave + 轻底鼓 ----
+def _bossa_lounge_drum_pattern(events: List[NoteEvent], bar: int, energy: float,
+                               total_beats: float) -> str:
+    """bossa_lounge 鼓型：16 分 shaker 床 + rim(3-2 clave) + 软底鼓，按 energy 三档。"""
+    start = bar * 4.0
+    if energy < _NEW_ENERGY_LOW:
+        pattern = "bossa_light"
+        _jp_shaker_bed(events, start, bar, 16, accent=40, ghost=24, total_beats=total_beats)
+        _add(events, start + 0.0, KICK, 0.4, _human_vel(82, bar, 0, 5), "rhythm", "drums", total_beats)
+    elif energy < _NEW_ENERGY_HIGH:
+        pattern = "bossa_standard"
+        _jp_shaker_bed(events, start, bar, 16, accent=46, ghost=28, total_beats=total_beats)
+        _add(events, start + 0.0, KICK, 0.4, _human_vel(94, bar, 0, 5), "rhythm", "drums", total_beats)
+        _add(events, start + 2.5, KICK, 0.35, _human_vel(80, bar, 1, 5), "rhythm", "drums", total_beats)
+    else:
+        pattern = "bossa_bright"
+        _jp_shaker_bed(events, start, bar, 16, accent=52, ghost=32, total_beats=total_beats)
+        _add(events, start + 0.0, KICK, 0.4, _human_vel(100, bar, 0, 5), "rhythm", "drums", total_beats)
+        _add(events, start + 2.5, KICK, 0.35, _human_vel(86, bar, 1, 5), "rhythm", "drums", total_beats)
+        if bar % 2 == 1:
+            _add(events, start + 1.5, KICK, 0.3, _human_vel(66, bar, 2, 5), "rhythm", "drums", total_beats)
+        for k, off in enumerate((0.5, 1.5, 2.5, 3.5)):
+            _add(events, start + off, CLOSED_HAT, 0.14, _human_vel(38, bar, 6 + k, 4),
+                 "rhythm", "drums", total_beats)
+    # rim 走 3-2 clave：偶小节 3 击、奇小节 2 击（两小节一循环）
+    clave = (0.0, 1.5, 3.0) if bar % 2 == 0 else (1.0, 2.5)
+    for k, off in enumerate(clave):
+        _add(events, start + off, RIM, 0.18, _human_vel(72, bar, 3 + k, 5),
+             "rhythm", "drums", total_beats)
+    if energy >= _NEW_ENERGY_HIGH:
+        for k, off in enumerate((0.75, 2.75)):
+            _add(events, start + off, RIM, 0.12, _human_vel(50, bar, 10 + k, 4),
+                 "rhythm", "drums", total_beats)
+    if bar % 4 == 3:
+        _add(events, start + 3.75, RIM, 0.12, _human_vel(54, bar, 12, 4),
+             "rhythm", "drums", total_beats)
+    return pattern
+
+
+def _bossa_lounge_bass(events: List[NoteEvent], bar: int, chord: Chord, next_chord: Chord,
+                       pattern: str, total_beats: float) -> None:
+    """bossa_lounge 贝斯：root-fifth-octave 的 2 拍型（每 2 拍一组），轻切分不抢拍。"""
+    start = bar * 4.0
+    root = bass_pitch(chord, 2)
+    fifth = _nearest_pitch((chord.root + 7) % 12, root + 7)
+    octave = root + 12
+    if pattern == "bossa_light":
+        line = ((0.0, root, 0.9, 92), (1.0, fifth, 0.5, 76),
+                (2.0, root, 0.9, 90), (3.0, octave, 0.5, 80))
+    else:
+        line = ((0.0, root, 0.9, 96), (0.75, fifth, 0.4, 78), (1.25, octave, 0.45, 82),
+                (2.0, root, 0.9, 94), (2.75, fifth, 0.4, 76), (3.25, octave, 0.45, 80))
+        if bar % 4 == 1:
+            ninth = _nearest_pitch((chord.root + 2) % 12, root + 14)
+            line = line[:5] + ((3.25, ninth, 0.45, 80),)
+        if bar % 4 == 3:
+            approach = _walking_approach(bass_pitch(next_chord, 2), bar)
+            line = line + ((3.5, approach, 0.3, 66),)
+    for off, pitch, dur, vel in line:
+        _add(events, start + off, pitch, dur, _human_vel(vel, bar, int(off * 4), 5),
+             "rhythm", "bass", total_beats)
+
+
+_BOSSA_LOUNGE_COMP_HITS = (
+    ((0.0, 0.45), (0.75, 0.3), (1.5, 0.4), (2.5, 0.45)),
+    ((0.5, 0.3), (1.25, 0.35), (2.0, 0.45), (3.0, 0.4)),
+    ((0.0, 0.4), (1.0, 0.3), (1.75, 0.4), (2.75, 0.4)),
+    ((0.25, 0.3), (1.5, 0.4), (2.5, 0.45), (3.25, 0.3)),
+)
+
+
+def _bossa_lounge_comp(events: List[NoteEvent], bar: int, chord: Chord, energy: float,
+                       total_beats: float) -> None:
+    """bossa_lounge comp：尼龙吉他式 16 分切分和弦，4 小节轮换落点。"""
+    start = bar * 4.0
+    voicing = comp_voicing_variant(chord, bar % 3)
+    hits = _BOSSA_LOUNGE_COMP_HITS[bar % 4]
+    if energy >= _NEW_ENERGY_HIGH:
+        hits = hits + ((3.75, 0.25),)
+    base_vel = 56 + int(16 * energy)
+    for hi, (offset, dur) in enumerate(hits):
+        for i, pitch in enumerate(voicing):
+            vel = base_vel - i * 4 + _JITTER[(bar * 3 + hi * 5 + i) % len(_JITTER)]
+            _add(events, start + offset, pitch, dur, vel, "harmony", "comp", total_beats)
+
+
+def _bossa_lounge_pad(events: List[NoteEvent], bar: int, chord: Chord, warmth: float,
+                      total_beats: float) -> None:
+    """bossa_lounge pad：轻轻的一层宽 Pad 铺底（每小节一个和弦）。"""
+    start = bar * 4.0
+    voicing = pad_voicing(chord)
+    vel = 24 + int(10 * warmth)
+    for i, pitch in enumerate(voicing):
+        _add(events, start, pitch, 4.0, vel - min(i, 3) + _JITTER[(bar + i) % len(_JITTER)],
+             "harmony", "pad", total_beats)
+
+
+# ---- modal_nocturne：极稀疏 half-time（底鼓 0，轻 snare 2，刷子） ----
+def _modal_nocturne_drum_pattern(events: List[NoteEvent], bar: int, energy: float,
+                                 total_beats: float) -> str:
+    """modal_nocturne 鼓型：极稀疏 half-time——刷子轻扫、轻 snare 2、底鼓 0。"""
+    start = bar * 4.0
+    # 刷子：低力度 SNARE 每拍一下（无独立 brush 音色，用 SNARE 表意）
+    for i in range(4):
+        _add(events, start + i, SNARE, 0.7, _human_vel(20 + (4 if i == 0 else 0), bar, i, 3),
+             "rhythm", "drums", total_beats)
+    # 轻 snare 2：half-time 的轻落点
+    _add(events, start + 2.0, SNARE, 0.4, _human_vel(46, bar, 4, 4), "rhythm", "drums", total_beats)
+    # 底鼓 0：一记很轻的底鼓
+    _add(events, start + 0.0, KICK, 0.5, _human_vel(58, bar, 5, 4), "rhythm", "drums", total_beats)
+    if energy < _NEW_ENERGY_LOW:
+        pattern = "nocturne_brush"
+        if bar % 2 == 1:
+            _add(events, start + 3.5, SNARE, 0.2, _human_vel(18, bar, 6, 3),
+                 "rhythm", "drums", total_beats)
+    elif energy < _NEW_ENERGY_HIGH:
+        pattern = "nocturne_half"
+        for k, off in enumerate((1.5, 3.5)):
+            _add(events, start + off, SNARE, 0.25, _human_vel(20, bar, 6 + k, 3),
+                 "rhythm", "drums", total_beats)
+        for k, off in enumerate((1.0, 3.0)):
+            _add(events, start + off, RIDE, 0.3, _human_vel(42, bar, 8 + k, 4),
+                 "rhythm", "drums", total_beats)
+        if bar % 2 == 1:
+            _add(events, start + 2.5, RIDE, 0.2, _human_vel(30, bar, 10, 3),
+                 "rhythm", "drums", total_beats)
+    else:
+        pattern = "nocturne_swell"
+        for k, off in enumerate((0.5, 1.5, 2.5, 3.5)):
+            _add(events, start + off, CLOSED_HAT, 0.1, _human_vel(24, bar, 6 + k, 3),
+                 "rhythm", "drums", total_beats)
+        for k, off in enumerate((1.0, 2.0, 3.0)):
+            _add(events, start + off, RIDE, 0.3, _human_vel(42, bar, 10 + k, 4),
+                 "rhythm", "drums", total_beats)
+        if bar % 2 == 1:
+            _add(events, start + 1.5, SNARE, 0.18, _human_vel(24, bar, 14, 3),
+                 "rhythm", "drums", total_beats)
+    return pattern
+
+
+def _modal_nocturne_bass(events: List[NoteEvent], bar: int, chord: Chord, next_chord: Chord,
+                         pattern: str, total_beats: float) -> None:
+    """modal_nocturne 贝斯：长音 pedal——整小节一个根音长音，几乎不动。"""
+    start = bar * 4.0
+    root = bass_pitch(chord, 2)
+    _add(events, start, root, 3.9, _human_vel(70, bar, 0, 4), "rhythm", "bass", total_beats)
+    if pattern == "nocturne_half":
+        _add(events, start + 2.0, root + 12, 1.2, _human_vel(40, bar, 1, 4), "rhythm", "bass", total_beats)
+    elif pattern == "nocturne_swell":
+        _add(events, start + 2.0, root + 12, 1.2, _human_vel(44, bar, 1, 4), "rhythm", "bass", total_beats)
+        _add(events, start + 3.5, root, 0.4, _human_vel(46, bar, 2, 4), "rhythm", "bass", total_beats)
+    if bar % 4 == 3:
+        approach = _walking_approach(bass_pitch(next_chord, 2), bar)
+        _add(events, start + 3.5, approach, 0.45, _human_vel(50, bar, 3, 4),
+             "rhythm", "bass", total_beats)
+
+
+def _modal_nocturne_comp(events: List[NoteEvent], bar: int, chord: Chord, energy: float,
+                         total_beats: float) -> None:
+    """modal_nocturne comp：极稀疏长音和弦，留白多、只点两三下。"""
+    start = bar * 4.0
+    voicing = comp_voicing_variant(chord, bar % 3)
+    if energy < _NEW_ENERGY_LOW:
+        hits = ((0.0, 3.6),)
+    elif energy < _NEW_ENERGY_HIGH:
+        hits = ((0.0, 2.2), (2.5, 1.2))
+    else:
+        hits = ((0.0, 1.6), (1.5, 1.0), (2.5, 1.2))
+    if bar % 4 == 3 and energy >= _NEW_ENERGY_LOW:
+        hits = hits + ((3.5, 0.4),)
+    base_vel = 46 + int(14 * energy)
+    for hi, (offset, dur) in enumerate(hits):
+        for i, pitch in enumerate(voicing):
+            vel = base_vel - i * 4 + _JITTER[(bar * 3 + hi * 5 + i) % len(_JITTER)]
+            _add(events, start + offset, pitch, dur, vel, "harmony", "comp", total_beats)
+
+
+def _modal_nocturne_pad(events: List[NoteEvent], bar: int, chord: Chord, warmth: float,
+                        total_beats: float) -> None:
+    """modal_nocturne pad：最宽最长的暖 Pad 铺底，一铺就是整小节。"""
+    start = bar * 4.0
+    voicing = pad_voicing(chord)
+    vel = 30 + int(12 * warmth)
+    for i, pitch in enumerate(voicing):
+        _add(events, start, pitch, 4.0, vel - min(i, 3) + _JITTER[(bar + i) % len(_JITTER)],
+             "harmony", "pad", total_beats)
+
+
+# ---- blues_shuffle：三连音 shuffle（ride 正拍 + SWING_OFFBEAT；2/4 snare；轻 kick） ----
+def _blues_shuffle_drum_pattern(events: List[NoteEvent], bar: int, energy: float,
+                                total_beats: float) -> str:
+    """blues_shuffle 鼓型：三连音 shuffle——ride 正拍 + SWING_OFFBEAT、2/4 snare、轻 kick。"""
+    start = bar * 4.0
+    if energy < _NEW_ENERGY_LOW:
+        pattern = "shuffle_light"
+        for b in range(4):
+            _add(events, start + b, RIDE, 0.2, _human_vel(88 if b in (0, 2) else 78, bar, b, 5),
+                 "rhythm", "drums", total_beats)
+    else:
+        pattern = "shuffle_standard" if energy < _NEW_ENERGY_HIGH else "shuffle_hot"
+        for b in range(4):
+            _add(events, start + b, RIDE, 0.2, _human_vel(96 if b in (0, 2) else 84, bar, b, 5),
+                 "rhythm", "drums", total_beats)
+            _add(events, start + b + SWING_OFFBEAT, RIDE, 0.16,
+                 _human_vel(60 if energy < _NEW_ENERGY_HIGH else 66, bar, b + 4, 5),
+                 "rhythm", "drums", total_beats)
+    # 2/4 军鼓（backbeat 感）
+    for b in (1.0, 3.0):
+        _add(events, start + b, SNARE, 0.2, _human_vel(82, bar, int(b), 5),
+             "rhythm", "drums", total_beats)
+    # 轻 kick：只留很轻的脉冲
+    for b in (0.0, 2.0):
+        _add(events, start + b, KICK, 0.16, _human_vel(44, bar, int(b), 4),
+             "rhythm", "drums", total_beats)
+    if energy >= _NEW_ENERGY_HIGH:
+        for b in (1.0, 3.0):
+            _add(events, start + b + SWING_OFFBEAT, SNARE, 0.1, _human_vel(30, bar, 9, 3),
+                 "rhythm", "drums", total_beats)
+        _add(events, start + 2.0 + SWING_OFFBEAT, KICK, 0.12, _human_vel(40, bar, 11, 4),
+             "rhythm", "drums", total_beats)
+    elif energy >= _NEW_ENERGY_LOW and bar % 2 == 1:
+        _add(events, start + 1.0 + SWING_OFFBEAT, SNARE, 0.1, _human_vel(30, bar, 9, 3),
+             "rhythm", "drums", total_beats)
+    if bar % 4 == 3:
+        _add(events, start + 3.0 + SWING_OFFBEAT, SNARE, 0.1, _human_vel(34, bar, 12, 3),
+             "rhythm", "drums", total_beats)
+    return pattern
+
+
+def _blues_shuffle_bass(events: List[NoteEvent], bar: int, chord: Chord, next_chord: Chord,
+                        pattern: str, total_beats: float) -> None:
+    """blues_shuffle 贝斯：三连音 boogie 8 音型，每 4 小节末拍走低接下一根音。"""
+    start = bar * 4.0
+    root = bass_pitch(chord, 2)
+    pcs = [chord.root + iv for iv in chord.intervals]
+    third_pc = next((p for p in pcs if (p - chord.root) % 12 in (3, 4)), chord.root + 4)
+    fifth_pc = chord.root + 7
+    sixth_pc = chord.root + 9
+    seventh_pc = next((p for p in pcs if (p - chord.root) % 12 in (10, 11)), chord.root + 10)
+    third = _nearest_pitch(third_pc, root + 4)
+    fifth = _nearest_pitch(fifth_pc, root + 7)
+    sixth = _nearest_pitch(sixth_pc, root + 9)
+    seventh = _nearest_pitch(seventh_pc, root + 10)
+    octave = root + 12
+    if bar % 4 == 3:
+        # 走低：从高八度一路下行到下一小节根音附近（走低 = walk down）
+        line = ((0.0, octave, 0.95, 88), (SWING_OFFBEAT, seventh, 0.45, 80),
+                (1.0, sixth, 0.45, 78), (1.0 + SWING_OFFBEAT, fifth, 0.45, 76),
+                (2.0, third, 0.45, 76), (2.0 + SWING_OFFBEAT, root, 0.45, 80),
+                (3.0, fifth, 0.45, 78), (3.0 + SWING_OFFBEAT, _walking_approach(bass_pitch(next_chord, 2), bar), 0.45, 70))
+    elif pattern == "shuffle_light":
+        line = ((0.0, root, 0.95, 92), (1.0, fifth, 0.5, 78),
+                (2.0, root, 0.95, 90), (3.0, fifth, 0.5, 78))
+    else:
+        line = ((0.0, root, 0.95, 96), (SWING_OFFBEAT, third, 0.4, 80),
+                (1.0, fifth, 0.45, 82), (1.0 + SWING_OFFBEAT, sixth, 0.4, 80),
+                (2.0, seventh, 0.45, 84), (2.0 + SWING_OFFBEAT, sixth, 0.4, 78),
+                (3.0, fifth, 0.45, 80), (3.0 + SWING_OFFBEAT, third, 0.4, 76))
+    for off, pitch, dur, vel in line:
+        _add(events, start + off, pitch, dur, _human_vel(vel, bar, int(off * 3), 5),
+             "rhythm", "bass", total_beats)
+
+
+_BLUES_SHUFFLE_COMP_HITS = (
+    ((0.0, 0.3), (1.0 + SWING_OFFBEAT, 0.3), (2.0, 0.3), (3.0 + SWING_OFFBEAT, 0.3)),
+    ((0.0, 0.25), (1.0, 0.3), (2.0 + SWING_OFFBEAT, 0.25), (3.0, 0.3)),
+    ((1.0, 0.3), (1.0 + SWING_OFFBEAT, 0.25), (2.0, 0.25), (3.0, 0.3)),
+    ((0.0, 0.25), (SWING_OFFBEAT, 0.25), (2.0, 0.3), (2.0 + SWING_OFFBEAT, 0.3)),
+)
+
+
+def _blues_shuffle_comp(events: List[NoteEvent], bar: int, chord: Chord, energy: float,
+                        total_beats: float) -> None:
+    """blues_shuffle comp：三连音 shuffle 的切分短促和弦（4 小节轮换）。"""
+    start = bar * 4.0
+    voicing = comp_voicing_variant(chord, bar % 3)
+    hits = _BLUES_SHUFFLE_COMP_HITS[bar % 4]
+    base_vel = 62 + int(14 * energy)
+    for hi, (offset, dur) in enumerate(hits):
+        for i, pitch in enumerate(voicing):
+            vel = base_vel - i * 4 + _JITTER[(bar * 3 + hi * 5 + i) % len(_JITTER)]
+            _add(events, start + offset, pitch, dur, vel, "harmony", "comp", total_beats)
+
+
+def _blues_shuffle_pad(events: List[NoteEvent], bar: int, chord: Chord, warmth: float,
+                       total_beats: float) -> None:
+    """blues_shuffle pad：轻铺一层薄 Pad，不压 shuffle 的律动。"""
+    start = bar * 4.0
+    voicing = pad_voicing(chord)
+    vel = 20 + int(8 * warmth)
+    for i, pitch in enumerate(voicing):
+        _add(events, start, pitch, 4.0, vel - min(i, 3) + _JITTER[(bar + i) % len(_JITTER)],
+             "harmony", "pad", total_beats)
+
+
+# ---- lofi_chill：慵懒 16 分（kick 0/2.5, rim/snare 2/4, soft hat） ----
+def _lofi_chill_drum_pattern(events: List[NoteEvent], bar: int, energy: float,
+                             total_beats: float) -> str:
+    """lofi_chill 鼓型：慵懒 16 分——kick 0/2.5、rim/snare 2/4、soft hat。"""
+    start = bar * 4.0
+    _add(events, start + 0.0, KICK, 0.5, _human_vel(88, bar, 0, 5), "rhythm", "drums", total_beats)
+    _add(events, start + 2.5, KICK, 0.45, _human_vel(76, bar, 1, 5), "rhythm", "drums", total_beats)
+    if bar % 2 == 0:
+        _add(events, start + 1.0, SNARE, 0.25, _human_vel(70, bar, 2, 5), "rhythm", "drums", total_beats)
+        _add(events, start + 3.0, SNARE, 0.25, _human_vel(64, bar, 3, 5), "rhythm", "drums", total_beats)
+    else:
+        _add(events, start + 1.0, RIM, 0.18, _human_vel(62, bar, 2, 5), "rhythm", "drums", total_beats)
+        _add(events, start + 3.0, SNARE, 0.25, _human_vel(64, bar, 3, 5), "rhythm", "drums", total_beats)
+    if energy < _NEW_ENERGY_LOW:
+        pattern = "lofi_lazy"
+        for k, off in enumerate((0.5, 1.5, 2.5, 3.5)):
+            _add(events, start + off, CLOSED_HAT, 0.1, _human_vel(28, bar, 4 + k, 4),
+                 "rhythm", "drums", total_beats)
+    elif energy < _NEW_ENERGY_HIGH:
+        pattern = "lofi_chill"
+        for k, off in enumerate((0.0, 0.5, 0.75, 1.0, 1.5, 1.75, 2.0, 2.5, 3.0, 3.25, 3.5, 3.75)):
+            _add(events, start + off, CLOSED_HAT, 0.1, _human_vel(30, bar, 4 + k, 4),
+                 "rhythm", "drums", total_beats)
+    else:
+        pattern = "lofi_full"
+        for k, off in enumerate((0.0, 0.25, 0.5, 0.75, 1.0, 1.25, 1.75, 2.0, 2.25, 2.5, 2.75, 3.0, 3.25, 3.75)):
+            _add(events, start + off, CLOSED_HAT, 0.1, _human_vel(32, bar, 4 + k, 4),
+                 "rhythm", "drums", total_beats)
+        _add(events, start + 2.75, KICK, 0.3, _human_vel(52, bar, 20, 4), "rhythm", "drums", total_beats)
+        _add(events, start + 1.75, RIM, 0.12, _human_vel(42, bar, 21, 4), "rhythm", "drums", total_beats)
+    if bar % 4 == 3:
+        _add(events, start + 3.75, RIM, 0.12, _human_vel(40, bar, 22, 4), "rhythm", "drums", total_beats)
+    return pattern
+
+
+def _lofi_chill_bass(events: List[NoteEvent], bar: int, chord: Chord, next_chord: Chord,
+                     pattern: str, total_beats: float) -> None:
+    """lofi_chill 贝斯：简单根音——只弹根音，偶尔五度，留白多、不抢电钢。"""
+    start = bar * 4.0
+    root = bass_pitch(chord, 2)
+    fifth = _nearest_pitch((chord.root + 7) % 12, root + 7)
+    _add(events, start + 0.0, root, 1.6, _human_vel(86, bar, 0, 5), "rhythm", "bass", total_beats)
+    _add(events, start + 2.0, root, 1.2, _human_vel(70, bar, 1, 5), "rhythm", "bass", total_beats)
+    if bar % 4 == 1:
+        _add(events, start + 3.0, fifth, 0.8, _human_vel(62, bar, 2, 4), "rhythm", "bass", total_beats)
+    if bar % 4 == 3:
+        _add(events, start + 3.5, _walking_approach(bass_pitch(next_chord, 2), bar), 0.4,
+             _human_vel(54, bar, 3, 4), "rhythm", "bass", total_beats)
+
+
+_LOFI_CHILL_COMP_HITS = (
+    ((0.0, 0.6), (1.25, 0.4), (2.5, 0.5)),
+    ((0.5, 0.4), (1.5, 0.5), (3.0, 0.4)),
+    ((0.0, 0.5), (1.75, 0.4), (2.75, 0.5)),
+    ((0.75, 0.4), (2.0, 0.5), (3.5, 0.4)),
+)
+
+
+def _lofi_chill_comp(events: List[NoteEvent], bar: int, chord: Chord, energy: float,
+                     total_beats: float) -> None:
+    """lofi_chill comp：电钢的慵懒切分和弦（软、短、留缝），4 小节轮换。"""
+    start = bar * 4.0
+    voicing = comp_voicing_variant(chord, bar % 3)
+    hits = _LOFI_CHILL_COMP_HITS[bar % 4]
+    base_vel = 50 + int(14 * energy)
+    for hi, (offset, dur) in enumerate(hits):
+        for i, pitch in enumerate(voicing):
+            vel = base_vel - i * 4 + _JITTER[(bar * 3 + hi * 5 + i) % len(_JITTER)]
+            _add(events, start + offset, pitch, dur, vel, "harmony", "comp", total_beats)
+
+
+def _lofi_chill_pad(events: List[NoteEvent], bar: int, chord: Chord, warmth: float,
+                    total_beats: float) -> None:
+    """lofi_chill pad：软垫——低音量宽 Pad，带一点更软的铺底。"""
+    start = bar * 4.0
+    voicing = pad_voicing(chord)
+    vel = 22 + int(10 * warmth)
+    for i, pitch in enumerate(voicing):
+        _add(events, start, pitch, 4.0, vel - min(i, 3) + _JITTER[(bar + i) % len(_JITTER)],
+             "harmony", "pad", total_beats)
+
+
+# ---- latin_jazz：2-3 clave（rim）+ 玉米铃（RIDE/CLOSED_HAT 表意）+ 底鼓 ----
+def _latin_jazz_drum_pattern(events: List[NoteEvent], bar: int, energy: float,
+                             total_beats: float) -> str:
+    """latin_jazz 鼓型：2-3 clave（rim）+ 玉米铃（RIDE/CLOSED_HAT）+ 底鼓。"""
+    start = bar * 4.0
+    # 2-3 桑巴/松 clave：偶小节 2 侧（1.0、2.5），奇小节 3 侧（0.0、0.75、1.5）
+    clave = (1.0, 2.5) if bar % 2 == 0 else (0.0, 0.75, 1.5)
+    for k, off in enumerate(clave):
+        _add(events, start + off, RIM, 0.18, _human_vel(78, bar, k, 5),
+             "rhythm", "drums", total_beats)
+    # 玉米铃：CLOSED_HAT 的 8 分点击 + RIDE 的重音（都用鼓音色表意）
+    if energy < _NEW_ENERGY_LOW:
+        pattern = "latin_clave"
+        for b in range(4):
+            _add(events, start + b, CLOSED_HAT, 0.15, _human_vel(42 if b in (0, 2) else 32, bar, 4 + b, 4),
+                 "rhythm", "drums", total_beats)
+    elif energy < _NEW_ENERGY_HIGH:
+        pattern = "latin_cowbell"
+        for i in range(8):
+            _add(events, start + i * 0.5, CLOSED_HAT, 0.12, _human_vel(46 if i % 4 == 0 else 34, bar, 4 + i, 4),
+                 "rhythm", "drums", total_beats)
+        for b in (0.0, 2.0):
+            _add(events, start + b, RIDE, 0.2, _human_vel(72, bar, 14 + int(b), 4),
+                 "rhythm", "drums", total_beats)
+    else:
+        pattern = "latin_mambo"
+        for i in range(8):
+            _add(events, start + i * 0.5, CLOSED_HAT, 0.12, _human_vel(50 if i % 4 == 0 else 38, bar, 4 + i, 4),
+                 "rhythm", "drums", total_beats)
+        for k, off in enumerate((0.25, 0.75, 1.75, 2.75, 3.25)):
+            _add(events, start + off, CLOSED_HAT, 0.08, _human_vel(26, bar, 20 + k, 3),
+                 "rhythm", "drums", total_beats)
+        for b in (0.0, 1.5, 2.0, 3.5):
+            _add(events, start + b, RIDE, 0.2, _human_vel(76, bar, 30 + int(b), 4),
+                 "rhythm", "drums", total_beats)
+    # 底鼓：拉丁的切分脚踩
+    _add(events, start + 0.0, KICK, 0.35, _human_vel(88, bar, 40, 5), "rhythm", "drums", total_beats)
+    _add(events, start + 2.5, KICK, 0.3, _human_vel(76, bar, 41, 5), "rhythm", "drums", total_beats)
+    if energy >= _NEW_ENERGY_HIGH:
+        _add(events, start + 1.5, KICK, 0.25, _human_vel(62, bar, 42, 4), "rhythm", "drums", total_beats)
+    if bar % 4 == 3:
+        _add(events, start + 3.75, RIM, 0.12, _human_vel(54, bar, 43, 4), "rhythm", "drums", total_beats)
+    return pattern
+
+
+def _latin_jazz_bass(events: List[NoteEvent], bar: int, chord: Chord, next_chord: Chord,
+                     pattern: str, total_beats: float) -> None:
+    """latin_jazz 贝斯：tumbao 切分——根音/五度/八度的提前与切分落点。"""
+    start = bar * 4.0
+    root = bass_pitch(chord, 2)
+    fifth = _nearest_pitch((chord.root + 7) % 12, root + 7)
+    octave = root + 12
+    line = ((0.0, root, 0.95, 92), (1.5, fifth, 0.4, 78), (2.0, root, 0.5, 90),
+            (2.75, octave, 0.35, 82), (3.5, fifth, 0.4, 74))
+    if bar % 2 == 1:
+        line = ((0.0, root, 0.95, 92), (0.75, root, 0.35, 70), (1.5, fifth, 0.4, 78),
+                (2.0, octave, 0.5, 86), (2.75, fifth, 0.35, 76), (3.25, root, 0.35, 74))
+    if bar % 4 == 3:
+        line = line + ((3.75, _walking_approach(bass_pitch(next_chord, 2), bar), 0.25, 62),)
+    for off, pitch, dur, vel in line:
+        _add(events, start + off, pitch, dur, _human_vel(vel, bar, int(off * 4), 5),
+             "rhythm", "bass", total_beats)
+
+
+_LATIN_JAZZ_COMP_HITS = (
+    ((0.0, 0.3), (0.75, 0.3), (1.5, 0.25), (2.5, 0.3)),
+    ((0.5, 0.25), (1.0, 0.3), (2.0, 0.3), (3.0, 0.25)),
+    ((0.0, 0.25), (1.25, 0.3), (2.5, 0.25), (3.5, 0.3)),
+    ((0.25, 0.25), (1.5, 0.3), (2.25, 0.25), (3.0, 0.3)),
+)
+
+
+def _latin_jazz_comp(events: List[NoteEvent], bar: int, chord: Chord, energy: float,
+                     total_beats: float) -> None:
+    """latin_jazz comp：montuno 式 16 分切分和弦（4 小节轮换落点）。"""
+    start = bar * 4.0
+    voicing = comp_voicing_variant(chord, bar % 3)
+    hits = _LATIN_JAZZ_COMP_HITS[bar % 4]
+    base_vel = 60 + int(14 * energy)
+    for hi, (offset, dur) in enumerate(hits):
+        for i, pitch in enumerate(voicing):
+            vel = base_vel - i * 4 + _JITTER[(bar * 3 + hi * 5 + i) % len(_JITTER)]
+            _add(events, start + offset, pitch, dur, vel, "harmony", "comp", total_beats)
+
+
+def _latin_jazz_pad(events: List[NoteEvent], bar: int, chord: Chord, warmth: float,
+                    total_beats: float) -> None:
+    """latin_jazz pad：轻铺的铜管感长音垫底。"""
+    start = bar * 4.0
+    voicing = pad_voicing(chord)
+    vel = 24 + int(10 * warmth)
+    for i, pitch in enumerate(voicing):
+        _add(events, start, pitch, 4.0, vel - min(i, 3) + _JITTER[(bar + i) % len(_JITTER)],
+             "harmony", "pad", total_beats)
+
+
+# ---- soul_jazz：backbeat（2/4 snare）+ 8 分 hat + 轻 kick ----
+def _soul_jazz_drum_pattern(events: List[NoteEvent], bar: int, energy: float,
+                            total_beats: float) -> str:
+    """soul_jazz 鼓型：backbeat（2/4 snare）+ 8 分 hat + 轻 kick。"""
+    start = bar * 4.0
+    if energy < _NEW_ENERGY_LOW:
+        pattern = "soul_light"
+        for b in range(4):
+            _add(events, start + b, CLOSED_HAT, 0.12, _human_vel(44 if b % 2 == 0 else 34, bar, b, 4),
+                 "rhythm", "drums", total_beats)
+        _add(events, start + 0.75, CLOSED_HAT, 0.08, _human_vel(22, bar, 30, 3),
+             "rhythm", "drums", total_beats)
+    elif energy < _NEW_ENERGY_HIGH:
+        pattern = "soul_backbeat"
+        for i in range(8):
+            _add(events, start + i * 0.5, CLOSED_HAT, 0.12, _human_vel(50 if i % 4 == 0 else 36, bar, i, 4),
+                 "rhythm", "drums", total_beats)
+    else:
+        pattern = "soul_drive"
+        for i in range(8):
+            _add(events, start + i * 0.5, CLOSED_HAT, 0.12, _human_vel(54 if i % 4 == 0 else 40, bar, i, 4),
+                 "rhythm", "drums", total_beats)
+        for i in range(4):
+            _add(events, start + i * 1.0 + 0.25, CLOSED_HAT, 0.08, _human_vel(24, bar, 20 + i, 3),
+                 "rhythm", "drums", total_beats)
+    # backbeat：2/4 军鼓
+    for b in (1.0, 3.0):
+        _add(events, start + b, SNARE, 0.22, _human_vel(92, bar, int(b), 5),
+             "rhythm", "drums", total_beats)
+    # 轻 kick
+    for b in (0.0, 2.0):
+        _add(events, start + b, KICK, 0.2, _human_vel(52, bar, int(b), 4),
+             "rhythm", "drums", total_beats)
+    if energy >= _NEW_ENERGY_HIGH:
+        _add(events, start + 2.5, KICK, 0.15, _human_vel(40, bar, 8, 4), "rhythm", "drums", total_beats)
+        _add(events, start + 0.75, SNARE, 0.1, _human_vel(28, bar, 9, 3), "rhythm", "drums", total_beats)
+    if bar % 4 == 3:
+        _add(events, start + 3.5, SNARE, 0.1, _human_vel(30, bar, 11, 3), "rhythm", "drums", total_beats)
+    if bar % 2 == 1 and energy >= _NEW_ENERGY_LOW:
+        _add(events, start + 3.5, CLOSED_HAT, 0.12, _human_vel(30, bar, 12, 3), "rhythm", "drums", total_beats)
+    return pattern
+
+
+def _soul_jazz_bass(events: List[NoteEvent], bar: int, chord: Chord, next_chord: Chord,
+                    pattern: str, total_beats: float) -> None:
+    """soul_jazz 贝斯：八分弹跳——根音/五度/八度在 8 分网格上上下弹。"""
+    start = bar * 4.0
+    root = bass_pitch(chord, 2)
+    fifth = _nearest_pitch((chord.root + 7) % 12, root + 7)
+    octave = root + 12
+    line = ((0.0, root, 0.95, 96), (0.5, octave, 0.35, 80), (1.0, fifth, 0.4, 82),
+            (1.5, root, 0.35, 78), (2.0, root, 0.4, 94), (2.5, octave, 0.35, 82),
+            (3.0, fifth, 0.4, 82), (3.5, octave, 0.35, 78))
+    if bar % 4 == 1:
+        line = ((0.0, root, 0.95, 96), (0.5, octave, 0.35, 80), (1.0, fifth, 0.4, 82),
+                (1.5, root, 0.35, 78), (2.0, octave, 0.4, 94), (2.5, fifth, 0.35, 82),
+                (3.0, root, 0.4, 82), (3.5, fifth, 0.35, 78))
+    if bar % 4 == 3:
+        line = line + ((3.75, _walking_approach(bass_pitch(next_chord, 2), bar), 0.25, 64),)
+    for off, pitch, dur, vel in line:
+        _add(events, start + off, pitch, dur, _human_vel(vel, bar, int(off * 4), 5),
+             "rhythm", "bass", total_beats)
+
+
+_SOUL_JAZZ_COMP_HITS = (
+    ((1.0, 0.3), (3.0, 0.3)),
+    ((1.0, 0.25), (2.5, 0.25), (3.0, 0.3)),
+    ((0.0, 0.25), (1.0, 0.3), (3.0, 0.3)),
+    ((1.0, 0.3), (1.5, 0.2), (3.0, 0.3)),
+)
+
+
+def _soul_jazz_comp(events: List[NoteEvent], bar: int, chord: Chord, energy: float,
+                    total_beats: float) -> None:
+    """soul_jazz comp：风琴感 backbeat 和弦短句（4 小节轮换）。"""
+    start = bar * 4.0
+    voicing = comp_voicing_variant(chord, bar % 3)
+    hits = _SOUL_JAZZ_COMP_HITS[bar % 4]
+    base_vel = 60 + int(16 * energy)
+    for hi, (offset, dur) in enumerate(hits):
+        for i, pitch in enumerate(voicing):
+            vel = base_vel - i * 4 + _JITTER[(bar * 3 + hi * 5 + i) % len(_JITTER)]
+            _add(events, start + offset, pitch, dur, vel, "harmony", "comp", total_beats)
+
+
+def _soul_jazz_pad(events: List[NoteEvent], bar: int, chord: Chord, warmth: float,
+                   total_beats: float) -> None:
+    """soul_jazz pad：风琴感的长音铺底。"""
+    start = bar * 4.0
+    voicing = pad_voicing(chord)
+    vel = 26 + int(10 * warmth)
+    for i, pitch in enumerate(voicing):
+        _add(events, start, pitch, 4.0, vel - min(i, 3) + _JITTER[(bar + i) % len(_JITTER)],
+             "harmony", "pad", total_beats)
+
+
+# --------------------------------------------------------------------------- #
 # 契约函数
 # --------------------------------------------------------------------------- #
 def _improv_fill(events: List[NoteEvent], bar: int, total_beats: float) -> None:
@@ -545,6 +1125,60 @@ def generate_rhythm_harmony(params: MusicalParams, bars: int,
             next_chord = chords[(bar + 1) % len(chords)]
             _us_walking_bass(events, bar, chord, next_chord, total_beats)
             _us_comp(events, bar, chord, total_beats)
+    elif params.style == "bossa_lounge":
+        for bar, chord in enumerate(chords):
+            pattern = _bossa_lounge_drum_pattern(events, bar, energy, total_beats)
+            if improv and bar % 2 == 1:
+                _improv_fill(events, bar, total_beats)
+            next_chord = chords[(bar + 1) % len(chords)]
+            _bossa_lounge_bass(events, bar, chord, next_chord, pattern, total_beats)
+            _bossa_lounge_comp(events, bar, chord, energy, total_beats)
+            _bossa_lounge_pad(events, bar, chord, float(params.warmth), total_beats)
+    elif params.style == "modal_nocturne":
+        for bar, chord in enumerate(chords):
+            pattern = _modal_nocturne_drum_pattern(events, bar, energy, total_beats)
+            if improv and bar % 2 == 1:
+                _improv_fill(events, bar, total_beats)
+            next_chord = chords[(bar + 1) % len(chords)]
+            _modal_nocturne_bass(events, bar, chord, next_chord, pattern, total_beats)
+            _modal_nocturne_comp(events, bar, chord, energy, total_beats)
+            _modal_nocturne_pad(events, bar, chord, float(params.warmth), total_beats)
+    elif params.style == "blues_shuffle":
+        for bar, chord in enumerate(chords):
+            pattern = _blues_shuffle_drum_pattern(events, bar, energy, total_beats)
+            if improv and bar % 2 == 1:
+                _improv_fill(events, bar, total_beats)
+            next_chord = chords[(bar + 1) % len(chords)]
+            _blues_shuffle_bass(events, bar, chord, next_chord, pattern, total_beats)
+            _blues_shuffle_comp(events, bar, chord, energy, total_beats)
+            _blues_shuffle_pad(events, bar, chord, float(params.warmth), total_beats)
+    elif params.style == "lofi_chill":
+        for bar, chord in enumerate(chords):
+            pattern = _lofi_chill_drum_pattern(events, bar, energy, total_beats)
+            if improv and bar % 2 == 1:
+                _improv_fill(events, bar, total_beats)
+            next_chord = chords[(bar + 1) % len(chords)]
+            _lofi_chill_bass(events, bar, chord, next_chord, pattern, total_beats)
+            _lofi_chill_comp(events, bar, chord, energy, total_beats)
+            _lofi_chill_pad(events, bar, chord, float(params.warmth), total_beats)
+    elif params.style == "latin_jazz":
+        for bar, chord in enumerate(chords):
+            pattern = _latin_jazz_drum_pattern(events, bar, energy, total_beats)
+            if improv and bar % 2 == 1:
+                _improv_fill(events, bar, total_beats)
+            next_chord = chords[(bar + 1) % len(chords)]
+            _latin_jazz_bass(events, bar, chord, next_chord, pattern, total_beats)
+            _latin_jazz_comp(events, bar, chord, energy, total_beats)
+            _latin_jazz_pad(events, bar, chord, float(params.warmth), total_beats)
+    elif params.style == "soul_jazz":
+        for bar, chord in enumerate(chords):
+            pattern = _soul_jazz_drum_pattern(events, bar, energy, total_beats)
+            if improv and bar % 2 == 1:
+                _improv_fill(events, bar, total_beats)
+            next_chord = chords[(bar + 1) % len(chords)]
+            _soul_jazz_bass(events, bar, chord, next_chord, pattern, total_beats)
+            _soul_jazz_comp(events, bar, chord, energy, total_beats)
+            _soul_jazz_pad(events, bar, chord, float(params.warmth), total_beats)
     else:
         for bar, chord in enumerate(chords):
             pattern = _jp_drum_pattern(events, bar, energy, total_beats)

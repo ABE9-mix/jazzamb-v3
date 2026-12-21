@@ -8,7 +8,7 @@
   - relay_decision：只在曲式边界按概率让 lead 换乐器（乐手接力），乐句中途不换
 
 音色调色板约束（v5.10）：
-  - comp 只放电钢/钢琴/吉他类，pad 类音色绝不进入 comp（Warm Pad 只属于 pad）
+  - comp 只放电钢/钢琴/吉他/风琴类，pad 类音色绝不进入 comp（Warm Pad 只属于 pad）
   - 每个 style × role 至少 2 个候选，便于情绪变化与乐手接力
   - Timbre.priority 是该音色在本风格本角色里的主选权重，保证默认分配稳定落在
     风格匹配的乐器上（jp comp→Rhodes/Wurli、jp lead→Muted Trumpet/Flute、
@@ -131,14 +131,129 @@ PALETTES: Dict[str, Dict[str, List[Timbre]]] = {
             Timbre(0, "Standard Kit", 0.90, ("drums", "natural"), 1.40),
         ],
     },
+    "blues_shuffle": {
+        "lead": [
+            Timbre(66, "Tenor Sax", 0.93, ("horn", "warm", "bright"), 2.30),
+            Timbre(56, "Trumpet", 0.90, ("horn", "bright"), 2.10),
+            Timbre(57, "Trombone", 0.86, ("horn", "warm"), 0.60),
+            Timbre(0, "Acoustic Piano", 0.78, ("piano", "warm", "natural"), 0.20),
+        ],
+        "comp": [
+            Timbre(0, "Acoustic Piano", 0.88, ("piano", "warm", "natural"), 2.30),
+            Timbre(26, "Jazz Guitar", 0.82, ("guitar", "warm"), 2.00),
+            Timbre(16, "Drawbar Organ", 0.80, ("organ", "warm"), 0.60),
+            Timbre(5, "Wurlitzer EP", 0.78, ("ep", "warm", "bright"), 0.30),
+        ],
+        "pad": [
+            Timbre(89, "Warm Pad", 0.45, ("pad", "warm", "airy"), 2.00),
+            Timbre(94, "Halo Pad", 0.40, ("pad", "airy", "bright"), 0.80),
+        ],
+        "bass": [
+            Timbre(32, "Acoustic Bass", 0.92, ("bass", "warm", "natural"), 2.30),
+            Timbre(33, "Finger Bass", 0.88, ("bass", "warm", "modern"), 2.00),
+            Timbre(34, "Electric Bass (pick)", 0.82, ("bass", "warm"), 0.50),
+        ],
+        "drums": [
+            Timbre(32, "Jazz Kit", 0.95, ("drums", "natural", "tight"), 2.20),
+            Timbre(40, "Brush Kit", 0.90, ("drums", "natural", "soft"), 2.00),
+            Timbre(0, "Standard Kit", 0.85, ("drums", "natural"), 0.50),
+        ],
+    },
+    "lofi_chill": {
+        "lead": [
+            Timbre(73, "Flute", 0.86, ("flute", "airy", "warm"), 2.10),
+            Timbre(11, "Vibraphone", 0.88, ("vibes", "airy", "bright"), 2.15),
+            Timbre(4, "Rhodes EP", 0.85, ("ep", "piano", "warm", "modern"), 1.90),
+            Timbre(59, "Muted Trumpet", 0.80, ("horn", "warm", "intimate"), 0.40),
+        ],
+        "comp": [
+            Timbre(4, "Rhodes EP", 0.88, ("ep", "warm", "modern"), 2.30),
+            Timbre(5, "Wurlitzer EP", 0.84, ("ep", "warm", "bright"), 2.00),
+            Timbre(0, "Acoustic Piano", 0.78, ("piano", "warm", "natural"), 0.80),
+            Timbre(26, "Jazz Guitar", 0.76, ("guitar", "warm"), 0.30),
+        ],
+        "pad": [
+            Timbre(89, "Warm Pad", 0.60, ("pad", "warm", "airy"), 2.20),
+            Timbre(94, "Halo Pad", 0.55, ("pad", "airy", "bright"), 1.80),
+            Timbre(95, "Sweep Pad", 0.45, ("pad", "airy"), 0.60),
+        ],
+        "bass": [
+            Timbre(33, "Finger Bass", 0.88, ("bass", "warm", "modern"), 2.20),
+            Timbre(32, "Acoustic Bass", 0.84, ("bass", "warm", "natural"), 1.80),
+            Timbre(34, "Electric Bass (pick)", 0.80, ("bass", "warm"), 0.60),
+        ],
+        "drums": [
+            Timbre(0, "Standard Kit", 0.95, ("drums", "natural"), 2.20),
+            Timbre(32, "Jazz Kit", 0.88, ("drums", "natural", "tight"), 1.80),
+            Timbre(40, "Brush Kit", 0.82, ("drums", "natural", "soft"), 0.80),
+        ],
+    },
+    "latin_jazz": {
+        "lead": [
+            Timbre(56, "Trumpet", 0.93, ("horn", "bright"), 2.30),
+            Timbre(65, "Alto Sax", 0.88, ("horn", "warm"), 2.00),
+            Timbre(57, "Trombone", 0.86, ("horn", "warm"), 0.80),
+            Timbre(73, "Flute", 0.82, ("flute", "airy", "bright"), 0.50),
+        ],
+        "comp": [
+            Timbre(0, "Acoustic Piano", 0.88, ("piano", "warm", "natural"), 2.30),
+            Timbre(24, "Nylon Guitar", 0.84, ("guitar", "warm", "natural"), 2.00),
+            Timbre(26, "Jazz Guitar", 0.78, ("guitar", "warm"), 0.60),
+        ],
+        "pad": [
+            Timbre(89, "Warm Pad", 0.45, ("pad", "warm", "airy"), 2.00),
+            Timbre(94, "Halo Pad", 0.40, ("pad", "airy", "bright"), 0.80),
+        ],
+        "bass": [
+            Timbre(32, "Acoustic Bass", 0.90, ("bass", "warm", "natural"), 2.30),
+            Timbre(34, "Electric Bass (pick)", 0.86, ("bass", "warm"), 2.00),
+            Timbre(33, "Finger Bass", 0.80, ("bass", "warm", "modern"), 0.50),
+        ],
+        "drums": [
+            Timbre(0, "Standard Kit", 0.95, ("drums", "natural"), 2.20),
+            Timbre(32, "Jazz Kit", 0.88, ("drums", "natural", "tight"), 1.70),
+            Timbre(40, "Brush Kit", 0.82, ("drums", "natural", "soft"), 0.70),
+            Timbre(1, "Rock Kit", 0.70, ("drums", "natural"), 0.20),
+        ],
+    },
+    "soul_jazz": {
+        "lead": [
+            Timbre(65, "Alto Sax", 0.92, ("horn", "warm", "bright"), 2.20),
+            Timbre(66, "Tenor Sax", 0.90, ("horn", "warm", "bright"), 2.10),
+            Timbre(56, "Trumpet", 0.88, ("horn", "bright"), 1.80),
+            Timbre(11, "Vibraphone", 0.80, ("vibes", "airy"), 0.40),
+        ],
+        "comp": [
+            Timbre(16, "Drawbar Organ", 0.90, ("organ", "warm"), 2.30),
+            Timbre(17, "Percussive Organ", 0.84, ("organ", "bright"), 2.00),
+            Timbre(4, "Rhodes EP", 0.82, ("ep", "warm", "modern"), 1.50),
+            Timbre(0, "Acoustic Piano", 0.78, ("piano", "warm", "natural"), 0.60),
+        ],
+        "pad": [
+            Timbre(89, "Warm Pad", 0.50, ("pad", "warm", "airy"), 2.00),
+            Timbre(94, "Halo Pad", 0.45, ("pad", "airy", "bright"), 0.80),
+        ],
+        "bass": [
+            Timbre(33, "Finger Bass", 0.92, ("bass", "warm", "modern"), 2.30),
+            Timbre(32, "Acoustic Bass", 0.84, ("bass", "warm", "natural"), 1.60),
+            Timbre(34, "Electric Bass (pick)", 0.80, ("bass", "warm"), 0.60),
+        ],
+        "drums": [
+            Timbre(0, "Standard Kit", 0.95, ("drums", "natural"), 2.20),
+            Timbre(1, "Rock Kit", 0.90, ("drums", "natural"), 2.00),
+            Timbre(32, "Jazz Kit", 0.85, ("drums", "natural", "tight"), 1.20),
+            Timbre(40, "Brush Kit", 0.80, ("drums", "natural", "soft"), 0.40),
+        ],
+    },
 }
 
 ROLES = ("lead", "comp", "pad", "bass", "drums")
 
 # 角色 → 允许的乐器族（防止 pad 混进 comp / lead，或钢琴混进 bass）
+# organ 只扩进 comp：blues / soul 的风琴声部属于伴奏角色。
 _ROLE_FAMILIES: Dict[str, Tuple[str, ...]] = {
     "lead": ("horn", "flute", "vibes", "piano"),
-    "comp": ("ep", "piano", "guitar"),
+    "comp": ("ep", "piano", "guitar", "organ"),
     "pad": ("pad",),
     "bass": ("bass",),
     "drums": ("drums",),

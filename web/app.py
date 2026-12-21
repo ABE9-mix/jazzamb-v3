@@ -700,7 +700,7 @@ class DebugState:
                 for key, value in MOOD_PRESETS[mood_name].items():
                     setattr(self.mood, key, value)
                     changed[key] = value
-            if "style" in payload and payload["style"] in ("jp_club_jazz", "us_swing"):
+            if "style" in payload and payload["style"] in ("jp_club_jazz", "us_swing", "bossa_lounge", "modal_nocturne", "blues_shuffle", "lofi_chill", "latin_jazz", "soul_jazz"):
                 self.mood.style = str(payload["style"])
                 changed["style"] = self.mood.style
             if isinstance(mood_name, str) and mood_name:

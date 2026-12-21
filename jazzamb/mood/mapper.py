@@ -15,6 +15,7 @@ from __future__ import annotations
 from typing import Dict, Optional
 
 from jazzamb.contracts import MoodState, MusicalParams
+from jazzamb.mood.style_registry import ALL_STYLES, STYLE_SWING
 
 # ---- 平滑参数（验收硬性要求） ----
 EMA_ALPHA = 0.22
@@ -27,6 +28,19 @@ _DEFAULT_FEATURES: Dict[str, float] = {
     "airiness": 0.55,
     "warmth": 0.60,
     "tension": 0.30,
+}
+
+# 逐风格 BPM 公式表：(base, span)，bpm = round(base + span * e)，
+# 其中 e = _clamp((energy - 0.2) / 0.6)。前两行是旧风格的原始公式，数值逐位保留。
+_STYLE_BPM_FORMULA = {
+    "jp_club_jazz": (105, 19),      # 105~124 BPM：energy 0.2 -> 105，0.8 -> 124
+    "us_swing": (130, 15),          # 130~145 BPM：energy 0.2 -> 130，0.8 -> 145
+    "bossa_lounge": (96, 14),       # 96~110 BPM
+    "modal_nocturne": (70, 16),     # 70~86 BPM
+    "blues_shuffle": (96, 24),      # 96~120 BPM
+    "lofi_chill": (72, 16),         # 72~88 BPM
+    "latin_jazz": (102, 20),        # 102~122 BPM
+    "soul_jazz": (98, 20),          # 98~118 BPM
 }
 
 
@@ -74,7 +88,7 @@ class MoodMapper:
     # ------------------------------------------------------------------ #
     def _style_step(self, requested: str) -> str:
         """风格防抖：同一新风格连续出现 style_debounce 次才切换。"""
-        requested = requested if requested in ("jp_club_jazz", "us_swing") else "jp_club_jazz"
+        requested = requested if requested in ALL_STYLES else "jp_club_jazz"
         if self._style is None:
             self._style = requested
             self._style_candidate = None
@@ -160,14 +174,10 @@ class MoodMapper:
         style = self._style_step(mood.style)
         f = self._smooth_features(mood)
 
-        if style == "us_swing":
-            # 130~145 BPM：energy 0.2 -> 130，0.8 -> 145，两端夹住
-            bpm = round(130 + 15 * _clamp((f["energy"] - 0.2) / 0.6))
-            swing = 0.66
-        else:
-            # 105~124 BPM：energy 0.2 -> 105，0.8 -> 124，两端夹住
-            bpm = round(105 + 19 * _clamp((f["energy"] - 0.2) / 0.6))
-            swing = 0.0
+        e = _clamp((f["energy"] - 0.2) / 0.6)
+        bpm_base, bpm_span = _STYLE_BPM_FORMULA.get(style, _STYLE_BPM_FORMULA["jp_club_jazz"])
+        bpm = round(bpm_base + bpm_span * e)
+        swing = STYLE_SWING.get(style, 0.0)
 
         density = _clamp(0.20 + 0.60 * f["energy"] - 0.10 * f["airiness"] + 0.05 * f["tension"], 0.08, 0.95)
 

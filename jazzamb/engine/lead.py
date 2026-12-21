@@ -38,6 +38,9 @@ B 段的 ``theme_b`` 优先取 ``data/midi_library/bar_index.npz``（1454 小节
 索引路径可用 ``JAZZAMB_BAR_INDEX`` 覆盖；``bar_index_cache_clear()`` 清进程内缓存。
 
 契约函数签名保持 `generate_lead(params, bars, seed=None)` 兼容（spotlight_bias 仍为可选参数）。
+
+v8.0（RAG_STYLE_PACK）新增 6 风格：STYLE_PROFILE / THEME_LIBRARY / 六套专属 cell，
+`_bar_index_theme` 走 BAR_INDEX_STYLE_ALIAS 桶，strict_resolution 改按 params.swing 判定。
 """
 from __future__ import annotations
 
@@ -78,6 +81,14 @@ REGISTER_CONTOUR = (
 STYLE_PROFILE = {
     "jp_club_jazz": dict(vel=(54, 96), land_pref=(0, 3, 7, 10), micro=0.0, contour_amp=7.0),
     "us_swing": dict(vel=(60, 106), land_pref=(0, 3, 4, 7, 10, 11), micro=0.0, contour_amp=8.5),
+    # v8.0 六新风格：vel 区间按「轻—响」分档（modal 最轻、latin 最亮），
+    # land_pref 给该风格和弦的落点音级（3/7/9/13 的和弦内色彩）。
+    "bossa_lounge": dict(vel=(52, 96), land_pref=(0, 4, 7, 11, 2), micro=0.0, contour_amp=6.0),
+    "modal_nocturne": dict(vel=(42, 82), land_pref=(0, 3, 7, 10, 2, 5), micro=0.0, contour_amp=4.0),
+    "blues_shuffle": dict(vel=(58, 104), land_pref=(0, 3, 4, 7, 10), micro=0.0, contour_amp=8.0),
+    "lofi_chill": dict(vel=(46, 90), land_pref=(0, 3, 7, 10, 2, 4), micro=0.0, contour_amp=5.0),
+    "latin_jazz": dict(vel=(60, 108), land_pref=(0, 4, 7, 10, 2), micro=0.0, contour_amp=8.5),
+    "soul_jazz": dict(vel=(56, 104), land_pref=(0, 3, 4, 7, 10, 2), micro=0.0, contour_amp=7.0),
 }
 
 
@@ -128,6 +139,85 @@ THEME_LIBRARY = {
         MotifTheme((3, -1, 2, -3), "bebop 环绕", "wave"),     # ref: us_swing_SatinDoll.mid
         MotifTheme((1, 2, -3, 2), "窄幅推进", "arch"),        # ref: us_charlie_drop3_F_iiV7I.mid
     ],
+    # ---- v8.0 六新风格：每风格 11 条 4 音程动机（音程都落 ±1..7）----
+    "bossa_lounge": [
+        MotifTheme((2, 2, -1, -3), "波萨级进拱", "arch"),
+        MotifTheme((3, -1, 2, -2), "柔三度回摆", "wave"),
+        MotifTheme((-2, 3, -1, 4), "上行小弧", "asc"),
+        MotifTheme((4, -2, -1, 2), "四度起句", "desc"),
+        MotifTheme((1, 3, -2, -1), "窄幅摇摆", "wave"),
+        MotifTheme((2, -3, 4, -1), "波浪下行", "desc"),
+        MotifTheme((-1, 2, 3, -4), "回转小调", "arch"),
+        MotifTheme((5, -2, -1, -1), "五度跳进回收", "arch"),
+        MotifTheme((3, 3, -2, -3), "双三度", "asc"),
+        MotifTheme((-3, 2, 1, -2), "反向轮廓", "wave"),
+        MotifTheme((4, -1, 2, -4), "下行琶音", "desc"),
+    ],
+    "modal_nocturne": [
+        MotifTheme((2, 4, -3, -2), "多利亚级进", "arch"),
+        MotifTheme((5, -2, -1, 1), "五度悬停", "desc"),
+        MotifTheme((-4, 2, 4, -1), "低起跳进", "asc"),
+        MotifTheme((3, 2, -4, 1), "缓升缓落", "wave"),
+        MotifTheme((7, -3, -2, 1), "七度长跳", "arch"),
+        MotifTheme((-2, 5, -1, -2), "空灵五度", "wave"),
+        MotifTheme((2, -2, 4, -3), "呼吸弧", "arch"),
+        MotifTheme((1, 4, -1, -3), "窄幅上行", "asc"),
+        MotifTheme((-5, 2, 3, 1), "反向五度", "desc"),
+        MotifTheme((3, -4, 2, 1), "下跳回收", "desc"),
+        MotifTheme((-1, 3, 4, -5), "转调上摆", "wave"),
+    ],
+    "blues_shuffle": [
+        MotifTheme((-3, 4, -2, 1), "蓝调小三大三度", "arch"),
+        MotifTheme((3, -1, -2, 4), "蓝调回转", "wave"),
+        MotifTheme((2, 1, -3, 2), "五声音阶推进", "asc"),
+        MotifTheme((5, -3, -1, 2), "大跳蓝调", "desc"),
+        MotifTheme((-2, 3, -1, -3), "下行蓝调", "desc"),
+        MotifTheme((4, -2, 2, -3), "三度摇摆", "wave"),
+        MotifTheme((-1, -2, 4, -1), "低音区爬升", "asc"),
+        MotifTheme((2, 3, 2, -5), "上行收束", "arch"),
+        MotifTheme((7, -4, -1, 2), "五度起句", "arch"),
+        MotifTheme((-3, 2, 4, -2), "反向蓝调", "wave"),
+        MotifTheme((1, -1, 3, -2), "窄幅蓝调", "arch"),
+    ],
+    "lofi_chill": [
+        MotifTheme((2, -2, 1, 3), "慵懒小弧", "arch"),
+        MotifTheme((3, 1, -2, -1), "软三度", "wave"),
+        MotifTheme((-1, 2, 1, -3), "低回小摆", "wave"),
+        MotifTheme((4, -1, -2, 1), "四度滑落", "desc"),
+        MotifTheme((1, 2, 3, -2), "爬升短句", "asc"),
+        MotifTheme((-2, 1, 4, -1), "慢起回转", "arch"),
+        MotifTheme((2, -1, -1, 2), "呼吸重复", "wave"),
+        MotifTheme((3, -3, 1, 2), "三度回摆", "arch"),
+        MotifTheme((5, -2, 1, -2), "轻跳回收", "desc"),
+        MotifTheme((-3, 2, -1, 1), "低音游走", "asc"),
+        MotifTheme((2, 2, -3, 1), "级进收束", "asc"),
+    ],
+    "latin_jazz": [
+        MotifTheme((1, 4, -2, -1), "拉丁级进", "asc"),
+        MotifTheme((4, -2, 2, -3), "小琶音", "arch"),
+        MotifTheme((-2, 4, 1, -2), "反向四度", "wave"),
+        MotifTheme((5, -1, -2, 3), "五度起句", "desc"),
+        MotifTheme((2, -3, 4, 1), "切分弧", "wave"),
+        MotifTheme((3, 2, -1, -4), "上冲回落", "arch"),
+        MotifTheme((-4, 3, 2, 1), "低起三度", "asc"),
+        MotifTheme((2, 4, -5, 2), "大跳回转", "wave"),
+        MotifTheme((1, 3, 2, -3), "碎步上行", "asc"),
+        MotifTheme((4, -3, 3, -2), "三度摆动", "arch"),
+        MotifTheme((-1, 2, -2, 4), "拉丁回旋", "wave"),
+    ],
+    "soul_jazz": [
+        MotifTheme((3, -1, 3, -2), "灵魂三度", "arch"),
+        MotifTheme((-2, 3, 2, -1), "呼应低起", "asc"),
+        MotifTheme((4, -2, 1, -1), "四度滑入", "wave"),
+        MotifTheme((2, 3, -1, -3), "短句上扬", "asc"),
+        MotifTheme((-3, 4, 1, -2), "灵魂跳进", "desc"),
+        MotifTheme((1, 2, -1, 3), "窄幅呼应", "wave"),
+        MotifTheme((5, -1, -2, 1), "五度宣告", "arch"),
+        MotifTheme((3, -2, 2, 1), "回音上行", "asc"),
+        MotifTheme((-1, -3, 4, 2), "低音回转", "wave"),
+        MotifTheme((2, -1, 4, -3), "呼喊应答", "arch"),
+        MotifTheme((4, 1, -3, -1), "上扬收束", "desc"),
+    ],
 }
 
 # 节奏型库：显式起音偏移（拍，相对乐句起点）。成组内连贯（不留缝），句尾才呼吸。
@@ -162,9 +252,94 @@ US_CELLS = (
     (0.0, 2.0 / 3.0, 1.0, 2.0, 2.0 + 2.0 / 3.0),
 )
 
+# ---- v8.0 六新风格专属节奏 cell（每条 4~6 个起音，拍偏移从 0.0 起）----
+# bossa_lounge：16 分切分（0.25 / 0.75 / 1.5）——波萨吉他右手的切分网格
+BOSSA_CELLS = (
+    (0.0, 0.25, 0.75, 1.5, 2.0, 3.0),
+    (0.0, 0.5, 0.75, 1.5, 2.25, 3.0),
+    (0.0, 0.25, 1.0, 1.5, 2.5),
+    (0.0, 0.75, 1.5, 2.0, 2.75),
+    (0.0, 0.5, 1.5, 1.75, 2.75),
+    (0.0, 0.25, 0.75, 1.5, 2.0, 2.75),
+    (0.0, 0.25, 0.5, 1.5, 2.0, 3.0),
+    (0.0, 0.75, 1.25, 1.5, 2.5),
+    (0.0, 0.25, 0.75, 1.0, 1.5, 2.0),
+)
+# modal_nocturne：稀疏长句——间隔大（1.25~2.0 拍一音），留白多
+MODAL_CELLS = (
+    (0.0, 1.5, 3.0, 4.5),
+    (0.0, 2.0, 4.0, 6.0),
+    (0.0, 1.0, 2.5, 4.0, 5.5),
+    (0.0, 1.5, 2.5, 4.0),
+    (0.0, 2.0, 3.0, 5.0, 6.5),
+    (0.0, 1.0, 3.0, 4.5, 6.0),
+    (0.0, 1.25, 2.5, 4.0, 5.0),
+    (0.0, 2.5, 4.0, 5.5),
+    (0.0, 1.0, 2.0, 4.0, 5.0, 6.0),
+)
+# blues_shuffle：2/3 拍三连音摇摆网格（沿用 US_CELLS 的 2.0 / 3.0 写法）
+BLUES_CELLS = (
+    (0.0, 2.0 / 3.0, 4.0 / 3.0, 2.0, 8.0 / 3.0),
+    (0.0, 1.0, 4.0 / 3.0, 5.0 / 3.0, 8.0 / 3.0),
+    (0.0, 2.0 / 3.0, 1.0, 5.0 / 3.0, 2.0, 8.0 / 3.0),
+    (0.0, 4.0 / 3.0, 5.0 / 3.0, 2.0, 8.0 / 3.0, 3.0),
+    (0.0, 2.0 / 3.0, 4.0 / 3.0, 2.0, 2.0 + 2.0 / 3.0, 3.0),
+    (0.0, 1.0, 1.0 + 2.0 / 3.0, 2.0, 2.0 + 2.0 / 3.0),
+    (0.0, 2.0 / 3.0, 1.0, 1.0 + 2.0 / 3.0, 2.0),
+    (0.0, 2.0 / 3.0, 5.0 / 3.0, 2.0, 8.0 / 3.0, 3.0),
+    (0.0, 1.0, 4.0 / 3.0, 2.0, 2.0 + 2.0 / 3.0, 3.0),
+)
+# lofi_chill：慵懒但不散的 16 分（0、0.75、1.5 起）
+LOFI_CELLS = (
+    (0.0, 0.75, 1.5, 2.25, 3.0),
+    (0.0, 0.5, 0.75, 1.5, 2.0, 2.75),
+    (0.0, 0.75, 1.5, 2.0, 2.75, 3.5),
+    (0.0, 0.25, 0.75, 1.5, 2.0, 2.75),
+    (0.0, 0.5, 1.25, 1.5, 2.5),
+    (0.0, 0.75, 1.0, 1.5, 2.25),
+    (0.0, 0.25, 1.0, 1.5, 2.0, 3.0),
+    (0.0, 0.5, 0.75, 1.5, 2.5, 3.0),
+    (0.0, 0.75, 1.25, 2.0, 2.75),
+)
+# latin_jazz：16 分切分（0.25 / 0.75 / 1.5）——clave 的切分感
+LATIN_CELLS = (
+    (0.0, 0.25, 0.75, 1.5, 1.75, 2.5),
+    (0.0, 0.5, 0.75, 1.5, 2.0, 2.75),
+    (0.0, 0.25, 0.5, 1.0, 1.5, 2.0),
+    (0.0, 0.75, 1.5, 2.0, 2.5),
+    (0.0, 0.25, 0.75, 1.0, 1.5, 2.5),
+    (0.0, 0.5, 1.0, 1.5, 1.75, 2.5),
+    (0.0, 0.25, 0.75, 1.5, 2.0, 3.0),
+    (0.0, 0.25, 0.5, 0.75, 1.5, 2.0),
+    (0.0, 0.75, 1.25, 1.5, 2.0, 2.75),
+)
+# soul_jazz：8 分切分为主（0.5 / 1.5），夹一点 16 分
+SOUL_CELLS = (
+    (0.0, 0.5, 1.0, 1.5, 2.0, 2.5),
+    (0.0, 0.5, 1.5, 2.0, 2.5, 3.0),
+    (0.0, 1.0, 1.5, 2.5, 3.0),
+    (0.0, 0.75, 1.5, 2.0, 2.5),
+    (0.0, 0.5, 1.0, 2.0, 2.5),
+    (0.0, 0.25, 0.75, 1.5, 2.0),
+    (0.0, 0.5, 1.5, 1.75, 2.5, 3.0),
+    (0.0, 0.5, 1.0, 1.5, 2.25, 3.0),
+    (0.0, 1.0, 1.5, 2.0, 2.5),
+)
+
+_STYLE_CELLS = {
+    "jp_club_jazz": JP_CELLS,
+    "us_swing": US_CELLS,
+    "bossa_lounge": BOSSA_CELLS,
+    "modal_nocturne": MODAL_CELLS,
+    "blues_shuffle": BLUES_CELLS,
+    "lofi_chill": LOFI_CELLS,
+    "latin_jazz": LATIN_CELLS,
+    "soul_jazz": SOUL_CELLS,
+}
+
 
 def _cells_for(style: str):
-    return US_CELLS if style == "us_swing" else JP_CELLS
+    return _STYLE_CELLS.get(style, JP_CELLS)
 
 
 def _clamp(value: float, low: float = 0.0, high: float = 1.0) -> float:
@@ -199,6 +374,17 @@ BAR_SEED_DENSITY_LO = 0.75       # 索引密度分位：p10 = 0.75
 BAR_SEED_DENSITY_SPAN = 2.25     # → 密度 0.15..0.90 映射到 1.09..2.78（p25..p75）
 BAR_SEED_REGISTER_LO = 55.0      # 索引音区分位：p10 = 55
 BAR_SEED_REGISTER_SPAN = 14.0    # → 留白 0..1 映射到音区 55..69（p10..p75）
+
+# v8.0：bar_index 只有 jp_club_jazz / us_swing / bossa / blues 四个桶。
+# 新风格走最近的桶（只换 nearest 的 style 参数，其余检索参数不变）。
+BAR_INDEX_STYLE_ALIAS = {
+    "bossa_lounge": "bossa",
+    "blues_shuffle": "blues",
+    "latin_jazz": "bossa",
+    "modal_nocturne": "jp_club_jazz",
+    "lofi_chill": "jp_club_jazz",
+    "soul_jazz": "us_swing",
+}
 
 # 进程内缓存：path 变化（或验收脚本清空）时重新加载。index=None 表示该路径无可用索引。
 _BAR_INDEX_CACHE: Dict[str, Any] = {"path": None, "index": None}
@@ -281,7 +467,7 @@ def _bar_index_theme(params: MusicalParams, chord: Optional[Chord],
         hits = index.nearest(
             query,
             k=BAR_SEED_K,
-            style=params.style,
+            style=BAR_INDEX_STYLE_ALIAS.get(params.style, params.style),
             key_pcs=key_pcs,
             min_pc_overlap=BAR_SEED_MIN_PC_OVERLAP,
             max_leap=BAR_SEED_MAX_LEAP,
@@ -629,7 +815,9 @@ def _shape_leaps(notes: Sequence[NoteEvent], params: MusicalParams,
     if len(notes) < 2:
         return list(notes)
     out = list(notes)
-    strict_resolution = params.style != "us_swing"
+    # v8.0: 摆动看 params.swing 本身（<0.5 视为直，沿用旧 jp 的严格解决；
+    # us_swing 的 0.66 仍是非 strict —— 与原 style != "us_swing" 等价）。
+    strict_resolution = float(params.swing) < 0.5
     prev = out[0].pitch
     prev_leap = 0
     for i in range(1, len(out)):

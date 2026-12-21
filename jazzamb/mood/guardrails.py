@@ -11,6 +11,7 @@ A. BPM / Swing 匹配
    - ``jp_club_jazz``：102~126 BPM，Swing <= 0.15；
    - ``us_swing``：原始 BPM < 105 时提升到 115 BPM 并收住重摇摆，
      原始 BPM > 155 时夹紧到 155；
+   - 六新风格（v8.0）：各自按 BPM 区间夹紧、并设 swing 上限（见下方常量）。
    - 若调用方在 ``context`` 里提供上一拍/上一段的 BPM，则单次改变
      超过 8 BPM 时只迈出 8 BPM，由外层 ``BpmRamp`` 继续平滑逼近目标。
 
@@ -36,6 +37,7 @@ from dataclasses import replace
 from typing import Any, Dict, List, Optional
 
 from jazzamb.contracts import GuardedMusicalParams, MusicalParams
+from jazzamb.mood.style_registry import ALL_STYLES
 
 # --------------------------------------------------------------------------- #
 # 规则常量（集中在此，便于验收脚本引用）
@@ -51,6 +53,43 @@ US_SWING_BPM_RAISED = 115
 US_SWING_BPM_MAX = 155
 US_SWING_LOW_BPM_SWING_CAP = 0.55
 
+# ---- 新六风格（RAG 多风格扩展 v8.0）BPM 夹紧 + swing 上限 ----
+BOSSA_LOUNGE_BPM_MIN = 88
+BOSSA_LOUNGE_BPM_TYPICAL_MIN = 100
+BOSSA_LOUNGE_BPM_TYPICAL_MAX = 112
+BOSSA_LOUNGE_BPM_MAX = 118
+BOSSA_LOUNGE_SWING_MAX = 0.10
+
+MODAL_NOCTURNE_BPM_MIN = 66
+MODAL_NOCTURNE_BPM_TYPICAL_MIN = 72
+MODAL_NOCTURNE_BPM_TYPICAL_MAX = 88
+MODAL_NOCTURNE_BPM_MAX = 96
+MODAL_NOCTURNE_SWING_MAX = 0.10
+
+BLUES_SHUFFLE_BPM_MIN = 92
+BLUES_SHUFFLE_BPM_TYPICAL_MIN = 104
+BLUES_SHUFFLE_BPM_TYPICAL_MAX = 124
+BLUES_SHUFFLE_BPM_MAX = 132
+BLUES_SHUFFLE_SWING_MAX = 0.72
+
+LOFI_CHILL_BPM_MIN = 68
+LOFI_CHILL_BPM_TYPICAL_MIN = 76
+LOFI_CHILL_BPM_TYPICAL_MAX = 88
+LOFI_CHILL_BPM_MAX = 92
+LOFI_CHILL_SWING_MAX = 0.10
+
+LATIN_JAZZ_BPM_MIN = 96
+LATIN_JAZZ_BPM_TYPICAL_MIN = 106
+LATIN_JAZZ_BPM_TYPICAL_MAX = 122
+LATIN_JAZZ_BPM_MAX = 130
+LATIN_JAZZ_SWING_MAX = 0.10
+
+SOUL_JAZZ_BPM_MIN = 92
+SOUL_JAZZ_BPM_TYPICAL_MIN = 100
+SOUL_JAZZ_BPM_TYPICAL_MAX = 120
+SOUL_JAZZ_BPM_MAX = 128
+SOUL_JAZZ_SWING_MAX = 0.35
+
 MAX_BPM_STEP = 8
 
 LOW_AROUSAL_SCENARIOS = frozenset({"evening_dining", "late_night_unwinding"})
@@ -59,7 +98,7 @@ LOW_AROUSAL_DENSITY_MAX = 0.70
 AIRINESS_DENSITY_THRESHOLD = 0.60
 AIRINESS_HIGH_DENSITY_MAX = 0.35
 
-_KNOWN_STYLES = frozenset({"jp_club_jazz", "us_swing"})
+_KNOWN_STYLES = frozenset(ALL_STYLES)
 _CONTEXT_BPM_KEYS = (
     "previous_bpm",
     "prev_bpm",
@@ -379,6 +418,132 @@ def apply_jazz_guardrails(params: MusicalParams, context: dict) -> GuardedMusica
                     f"原始 BPM {original_bpm} 过低，重摇摆会显得笨重，"
                     f"将 swing 降至 {US_SWING_LOW_BPM_SWING_CAP:.2f}",
                 )
+
+    elif style == "bossa_lounge":
+        target_bpm = min(BOSSA_LOUNGE_BPM_MAX, max(BOSSA_LOUNGE_BPM_MIN, values["bpm"]))
+        if target_bpm != values["bpm"]:
+            _set_value(
+                values,
+                adjustments,
+                "bpm",
+                target_bpm,
+                f"bossa_lounge 基准速度须在 {BOSSA_LOUNGE_BPM_MIN}~{BOSSA_LOUNGE_BPM_MAX} BPM"
+                f"（典型 {BOSSA_LOUNGE_BPM_TYPICAL_MIN}~{BOSSA_LOUNGE_BPM_TYPICAL_MAX}），"
+                f"将 {values['bpm']} 夹紧到 {target_bpm}",
+            )
+        if values["swing"] > BOSSA_LOUNGE_SWING_MAX:
+            _set_value(
+                values,
+                adjustments,
+                "swing",
+                BOSSA_LOUNGE_SWING_MAX,
+                f"bossa_lounge 使用直 16 分网格，Swing 须 <= {BOSSA_LOUNGE_SWING_MAX:.2f}",
+            )
+
+    elif style == "modal_nocturne":
+        target_bpm = min(MODAL_NOCTURNE_BPM_MAX, max(MODAL_NOCTURNE_BPM_MIN, values["bpm"]))
+        if target_bpm != values["bpm"]:
+            _set_value(
+                values,
+                adjustments,
+                "bpm",
+                target_bpm,
+                f"modal_nocturne 基准速度须在 {MODAL_NOCTURNE_BPM_MIN}~{MODAL_NOCTURNE_BPM_MAX} BPM"
+                f"（典型 {MODAL_NOCTURNE_BPM_TYPICAL_MIN}~{MODAL_NOCTURNE_BPM_TYPICAL_MAX}），"
+                f"将 {values['bpm']} 夹紧到 {target_bpm}",
+            )
+        if values["swing"] > MODAL_NOCTURNE_SWING_MAX:
+            _set_value(
+                values,
+                adjustments,
+                "swing",
+                MODAL_NOCTURNE_SWING_MAX,
+                f"modal_nocturne 为慢速 modal 爵士，Swing 须 <= {MODAL_NOCTURNE_SWING_MAX:.2f}",
+            )
+
+    elif style == "blues_shuffle":
+        target_bpm = min(BLUES_SHUFFLE_BPM_MAX, max(BLUES_SHUFFLE_BPM_MIN, values["bpm"]))
+        if target_bpm != values["bpm"]:
+            _set_value(
+                values,
+                adjustments,
+                "bpm",
+                target_bpm,
+                f"blues_shuffle 基准速度须在 {BLUES_SHUFFLE_BPM_MIN}~{BLUES_SHUFFLE_BPM_MAX} BPM"
+                f"（典型 {BLUES_SHUFFLE_BPM_TYPICAL_MIN}~{BLUES_SHUFFLE_BPM_TYPICAL_MAX}），"
+                f"将 {values['bpm']} 夹紧到 {target_bpm}",
+            )
+        if values["swing"] > BLUES_SHUFFLE_SWING_MAX:
+            _set_value(
+                values,
+                adjustments,
+                "swing",
+                BLUES_SHUFFLE_SWING_MAX,
+                f"blues_shuffle 为三连音 shuffle，Swing 须 <= {BLUES_SHUFFLE_SWING_MAX:.2f}",
+            )
+
+    elif style == "lofi_chill":
+        target_bpm = min(LOFI_CHILL_BPM_MAX, max(LOFI_CHILL_BPM_MIN, values["bpm"]))
+        if target_bpm != values["bpm"]:
+            _set_value(
+                values,
+                adjustments,
+                "bpm",
+                target_bpm,
+                f"lofi_chill 基准速度须在 {LOFI_CHILL_BPM_MIN}~{LOFI_CHILL_BPM_MAX} BPM"
+                f"（典型 {LOFI_CHILL_BPM_TYPICAL_MIN}~{LOFI_CHILL_BPM_TYPICAL_MAX}），"
+                f"将 {values['bpm']} 夹紧到 {target_bpm}",
+            )
+        if values["swing"] > LOFI_CHILL_SWING_MAX:
+            _set_value(
+                values,
+                adjustments,
+                "swing",
+                LOFI_CHILL_SWING_MAX,
+                f"lofi_chill 为慵懒 16 分直网格，Swing 须 <= {LOFI_CHILL_SWING_MAX:.2f}",
+            )
+
+    elif style == "latin_jazz":
+        target_bpm = min(LATIN_JAZZ_BPM_MAX, max(LATIN_JAZZ_BPM_MIN, values["bpm"]))
+        if target_bpm != values["bpm"]:
+            _set_value(
+                values,
+                adjustments,
+                "bpm",
+                target_bpm,
+                f"latin_jazz 基准速度须在 {LATIN_JAZZ_BPM_MIN}~{LATIN_JAZZ_BPM_MAX} BPM"
+                f"（典型 {LATIN_JAZZ_BPM_TYPICAL_MIN}~{LATIN_JAZZ_BPM_TYPICAL_MAX}），"
+                f"将 {values['bpm']} 夹紧到 {target_bpm}",
+            )
+        if values["swing"] > LATIN_JAZZ_SWING_MAX:
+            _set_value(
+                values,
+                adjustments,
+                "swing",
+                LATIN_JAZZ_SWING_MAX,
+                f"latin_jazz 为 2-3 clave 直网格，Swing 须 <= {LATIN_JAZZ_SWING_MAX:.2f}",
+            )
+
+    elif style == "soul_jazz":
+        target_bpm = min(SOUL_JAZZ_BPM_MAX, max(SOUL_JAZZ_BPM_MIN, values["bpm"]))
+        if target_bpm != values["bpm"]:
+            _set_value(
+                values,
+                adjustments,
+                "bpm",
+                target_bpm,
+                f"soul_jazz 基准速度须在 {SOUL_JAZZ_BPM_MIN}~{SOUL_JAZZ_BPM_MAX} BPM"
+                f"（典型 {SOUL_JAZZ_BPM_TYPICAL_MIN}~{SOUL_JAZZ_BPM_TYPICAL_MAX}），"
+                f"将 {values['bpm']} 夹紧到 {target_bpm}",
+            )
+        if values["swing"] > SOUL_JAZZ_SWING_MAX:
+            _set_value(
+                values,
+                adjustments,
+                "swing",
+                SOUL_JAZZ_SWING_MAX,
+                f"soul_jazz 带轻 swing 短句，Swing 须 <= {SOUL_JAZZ_SWING_MAX:.2f}",
+            )
 
     # ------------------------------------------------------------------ #
     # A3. BPM 单次步进约束（放在风格夹紧之后，保证先有合法目标再有步进）。

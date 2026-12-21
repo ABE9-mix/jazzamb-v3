@@ -1,10 +1,12 @@
 # -*- coding: utf-8 -*-
-"""和声语汇层（v4.1 日系 Club Jazz 深化版）。
+"""和声语汇层（v8.0 多风格扩展版）。
 
-提供两套互相独立的爵士和声进行：
+提供互相独立的爵士和声进行：
   - jp_club_jazz：A 小调 / C 大调关系网内的 16 小节循环，包含
     iv-V-i 骨架、丸サ進行、半音下行七和弦链、平行小调借用 bVI/bVII；
-  - us_swing  ：F 大调经典 ii-V-I。
+  - us_swing  ：F 大调经典 ii-V-I；
+  - v8.0 新增：bossa_lounge / modal_nocturne / blues_shuffle /
+    lofi_chill / latin_jazz / soul_jazz（各有 core + alt 两个 16 小节池）。
 
 本模块只负责「和弦是什么、怎么排列成可演奏的音高」，不产生节奏，
 所有节奏型由 rhythm.py 消费。输出音高均为 MIDI note number。
@@ -133,6 +135,241 @@ JP_MODAL_BOSSA: Tuple[Chord, ...] = (
     Chord("E7(b13)", 4, (0, 4, 7, 10, 14, 20), "V"),
 )
 
+# =========================================================================== #
+# v8.0 新增六风格和声语汇（RAG_STYLE_PACK）
+# --------------------------------------------------------------------------- #
+# 每个风格 2 个 16 小节进行池：core 是风格主词，alt 是供 RAG 轮换的近亲变体。
+# Chord 的 intervals 里 14=9、17=11、18=#11、21=13、20=b13、13=b9 都写在 >=12。
+# =========================================================================== #
+
+# bossa_lounge：F 大调 bossa。core 是 I-ii-V-I 的软切分底盘：Fmaj9 → Gm9 →
+# C13 → Fmaj9 起句；第 6/12 小节的 D9 是 Gm9 的副属（F# 色彩），第 10 小节
+# Bm7b5 是 Bb → Am 的半音替代，末小节 C13 回卷。大九和弦的 9/13 延伸是
+# bossa 的「阳光」听感。全池只落 F 大调 + #11(B) + F#（D9 三音）。
+BOSSA_LOUNGE_CORE: Tuple[Chord, ...] = (
+    Chord("Fmaj9", 5, (0, 4, 7, 11, 14), "I"),
+    Chord("Gm9", 7, (0, 3, 7, 10, 14), "ii"),
+    Chord("C13", 0, (0, 4, 7, 10, 14, 21), "V"),
+    Chord("Fmaj9", 5, (0, 4, 7, 11, 14), "I"),
+    Chord("Am9", 9, (0, 3, 7, 10, 14), "iii"),
+    Chord("D9", 2, (0, 4, 7, 10, 14), "VI9"),
+    Chord("Gm9", 7, (0, 3, 7, 10, 14), "ii"),
+    Chord("C13", 0, (0, 4, 7, 10, 14, 21), "V"),
+    Chord("Bbmaj9", 10, (0, 4, 7, 11, 14), "IV"),
+    Chord("Bm7b5", 11, (0, 3, 6, 10), "iii7b5"),
+    Chord("Am9", 9, (0, 3, 7, 10, 14), "iii"),
+    Chord("D9", 2, (0, 4, 7, 10, 14), "VI9"),
+    Chord("Gm9", 7, (0, 3, 7, 10, 14), "ii"),
+    Chord("C13", 0, (0, 4, 7, 10, 14, 21), "V"),
+    Chord("Fmaj9", 5, (0, 4, 7, 11, 14), "I"),
+    Chord("C13", 0, (0, 4, 7, 10, 14, 21), "V"),
+)
+
+# bossa_lounge 的 alt 池：Fmaj7#11 的 lydian 色彩 + Bbmaj9/Bm7b5 的大小调
+# 借用，比 core 更「咖啡馆」；和弦骨架与 core 同调，可直接换池不出调。
+BOSSA_LOUNGE_ALT: Tuple[Chord, ...] = (
+    Chord("Fmaj7#11", 5, (0, 4, 7, 11, 18), "I#11"),
+    Chord("Gm9", 7, (0, 3, 7, 10, 14), "ii"),
+    Chord("C13", 0, (0, 4, 7, 10, 14, 21), "V"),
+    Chord("Fmaj9", 5, (0, 4, 7, 11, 14), "I"),
+    Chord("Bbmaj9", 10, (0, 4, 7, 11, 14), "IV"),
+    Chord("Bm7b5", 11, (0, 3, 6, 10), "iii7b5"),
+    Chord("Am9", 9, (0, 3, 7, 10, 14), "iii"),
+    Chord("D9", 2, (0, 4, 7, 10, 14), "VI9"),
+    Chord("Gm9", 7, (0, 3, 7, 10, 14), "ii"),
+    Chord("C13", 0, (0, 4, 7, 10, 14, 21), "V"),
+    Chord("Fmaj9", 5, (0, 4, 7, 11, 14), "I"),
+    Chord("D9", 2, (0, 4, 7, 10, 14), "VI9"),
+    Chord("Gm9", 7, (0, 3, 7, 10, 14), "ii"),
+    Chord("C13", 0, (0, 4, 7, 10, 14, 21), "V"),
+    Chord("Fmaj7#11", 5, (0, 4, 7, 11, 18), "I#11"),
+    Chord("C13", 0, (0, 4, 7, 10, 14, 21), "V"),
+)
+
+# modal_nocturne：D dorian 的静态调式场。Dm11 连铺 4 小节（i），
+# 再换 Ebmaj7#11 4 小节（bII 的 lydian 上主和弦）——只换色彩不换根音
+# 重心，是 modal jazz「两个和弦撑 8 小节」的夜曲写法；9/11/#11 都在
+# 和弦定义里。16 小节 = 上述 8 小节走两遍。
+MODAL_NOCTURNE_CORE: Tuple[Chord, ...] = (
+    Chord("Dm11", 2, (0, 3, 7, 10, 14, 17), "i"),
+    Chord("Dm11", 2, (0, 3, 7, 10, 14, 17), "i"),
+    Chord("Dm11", 2, (0, 3, 7, 10, 14, 17), "i"),
+    Chord("Dm11", 2, (0, 3, 7, 10, 14, 17), "i"),
+    Chord("Ebmaj7#11", 3, (0, 4, 7, 11, 18), "bII"),
+    Chord("Ebmaj7#11", 3, (0, 4, 7, 11, 18), "bII"),
+    Chord("Ebmaj7#11", 3, (0, 4, 7, 11, 18), "bII"),
+    Chord("Ebmaj7#11", 3, (0, 4, 7, 11, 18), "bII"),
+    Chord("Dm11", 2, (0, 3, 7, 10, 14, 17), "i"),
+    Chord("Dm11", 2, (0, 3, 7, 10, 14, 17), "i"),
+    Chord("Dm11", 2, (0, 3, 7, 10, 14, 17), "i"),
+    Chord("Dm11", 2, (0, 3, 7, 10, 14, 17), "i"),
+    Chord("Ebmaj7#11", 3, (0, 4, 7, 11, 18), "bII"),
+    Chord("Ebmaj7#11", 3, (0, 4, 7, 11, 18), "bII"),
+    Chord("Ebmaj7#11", 3, (0, 4, 7, 11, 18), "bII"),
+    Chord("Ebmaj7#11", 3, (0, 4, 7, 11, 18), "bII"),
+)
+
+# modal_nocturne 的 alt 池：把 Dm11/Ebmaj7#11 的二元场打散，
+# 插入 D dorian 里最亮的两个调式色彩和弦——G13（IV13）与
+# Bbmaj7#11（bVImaj7#11）——更「夜曲转场」，全部仍属同一音阶集合。
+MODAL_NOCTURNE_ALT: Tuple[Chord, ...] = (
+    Chord("Dm11", 2, (0, 3, 7, 10, 14, 17), "i"),
+    Chord("Dm11", 2, (0, 3, 7, 10, 14, 17), "i"),
+    Chord("Ebmaj7#11", 3, (0, 4, 7, 11, 18), "bII"),
+    Chord("Ebmaj7#11", 3, (0, 4, 7, 11, 18), "bII"),
+    Chord("Dm11", 2, (0, 3, 7, 10, 14, 17), "i"),
+    Chord("Dm11", 2, (0, 3, 7, 10, 14, 17), "i"),
+    Chord("G13", 7, (0, 4, 7, 10, 14, 21), "IV13"),
+    Chord("G13", 7, (0, 4, 7, 10, 14, 21), "IV13"),
+    Chord("Bbmaj7#11", 10, (0, 4, 7, 11, 18), "bVImaj7#11"),
+    Chord("Bbmaj7#11", 10, (0, 4, 7, 11, 18), "bVImaj7#11"),
+    Chord("Dm11", 2, (0, 3, 7, 10, 14, 17), "i"),
+    Chord("Dm11", 2, (0, 3, 7, 10, 14, 17), "i"),
+    Chord("Ebmaj7#11", 3, (0, 4, 7, 11, 18), "bII"),
+    Chord("Ebmaj7#11", 3, (0, 4, 7, 11, 18), "bII"),
+    Chord("Dm11", 2, (0, 3, 7, 10, 14, 17), "i"),
+    Chord("Dm11", 2, (0, 3, 7, 10, 14, 17), "i"),
+)
+
+# blues_shuffle：F 12 小节 blues 的骨架——F7 x4 → Bb7 x2 → F7 x2 →
+# C7 → Bb7 → F7 → C7（第 1~12 小节），再用 I-IV-I-V 的 4 小节回卷
+# 补足 16 小节循环。属七链和 b7（Eb）是 shuffle 摇摆的根。
+BLUES_SHUFFLE_CORE: Tuple[Chord, ...] = (
+    Chord("F7", 5, (0, 4, 7, 10), "I7"),
+    Chord("F7", 5, (0, 4, 7, 10), "I7"),
+    Chord("F7", 5, (0, 4, 7, 10), "I7"),
+    Chord("F7", 5, (0, 4, 7, 10), "I7"),
+    Chord("Bb7", 10, (0, 4, 7, 10), "IV7"),
+    Chord("Bb7", 10, (0, 4, 7, 10), "IV7"),
+    Chord("F7", 5, (0, 4, 7, 10), "I7"),
+    Chord("F7", 5, (0, 4, 7, 10), "I7"),
+    Chord("C7", 0, (0, 4, 7, 10), "V7"),
+    Chord("Bb7", 10, (0, 4, 7, 10), "IV7"),
+    Chord("F7", 5, (0, 4, 7, 10), "I7"),
+    Chord("C7", 0, (0, 4, 7, 10), "V7"),
+    Chord("F7", 5, (0, 4, 7, 10), "I7"),
+    Chord("Bb7", 10, (0, 4, 7, 10), "IV7"),
+    Chord("F7", 5, (0, 4, 7, 10), "I7"),
+    Chord("C7(b13)", 0, (0, 4, 7, 10, 14, 20), "V7(b13)"),
+)
+
+# blues_shuffle 的 alt 池：经典「quick change」——第 2 小节先升到 IV7，
+# 第 8 小节 D7(b9) 接 G7 的次级属链，最后 4 小节回到 I-IV-I-V 收口。
+BLUES_SHUFFLE_ALT: Tuple[Chord, ...] = (
+    Chord("F7", 5, (0, 4, 7, 10), "I7"),
+    Chord("Bb7", 10, (0, 4, 7, 10), "IV7"),
+    Chord("F7", 5, (0, 4, 7, 10), "I7"),
+    Chord("F7", 5, (0, 4, 7, 10), "I7"),
+    Chord("Bb7", 10, (0, 4, 7, 10), "IV7"),
+    Chord("Bb7", 10, (0, 4, 7, 10), "IV7"),
+    Chord("F7", 5, (0, 4, 7, 10), "I7"),
+    Chord("D7(b9)", 2, (0, 4, 7, 10, 13), "VI7(b9)"),
+    Chord("G7", 7, (0, 4, 7, 10), "II7"),
+    Chord("C7", 0, (0, 4, 7, 10), "V7"),
+    Chord("F7", 5, (0, 4, 7, 10), "I7"),
+    Chord("C7", 0, (0, 4, 7, 10), "V7"),
+    Chord("F7", 5, (0, 4, 7, 10), "I7"),
+    Chord("Bb7", 10, (0, 4, 7, 10), "IV7"),
+    Chord("F7", 5, (0, 4, 7, 10), "I7"),
+    Chord("C7", 0, (0, 4, 7, 10), "V7"),
+)
+
+# lofi_chill：Dm9–G13–Cmaj9–A7(b13) 的 4 小节循环 x4。教科书级的
+# ii-V-I-VI，A7(b13) 的 b13 给 C 大调添一口「没睡醒」的降色，Dm9 的
+# 9 音和 G13 的 13 音把三和弦味盖掉，是 lo-fi 的软垫。
+LOFI_CHILL_LOOP: Tuple[Chord, ...] = (
+    Chord("Dm9", 2, (0, 3, 7, 10, 14), "ii"),
+    Chord("G13", 7, (0, 4, 7, 10, 14, 21), "V"),
+    Chord("Cmaj9", 0, (0, 4, 7, 11, 14), "I"),
+    Chord("A7(b13)", 9, (0, 4, 7, 10, 14, 20), "VI7(b13)"),
+)
+LOFI_CHILL_CORE: Tuple[Chord, ...] = LOFI_CHILL_LOOP * 4
+
+# lofi_chill 的 alt 池：后半段用 Bbmaj9 的 bVII 借用来回摆，音量不升、
+# 色彩更糊；仍缠着 Dm9-G13-Cmaj9-A7(b13) 的 4 小节 loop 走。
+LOFI_CHILL_ALT: Tuple[Chord, ...] = (
+    Chord("Dm9", 2, (0, 3, 7, 10, 14), "ii"),
+    Chord("G13", 7, (0, 4, 7, 10, 14, 21), "V"),
+    Chord("Cmaj9", 0, (0, 4, 7, 11, 14), "I"),
+    Chord("A7(b13)", 9, (0, 4, 7, 10, 14, 20), "VI7(b13)"),
+    Chord("Dm9", 2, (0, 3, 7, 10, 14), "ii"),
+    Chord("G13", 7, (0, 4, 7, 10, 14, 21), "V"),
+    Chord("Cmaj9", 0, (0, 4, 7, 11, 14), "I"),
+    Chord("A7(b13)", 9, (0, 4, 7, 10, 14, 20), "VI7(b13)"),
+    Chord("Bbmaj9", 10, (0, 4, 7, 11, 14), "bVIImaj9"),
+    Chord("Cmaj9", 0, (0, 4, 7, 11, 14), "I"),
+    Chord("Dm9", 2, (0, 3, 7, 10, 14), "ii"),
+    Chord("G13", 7, (0, 4, 7, 10, 14, 21), "V"),
+    Chord("Bbmaj9", 10, (0, 4, 7, 11, 14), "bVIImaj9"),
+    Chord("Cmaj9", 0, (0, 4, 7, 11, 14), "I"),
+    Chord("A7(b13)", 9, (0, 4, 7, 10, 14, 20), "VI7(b13)"),
+    Chord("Dm9", 2, (0, 3, 7, 10, 14), "ii"),
+)
+
+# latin_jazz：Dm7–G7(b13)–Cmaj9–A7(b9) 的 4 小节循环 x4，是 C 大调的
+# ii-V-I-VI；G7(b13) 的 b13 与 A7(b9) 的 b9 是拉丁常备的 alter 音，
+# 和声面比 bossa 更硬、更亮。clave / tumbao 的低音节奏由 rhythm 层负责。
+LATIN_JAZZ_LOOP: Tuple[Chord, ...] = (
+    Chord("Dm7", 2, (0, 3, 7, 10), "ii"),
+    Chord("G7(b13)", 7, (0, 4, 7, 10, 14, 20), "V7(b13)"),
+    Chord("Cmaj9", 0, (0, 4, 7, 11, 14), "I"),
+    Chord("A7(b9)", 9, (0, 4, 7, 10, 13), "VI7(b9)"),
+)
+LATIN_JAZZ_CORE: Tuple[Chord, ...] = LATIN_JAZZ_LOOP * 4
+
+# latin_jazz 的 alt 池：前 8 小节用 Dm9/G13 的软延伸，中途 Fmaj9-G13-
+# Em7-A7(b9) 作中段桥，后半回主进行；同属 C 大调，铜管句有落点。
+LATIN_JAZZ_ALT: Tuple[Chord, ...] = (
+    Chord("Dm7", 2, (0, 3, 7, 10), "ii"),
+    Chord("G7(b13)", 7, (0, 4, 7, 10, 14, 20), "V7(b13)"),
+    Chord("Cmaj9", 0, (0, 4, 7, 11, 14), "I"),
+    Chord("A7(b9)", 9, (0, 4, 7, 10, 13), "VI7(b9)"),
+    Chord("Dm9", 2, (0, 3, 7, 10, 14), "ii"),
+    Chord("G13", 7, (0, 4, 7, 10, 14, 21), "V13"),
+    Chord("Cmaj9", 0, (0, 4, 7, 11, 14), "I"),
+    Chord("A7(b9)", 9, (0, 4, 7, 10, 13), "VI7(b9)"),
+    Chord("Fmaj9", 5, (0, 4, 7, 11, 14), "IVmaj9"),
+    Chord("G13", 7, (0, 4, 7, 10, 14, 21), "V13"),
+    Chord("Em7", 4, (0, 3, 7, 10), "iii7"),
+    Chord("A7(b9)", 9, (0, 4, 7, 10, 13), "VI7(b9)"),
+    Chord("Dm7", 2, (0, 3, 7, 10), "ii"),
+    Chord("G7(b13)", 7, (0, 4, 7, 10, 14, 20), "V7(b13)"),
+    Chord("Cmaj9", 0, (0, 4, 7, 11, 14), "I"),
+    Chord("A7(b9)", 9, (0, 4, 7, 10, 13), "VI7(b9)"),
+)
+
+# soul_jazz：C 大调 soul vamp：Cmaj9–Am9–Dm9–G13 的 4 小节转 x4，
+# I-vi-ii-V 的经典 doo-wop 转圈；9/13 延伸与 G13 的 13 音是风琴
+# 三重奏的肥厚底色。
+SOUL_JAZZ_LOOP: Tuple[Chord, ...] = (
+    Chord("Cmaj9", 0, (0, 4, 7, 11, 14), "I"),
+    Chord("Am9", 9, (0, 3, 7, 10, 14), "vi"),
+    Chord("Dm9", 2, (0, 3, 7, 10, 14), "ii"),
+    Chord("G13", 7, (0, 4, 7, 10, 14, 21), "V13"),
+)
+SOUL_JAZZ_CORE: Tuple[Chord, ...] = SOUL_JAZZ_LOOP * 4
+
+# soul_jazz 的 alt 池：在 I-vi-ii-V 骨架上插入 Fmaj9（IV）与 Em7-A7(b9)
+# 的教堂式转位（gospel turnaround），是灵魂爵士的「呼应句」和声版。
+SOUL_JAZZ_ALT: Tuple[Chord, ...] = (
+    Chord("Cmaj9", 0, (0, 4, 7, 11, 14), "I"),
+    Chord("Am9", 9, (0, 3, 7, 10, 14), "vi"),
+    Chord("Dm9", 2, (0, 3, 7, 10, 14), "ii"),
+    Chord("G13", 7, (0, 4, 7, 10, 14, 21), "V13"),
+    Chord("Cmaj9", 0, (0, 4, 7, 11, 14), "I"),
+    Chord("Am9", 9, (0, 3, 7, 10, 14), "vi"),
+    Chord("Fmaj9", 5, (0, 4, 7, 11, 14), "IV"),
+    Chord("G13", 7, (0, 4, 7, 10, 14, 21), "V13"),
+    Chord("Em7", 4, (0, 3, 7, 10), "iii7"),
+    Chord("A7(b9)", 9, (0, 4, 7, 10, 13), "VI7(b9)"),
+    Chord("Dm9", 2, (0, 3, 7, 10, 14), "ii"),
+    Chord("G13", 7, (0, 4, 7, 10, 14, 21), "V13"),
+    Chord("Cmaj9", 0, (0, 4, 7, 11, 14), "I"),
+    Chord("A7(b9)", 9, (0, 4, 7, 10, 13), "VI7(b9)"),
+    Chord("Dm9", 2, (0, 3, 7, 10, 14), "ii"),
+    Chord("G13", 7, (0, 4, 7, 10, 14, 21), "V13"),
+)
+
 # 风格 → 可选进行池。默认仍指回原来的 16/4 小节循环，保证旧调用不变；
 # 新增池通过 progression_for(style, bars, progression_id=...) 显式选择。
 PROGRESSION_POOLS = {
@@ -144,12 +381,42 @@ PROGRESSION_POOLS = {
         "core": US_PROGRESSION,
         "ii_v_i_chain": US_II_V_I_CHAIN,
     },
+    "bossa_lounge": {
+        "core": BOSSA_LOUNGE_CORE,
+        "bossa_alt": BOSSA_LOUNGE_ALT,
+    },
+    "modal_nocturne": {
+        "core": MODAL_NOCTURNE_CORE,
+        "modal_alt": MODAL_NOCTURNE_ALT,
+    },
+    "blues_shuffle": {
+        "core": BLUES_SHUFFLE_CORE,
+        "blues_alt": BLUES_SHUFFLE_ALT,
+    },
+    "lofi_chill": {
+        "core": LOFI_CHILL_CORE,
+        "lofi_alt": LOFI_CHILL_ALT,
+    },
+    "latin_jazz": {
+        "core": LATIN_JAZZ_CORE,
+        "latin_alt": LATIN_JAZZ_ALT,
+    },
+    "soul_jazz": {
+        "core": SOUL_JAZZ_CORE,
+        "soul_alt": SOUL_JAZZ_ALT,
+    },
 }
 
 # 风格 → 默认循环（供外部/调试直接取用，保持旧接口）
 PROGRESSIONS = {
     "jp_club_jazz": JP_PROGRESSION,
     "us_swing": US_PROGRESSION,
+    "bossa_lounge": BOSSA_LOUNGE_CORE,
+    "modal_nocturne": MODAL_NOCTURNE_CORE,
+    "blues_shuffle": BLUES_SHUFFLE_CORE,
+    "lofi_chill": LOFI_CHILL_CORE,
+    "latin_jazz": LATIN_JAZZ_CORE,
+    "soul_jazz": SOUL_JAZZ_CORE,
 }
 
 # 日系 pedal bass 的常用持续音：主音 A。rhythm.py 暂未接入时，
@@ -320,6 +587,24 @@ def scale_pitch_classes(style: str) -> Tuple[int, ...]:
     if style == "us_swing":
         # F 大调 + 蓝调音（b3=Ab(8)、b5=B(11)、b7=Eb(3)），增强美式摇摆辨识度
         return (5, 7, 9, 10, 0, 2, 4, 8, 11, 3)
+    if style == "bossa_lounge":
+        # F 大调 + D9 副属的 F#(6) + Fmaj7#11 的 #11=B(11)：bossa 的明亮色彩
+        return (0, 2, 4, 5, 6, 7, 9, 10, 11)
+    if style == "modal_nocturne":
+        # D dorian (D E F G A B C) + Ebmaj7#11 的 Eb(3)、Bb(10) 调式色彩
+        return (0, 2, 3, 4, 5, 7, 9, 10, 11)
+    if style == "blues_shuffle":
+        # F 混合蓝调：F 混合利底亚 + b3=Ab(8)、b5=B(11)、D7(b9) 的 C#(6)
+        return (0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11)
+    if style == "lofi_chill":
+        # C 大调 + A7(b13) 的 C#(1)、Bbmaj9 的 Bb(10)：lo-fi 的雾感色彩
+        return (0, 1, 2, 4, 5, 7, 9, 10, 11)
+    if style == "latin_jazz":
+        # D 小调拉丁：D 小调 + G7(b13) 的 Eb(3)、A7(b9) 的 Bb(10)、C#(1)
+        return (0, 1, 2, 3, 4, 5, 7, 9, 10, 11)
+    if style == "soul_jazz":
+        # C 大调 soul + 蓝调音 b3=Eb(3)、#4=F#(6)、b7=Bb(10)、A7(b9) 的 C#(1)
+        return (0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11)
     # A 自然小调 + 多利亚色彩 F#(6)，更现代的日系
     return (9, 11, 0, 2, 4, 5, 7, 6)
 
