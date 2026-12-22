@@ -1,0 +1,26 @@
+[
+  {
+    "id": "restaurant",
+    "prompt": "Empty restaurant table for two beside a large window at night, warm pendant lights glowing, wine glasses, folded napkins, blurred city lights bokeh outside, quiet elegant dining room. cinematic photograph, dark moody atmosphere, deep charcoal shadows, warm amber tungsten highlights, soft bokeh, 35mm film still, shallow depth of field, photorealistic, no people, no text, no letters, no watermark",
+    "seed": 152930635,
+    "file": "restaurant.webp"
+  },
+  {
+    "id": "living",
+    "prompt": "Cozy dim living room at night, soft fabric sofa with cushions, warm floor lamp, low bookshelf, turntable and speaker in the corner, cup on low table, calm and warm. cinematic photograph, dark moody atmosphere, deep charcoal shadows, warm amber tungsten highlights, soft bokeh, 35mm film still, shallow depth of field, photorealistic, no people, no text, no letters, no watermark",
+    "seed": 1282489937,
+    "file": "living.webp"
+  },
+  {
+    "id": "bar",
+    "prompt": "Dark jazz bar at night, backlit shelves of bottles behind a long wooden bar counter, rows of bar stools, amber glow, bokeh light points, intimate moody. cinematic photograph, dark moody atmosphere, deep charcoal shadows, warm amber tungsten highlights, soft bokeh, 35mm film still, shallow depth of field, photorealistic, no people, no text, no letters, no watermark",
+    "seed": 1380475929,
+    "file": "bar.webp"
+  },
+  {
+    "id": "study",
+    "prompt": "Quiet study desk at night, warm desk lamp pool of light, open notebook, pen, mug of tea, laptop silhouette, full bookshelf in the background, calm focused. cinematic photograph, dark moody atmosphere, deep charcoal shadows, warm amber tungsten highlights, soft bokeh, 35mm film still, shallow depth of field, photorealistic, no people, no text, no letters, no watermark",
+    "seed": 1931268553,
+    "file": "study.webp"
+  }
+]
