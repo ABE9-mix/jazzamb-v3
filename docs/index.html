@@ -134,7 +134,7 @@ h1,h2,h3,h4{color:var(--md-on-surface);font-weight:600;line-height:1.2;letter-sp
 .eyebrow-sep{color:var(--md-dim);letter-spacing:0}
 .eyebrow-chip{
   display:inline-flex;align-items:center;flex:none;height:28px;padding:0 var(--sp-3);
-  border-radius:var(--shape-sm);border:1px solid var(--md-outline-variant);
+  border-radius:var(--shape-sm);
   background:var(--md-surface-container-high);color:var(--md-on-surface-variant);
   font-size:var(--fs-12);line-height:1;font-weight:500;letter-spacing:.1em;text-transform:uppercase;white-space:nowrap;
 }
@@ -283,7 +283,7 @@ h1,h2,h3,h4{color:var(--md-on-surface);font-weight:600;line-height:1.2;letter-sp
 .rail-labels .rail-item{
   display:inline-flex;align-items:center;justify-content:center;height:24px;padding:0 var(--sp-2);
   border:0;border-radius:var(--shape-sm);background:rgba(21,26,33,.86);color:inherit;
-  font:inherit;letter-spacing:inherit;font-variant-numeric:inherit;cursor:pointer;pointer-events:auto;
+  font:inherit;font-weight:500;letter-spacing:inherit;font-variant-numeric:inherit;cursor:pointer;pointer-events:auto;
   transition:background-color .3s var(--ease),color .3s var(--ease);
 }
 .rail-labels .rail-item:hover{background:var(--md-surface-container-high)}
@@ -532,7 +532,7 @@ body[data-scene="listen"] .scene-listen{
   display:block;font-size:var(--fs-quote);line-height:1.1;font-weight:600;letter-spacing:-.01em;
   color:var(--md-primary);font-variant-numeric:tabular-nums;margin-bottom:var(--sp-2);
 }
-.stat span{display:block;font-size:var(--fs-12);line-height:1.6;letter-spacing:.01em;color:var(--md-on-surface-variant)}
+.stat span{display:block;font-size:var(--fs-12);line-height:1.6;letter-spacing:.01em;font-weight:500;color:var(--md-on-surface-variant)}
 
 /* ---------- 05 场景与界面 ---------- */
 .scene-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--gap)}
@@ -547,7 +547,7 @@ body[data-scene="listen"] .scene-listen{
 .scene-card > p{font-size:var(--fs-14);line-height:1.65;color:var(--md-on-surface-variant);margin-bottom:var(--sp-5);text-wrap:pretty}
 .metrics{display:flex;flex-direction:column;gap:var(--sp-3);margin-top:auto}
 .metric{display:grid;grid-template-columns:1fr auto;row-gap:6px;align-items:center}
-.metric span{font-size:var(--fs-12);line-height:1.3;letter-spacing:.04em;color:var(--md-on-surface-variant)}
+.metric span{font-size:var(--fs-12);line-height:1.3;letter-spacing:.04em;font-weight:500;color:var(--md-on-surface-variant)}
 .metric span em{font-style:normal;color:var(--md-dim);letter-spacing:.01em}
 .metric b{font-size:var(--fs-12);line-height:1.3;font-weight:600;letter-spacing:.02em;color:var(--md-on-surface);font-variant-numeric:tabular-nums}
 .metric i{grid-column:1 / -1;position:relative;display:block;height:4px;border-radius:var(--shape-full);background:var(--md-surface-container-highest);overflow:hidden}
@@ -583,7 +583,7 @@ body[data-scene="listen"] .scene-listen{
 .dl-row--primary .dl-main p{color:#F6DDB6}
 .dl-meta{display:flex;flex-direction:column;gap:var(--sp-2)}
 .dl-meta div{display:flex;align-items:baseline;gap:var(--sp-3)}
-.dl-meta dt{flex:none;width:3.2em;font-size:var(--fs-12);line-height:1.7;letter-spacing:.04em;color:var(--md-dim)}
+.dl-meta dt{flex:none;width:3.2em;font-size:var(--fs-12);line-height:1.7;letter-spacing:.04em;font-weight:500;color:var(--md-dim)}
 .dl-meta dd{font-size:var(--fs-14);line-height:1.6;font-weight:500;color:var(--md-on-surface);font-variant-numeric:tabular-nums;min-width:0;overflow-wrap:anywhere}
 .dl-row--primary .dl-meta dt{color:#E8C995}
 .dl-row--primary .dl-meta dd{color:var(--md-on-primary-container)}
@@ -880,31 +880,37 @@ html[data-demo="floor"] .scene-listen .demo-window iframe{width:840px!important;
 .scene-pick{
   display:flex;align-items:flex-start;gap:var(--sp-3);width:100%;text-align:left;cursor:pointer;font:inherit;color:inherit;
   padding:14px 16px;border:0;border-radius:var(--shape-lg);
-  background:rgba(15,19,26,.60);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
-  transition:background-color .25s var(--ease),box-shadow .25s var(--ease),transform .25s var(--ease);
+  background:rgba(21,26,33,.62);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+  transition:background-color .25s var(--ease),box-shadow .25s var(--ease);
 }
-.scene-pick:hover{background:rgba(24,30,40,.78)}
+.scene-pick:hover{background:rgba(28,35,44,.82)}
 .scene-pick:focus-visible{outline:2px solid var(--md-primary);outline-offset:2px}
-.scene-pick.is-active{background:rgba(15,19,26,.92);box-shadow:inset 0 0 0 1px rgba(232,163,61,.6),var(--elev-2)}
-.scene-pick-idx{flex:none;font-size:var(--fs-12);line-height:1.6;font-weight:600;letter-spacing:.06em;color:var(--md-primary);font-variant-numeric:tabular-nums}
+.scene-pick.is-active{background:var(--md-secondary-container);box-shadow:var(--elev-2)}
+.scene-pick.is-active .scene-pick-text b{color:var(--md-on-secondary-container)}
+.scene-pick.is-active .scene-pick-text em{color:rgba(214,227,243,.76)}
+.scene-pick-idx{
+  flex:none;display:inline-flex;align-items:center;justify-content:center;height:24px;padding:0 var(--sp-2);
+  border-radius:var(--shape-sm);background:var(--md-primary-container);color:var(--md-on-primary-container);
+  font-size:var(--fs-12);line-height:1;font-weight:600;letter-spacing:.04em;font-variant-numeric:tabular-nums;
+}
 .scene-pick-text{display:flex;flex-direction:column;gap:2px;min-width:0}
 .scene-pick-text b{font-size:var(--fs-16);line-height:1.4;font-weight:600;color:var(--md-on-surface)}
-.scene-pick-text em{font-style:normal;font-size:var(--fs-14);line-height:1.5;font-weight:300;color:rgba(230,235,242,.74)}
+.scene-pick-text em{font-style:normal;font-size:var(--fs-14);line-height:1.5;font-weight:300;color:var(--md-on-surface-variant)}
 
 .scene-detail{grid-column:7 / span 6}
 .scene-detail-panes{display:grid}
 .scene-detail-pane{
   grid-area:1/1;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .35s var(--ease);
-  padding:22px 24px 24px;border-radius:var(--shape-2xl);
-  background:rgba(11,14,19,.72);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);
-  box-shadow:var(--elev-2);border:1px solid rgba(230,235,242,.08);
+  padding:var(--card-pad);border-radius:var(--card-radius);
+  background:rgba(21,26,33,.9);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+  box-shadow:var(--elev-2);
 }
-.scene-detail-label{font-size:var(--fs-12);line-height:1.4;letter-spacing:.08em;font-weight:500;color:var(--md-primary);margin-bottom:var(--sp-2)}
-.scene-detail-pane h4{font-size:var(--fs-quote);line-height:1.25;font-weight:600;letter-spacing:-.01em;color:var(--md-on-surface);margin-bottom:var(--sp-3)}
-.scene-reason{font-size:var(--fs-16);line-height:1.65;font-weight:300;color:rgba(234,239,248,.88);margin-bottom:var(--sp-4);text-wrap:pretty}
+.scene-detail-label{font-size:var(--fs-12);line-height:1.4;letter-spacing:.06em;font-weight:500;color:var(--md-on-surface-variant);margin-bottom:var(--sp-2)}
+.scene-detail-pane h4{font-size:var(--fs-20);line-height:1.3;font-weight:600;letter-spacing:0;color:var(--md-on-surface);margin-bottom:var(--sp-2)}
+.scene-reason{font-size:var(--fs-14);line-height:1.65;font-weight:300;color:var(--md-on-surface-variant);margin-bottom:var(--sp-4);text-wrap:pretty}
 .scene-tags{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:0 0 var(--sp-5);padding:0}
-.scene-tags li{display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:var(--shape-sm);
-  border:1px solid rgba(230,235,242,.22);font-size:var(--fs-12);line-height:1;color:rgba(230,235,242,.82);white-space:nowrap}
+.scene-tags li{display:inline-flex;align-items:center;height:24px;padding:0 var(--sp-2);border-radius:var(--shape-sm);
+  background:var(--md-surface-container-high);font-size:var(--fs-12);line-height:1;font-weight:500;color:var(--md-on-surface-variant);white-space:nowrap}
 .scene-detail-pane .metrics{margin-top:0}
 #scenes[data-scene="restaurant"] .scene-detail-pane[data-pane="restaurant"],
 #scenes[data-scene="living"] .scene-detail-pane[data-pane="living"],
@@ -917,7 +923,7 @@ html[data-demo="floor"] .scene-listen .demo-window iframe{width:840px!important;
 }
 @media (max-width:680px){
   .scene-pick{padding:12px 14px}
-  .scene-detail-pane{padding:18px 16px 18px}
+  .scene-detail-pane{padding:var(--sp-5) var(--sp-4)}
   .scenes-bg-shade{background:linear-gradient(180deg,rgba(8,10,14,.93) 0%,rgba(8,10,14,.80) 34%,rgba(8,10,14,.72) 100%)}
 }
 </style>
@@ -1159,15 +1165,15 @@ html[data-demo="floor"] .scene-listen .demo-window iframe{width:840px!important;
           <article class="layer">
             <span class="l-tag">L4 / 播放</span>
             <h4>播放</h4>
-            <p>新编曲准备好后，在小节线用 5ms 交叉渐变切入；旧曲一直演到那一刻，不中断。</p>
+            <p>新编曲准备好后，在小节线用 5 毫秒交叉渐变切入；旧曲一直演到那一刻，不中断。</p>
           </article>
         </div>
 
         <div class="stats" aria-label="引擎关键指标">
-          <div class="stat"><b>1.5s</b><span>再次启动命中缓存（冷启动 18.9 秒）</span></div>
-          <div class="stat"><b>5ms</b><span>换版交叉渐变</span></div>
+          <div class="stat"><b>1.5 秒</b><span>再次启动命中缓存（冷启动 18.9 秒）</span></div>
+          <div class="stat"><b>5 毫秒</b><span>换版交叉渐变</span></div>
           <div class="stat"><b>6 段</b><span>开场 → 推进 → 高潮 → 呼吸 → 再推进 → 收尾</span></div>
-          <div class="stat"><b>1.03ms</b><span>无缝换版实测（无塌陷）</span></div>
+          <div class="stat"><b>1.03 毫秒</b><span>无缝换版实测（无塌陷）</span></div>
           <div class="stat"><b>4 类</b><span>推理后端可探测（CUDA / ONNX / OpenVINO / RKNN）</span></div>
         </div>
       </div>
@@ -1324,7 +1330,7 @@ html[data-demo="floor"] .scene-listen .demo-window iframe{width:840px!important;
           <dl class="dl-meta">
             <div><dt>文件</dt><dd>Juke-Trial-Windows-x64.exe</dd></div>
             <div><dt>体积</dt><dd>60.8 MB</dd></div>
-            <div><dt>要求</dt><dd>Win10/11 64 位 · 8GB 内存 · WebView2</dd></div>
+            <div><dt>要求</dt><dd>Windows 10/11 64 位 · 8 GB 内存 · WebView2</dd></div>
           </dl>
           <span class="dl-cta">下载体验版
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
@@ -1340,7 +1346,7 @@ html[data-demo="floor"] .scene-listen .demo-window iframe{width:840px!important;
           <dl class="dl-meta">
             <div><dt>文件</dt><dd>Juke-Full-Setup-v7.1.zip</dd></div>
             <div><dt>体积</dt><dd>374.5 MB</dd></div>
-            <div><dt>要求</dt><dd>Win10/11 64 位 · Python 3.10+ · torch · 有 CUDA 更快</dd></div>
+            <div><dt>要求</dt><dd>Windows 10/11 64 位 · Python 3.10+ · torch · 有 CUDA 更快</dd></div>
           </dl>
           <span class="dl-cta">下载完整版
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
