@@ -1354,8 +1354,8 @@ html[data-demo="floor"] .scene-listen .demo-window iframe{width:840px!important;
     { from: 0.00, to: 0.08, a: 1,  b: 1,  move: false },
     { from: 0.08, to: 0.36, a: 1,  b: 72, move: true  },
     { from: 0.36, to: 0.56, a: 72, b: 72, move: false },
-    { from: 0.56, to: 0.84, a: 72, b: 96, move: true  },
-    { from: 0.84, to: 1.00, a: 96, b: 96, move: false }
+    { from: 0.56, to: 0.92, a: 72, b: 96, move: true  },
+    { from: 0.92, to: 1.00, a: 96, b: 96, move: false }
   ];
   var SCENE_HERO_END = 0.08;
   var SCENE_IDEA_END = 0.56;
@@ -1638,7 +1638,7 @@ html[data-demo="floor"] .scene-listen .demo-window iframe{width:840px!important;
 
   /* ---------- 滚轮吸附：01–03 只在场景锚点停下（01 封面 / 02 理念 / 03 试听），不留在镜头中间帧 ---------- */
   var SNAP_ANCHORS = [0, 0.46, 0.92];
-  var SNAP_RELEASE_P = 0.84;      /* 进入 03 定格后继续向下滚，交还原生滚动去 04+ */
+  var SNAP_RELEASE_P = 0.90;      /* 03 定格锚点（.92）附近继续向下滚：直接吸附到 04 顶部（阈值留余量，避免 round 后 p 略小于 .92） */
   var wheelLockUntil = 0, wheelAcc = 0, wheelLastTs = 0, wheelGestureUsed = false, wheelGapTimer = 0, lastScrollTs = 0;
 
   window.addEventListener("scroll", function () { lastScrollTs = performance.now(); }, { passive: true });
@@ -1654,7 +1654,10 @@ html[data-demo="floor"] .scene-listen .demo-window iframe{width:840px!important;
   var snapAnimId = 0;
   function snapEase(t) { var u = 1 - t; return 1 - u * u * u; }   /* easeOutCubic：起始就有速度，滚轮一触发立刻起步 */
   function snapJump(target) {
-    var y = Math.round(stage.offsetTop + getRange() * target);
+    snapToY(stage.offsetTop + getRange() * target);
+  }
+  function snapToY(yRaw) {
+    var y = Math.round(yRaw);
     var from = window.scrollY;
     var dist = Math.abs(y - from);
     if (dist < 1) return;
@@ -1682,7 +1685,19 @@ html[data-demo="floor"] .scene-listen .demo-window iframe{width:840px!important;
     var p = snapStageP();
     var dir = deltaY > 0 ? 1 : -1;
     if (dir < 0 && p <= 0.001) return false;           /* 已在 01，向上滚回顶部 */
-    if (dir > 0 && p >= SNAP_RELEASE_P) return false;   /* 03 定格里向下：交还给 04+ */
+    if (dir > 0 && p >= SNAP_RELEASE_P) {               /* 03 定格里继续向下：吸附到 04 顶部（04 也有落点了） */
+      var nowR = performance.now();
+      if (nowR < wheelLockUntil) return true;
+      var mech = document.getElementById("mechanism");
+      if (!mech) return false;
+      var my = Math.round(mech.getBoundingClientRect().top + window.pageYOffset);
+      if (Math.abs(my - window.scrollY) < 4) return false;
+      wheelGestureUsed = true;
+      clearTimeout(wheelGapTimer);
+      wheelGapTimer = setTimeout(function () { wheelGestureUsed = false; wheelAcc = 0; }, 160);
+      snapToY(my);
+      return true;
+    }
     var now = performance.now();
     clearTimeout(wheelGapTimer);
     wheelGapTimer = setTimeout(function () { wheelGestureUsed = false; wheelAcc = 0; }, 160);
