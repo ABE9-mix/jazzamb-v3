@@ -1078,110 +1078,16 @@ html[data-demo="floor"] .scene-listen .demo-window iframe{width:840px!important;
     <button type="button" class="rail-item is-on" data-rail="hero" data-goto="top" aria-label="01 封面">01</button>
     <button type="button" class="rail-item" data-rail="idea" data-goto="idea" aria-label="02 理念">02</button>
     <button type="button" class="rail-item" data-rail="listen" data-goto="listen" aria-label="03 试听">03</button>
-    <button type="button" class="rail-item" data-rail="mechanism" data-goto="mechanism" aria-label="04 机制与循环">04</button>
-    <button type="button" class="rail-item" data-rail="scenes" data-goto="scenes" aria-label="05 场景与界面">05</button>
+    <button type="button" class="rail-item" data-rail="scenes" data-goto="scenes" aria-label="04 场景与默认值">04</button>
+    <button type="button" class="rail-item" data-rail="mechanism" data-goto="mechanism" aria-label="05 机制与原理">05</button>
     <button type="button" class="rail-item" data-rail="download" data-goto="download" aria-label="06 下载">06</button>
   </div>
 </aside>
 
 <main class="site-main" id="main">
 
-  <!-- 04 · 机制与循环 -->
-  <section class="section" id="mechanism" aria-labelledby="mechanismTitle">
-    <div class="shell">
-      <div class="section-head">
-        <div class="head-title">
-          <p class="eyebrow"><span class="eyebrow-badge">04</span><span>机制与循环</span></p>
-          <h2 id="mechanismTitle"><span class="hl">房间在变</span><span class="hl">音乐就变</span></h2>
-        </div>
-        <p class="head-intro">不是「播放器 + 传感器」，而是一个循环：房间改变音乐，音乐又反过来影响房间里的人。</p>
-      </div>
-
-      <div class="loop" aria-label="闭环的四个环节">
-        <article class="loop-step">
-          <div class="loop-head">
-            <span class="loop-num">01 / User</span>
-            <span class="loop-ico" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="M19.941 20.997A4.75 4.75 0 0 0 15.25 15.5L8.75 15.5A4.75 4.75 0 0 0 4.059 20.997"/><circle cx="12" cy="7.5" r="4.5"/></svg></span>
-          </div>
-          <h3>人</h3>
-          <p>弹几个音、打一段节奏、拿着手机画圈；或者什么都不做。</p>
-        </article>
-        <article class="loop-step">
-          <div class="loop-head">
-            <span class="loop-num">02 / Room</span>
-            <span class="loop-ico" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="M3 10.5L12 3L21 10.5L21 16.5A4.5 4.5 0 0 1 16.5 21L7.5 21A4.5 4.5 0 0 1 3 16.5Z"/></svg></span>
-          </div>
-          <h3>房间</h3>
-          <p>光线、色温、温湿度、有没有人、离得多远，都是它的输入。</p>
-        </article>
-        <article class="loop-step">
-          <div class="loop-head">
-            <span class="loop-num">03 / Music</span>
-            <span class="loop-ico" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="M9.5 18V5.5L19.5 3.5V16"/><circle cx="6.75" cy="18" r="2.75"/><circle cx="16.75" cy="16" r="2.75"/></svg></span>
-          </div>
-          <h3>音乐</h3>
-          <p>风格、速度、密度、留白、张力——房间的状态被翻译成这些音乐参数。</p>
-        </article>
-        <article class="loop-step">
-          <div class="loop-head">
-            <span class="loop-num">04 / Back</span>
-            <span class="loop-ico" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="M3.54 15.08A9 9 0 1 0 5.64 5.64L3 8.28"/><path d="M3 2.28L3 8.28L9 8.28"/></svg></span>
-          </div>
-          <h3>回到人</h3>
-          <p>更慢、更暖、更空，客人坐得更久；人留得久，音乐继续在这个状态里演化。</p>
-        </article>
-      </div>
-
-      <div class="loop-example">
-        <p class="ex-label"><span class="eyebrow-badge">设想中的一晚</span></p>
-        <p class="ex-text">晚上十点，餐厅只剩两桌。毫米波检测到人少，灯光调暗，系统切到「夜晚」：更慢、更留白、小音量、长音铺底。客人觉得舒服，坐得更久。</p>
-      </div>
-
-      <div class="engine">
-        <div class="sub-head">
-          <div class="sub-title">
-            <p class="eyebrow"><span class="eyebrow-badge">L1–L4</span><span>引擎</span></p>
-            <h3>四层各管一段，换掉一层，其他层照常工作</h3>
-          </div>
-          <p class="sub-intro">从环境到声音是一条单向的路；播放和生成分开，所以重新编曲时，旧曲可以继续演。</p>
-        </div>
-
-        <div class="layers" aria-label="引擎的四层结构">
-          <article class="layer">
-            <span class="l-tag">L1 / 感知</span>
-            <h4>感知</h4>
-            <p>光线、温湿度、有没有人、手机动作，先汇成一份「房间与人的状态」。</p>
-          </article>
-          <article class="layer">
-            <span class="l-tag">L2 / 映射</span>
-            <h4>映射</h4>
-            <p>把这份状态换算成风格、速度、密度、留白、张力，再用规则限制住不合理的组合。</p>
-          </article>
-          <article class="layer">
-            <span class="l-tag">L3 / 生成</span>
-            <h4>生成</h4>
-            <p>完整版主要由 Transformer 生成五个声部，写成 72 小节、六段曲式；体验版换成更轻的规则引擎。</p>
-          </article>
-          <article class="layer">
-            <span class="l-tag">L4 / 播放</span>
-            <h4>播放</h4>
-            <p>新编曲准备好后，在小节线用 5 毫秒交叉渐变切入；旧曲一直演到那一刻，不中断。</p>
-          </article>
-        </div>
-
-        <div class="stats" aria-label="引擎关键指标">
-          <div class="stat"><b>1.5 秒</b><span>再次启动命中缓存（冷启动 18.9 秒）</span></div>
-          <div class="stat"><b>5 毫秒</b><span>换版交叉渐变</span></div>
-          <div class="stat"><b>6 段</b><span>开场 → 推进 → 高潮 → 呼吸 → 再推进 → 收尾</span></div>
-          <div class="stat"><b>1.03 毫秒</b><span>无缝换版实测（无塌陷）</span></div>
-          <div class="stat"><b>4 类</b><span>推理后端可探测（CUDA / ONNX / OpenVINO / RKNN）</span></div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- 05 · 场景与界面 -->
-  <section class="section section--alt" id="scenes" data-scene="restaurant" aria-labelledby="scenesTitle">
+  <!-- 04 · 场景与默认值 -->
+  <section class="section" id="scenes" data-scene="restaurant" aria-labelledby="scenesTitle">
     <div class="scenes-bg" aria-hidden="true">
       <img class="scenes-bg-img" data-bg="restaurant" src="assets/img/scenes/restaurant.webp" alt="" decoding="async" loading="lazy" />
       <img class="scenes-bg-img" data-bg="living" src="assets/img/scenes/living.webp" alt="" decoding="async" loading="lazy" />
@@ -1192,8 +1098,8 @@ html[data-demo="floor"] .scene-listen .demo-window iframe{width:840px!important;
     <div class="shell">
       <div class="section-head">
         <div class="head-title">
-          <p class="eyebrow"><span class="eyebrow-badge">05</span><span>场景与界面</span></p>
-          <h2 id="scenesTitle"><span class="hl">四种场合</span><span class="hl">三屏之内</span></h2>
+          <p class="eyebrow"><span class="eyebrow-badge">04</span><span>场景与默认值</span></p>
+          <h2 id="scenesTitle"><span class="hl">四种场合</span><span class="hl">各有默认</span></h2>
         </div>
         <p class="head-intro">不是四张歌单，也不是一台调音台。音乐有默认值，界面只留必要的动作。</p>
       </div>
@@ -1273,38 +1179,101 @@ html[data-demo="floor"] .scene-listen .demo-window iframe{width:840px!important;
         </div>
       </div>
 
-      <div class="sub-block">
+
+
+        <div class="loop-example">
+        <p class="ex-label"><span class="eyebrow-badge">设想中的一晚</span></p>
+        <p class="ex-text">晚上十点，餐厅只剩两桌。毫米波检测到人少，灯光调暗，系统切到「夜晚」：更慢、更留白、小音量、长音铺底。客人觉得舒服，坐得更久。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 05 · 机制与原理 -->
+  <section class="section section--alt" id="mechanism" aria-labelledby="mechanismTitle">
+    <div class="shell">
+      <div class="section-head">
+        <div class="head-title">
+          <p class="eyebrow"><span class="eyebrow-badge">05</span><span>机制与原理</span></p>
+          <h2 id="mechanismTitle"><span class="hl">房间在变</span><span class="hl">音乐就变</span></h2>
+        </div>
+        <p class="head-intro">不是「播放器 + 传感器」，而是一个循环：房间改变音乐，音乐又反过来影响房间里的人。</p>
+      </div>
+
+      <div class="loop" aria-label="闭环的四个环节">
+        <article class="loop-step">
+          <div class="loop-head">
+            <span class="loop-num">01 / User</span>
+            <span class="loop-ico" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="M19.941 20.997A4.75 4.75 0 0 0 15.25 15.5L8.75 15.5A4.75 4.75 0 0 0 4.059 20.997"/><circle cx="12" cy="7.5" r="4.5"/></svg></span>
+          </div>
+          <h3>人</h3>
+          <p>弹几个音、打一段节奏、拿着手机画圈；或者什么都不做。</p>
+        </article>
+        <article class="loop-step">
+          <div class="loop-head">
+            <span class="loop-num">02 / Room</span>
+            <span class="loop-ico" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="M3 10.5L12 3L21 10.5L21 16.5A4.5 4.5 0 0 1 16.5 21L7.5 21A4.5 4.5 0 0 1 3 16.5Z"/></svg></span>
+          </div>
+          <h3>房间</h3>
+          <p>光线、色温、温湿度、有没有人、离得多远，都是它的输入。</p>
+        </article>
+        <article class="loop-step">
+          <div class="loop-head">
+            <span class="loop-num">03 / Music</span>
+            <span class="loop-ico" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="M9.5 18V5.5L19.5 3.5V16"/><circle cx="6.75" cy="18" r="2.75"/><circle cx="16.75" cy="16" r="2.75"/></svg></span>
+          </div>
+          <h3>音乐</h3>
+          <p>风格、速度、密度、留白、张力——房间的状态被翻译成这些音乐参数。</p>
+        </article>
+        <article class="loop-step">
+          <div class="loop-head">
+            <span class="loop-num">04 / Back</span>
+            <span class="loop-ico" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="M3.54 15.08A9 9 0 1 0 5.64 5.64L3 8.28"/><path d="M3 2.28L3 8.28L9 8.28"/></svg></span>
+          </div>
+          <h3>回到人</h3>
+          <p>更慢、更暖、更空，客人坐得更久；人留得久，音乐继续在这个状态里演化。</p>
+        </article>
+      </div>
+
+      <div class="engine">
         <div class="sub-head">
           <div class="sub-title">
-            <p class="eyebrow"><span class="eyebrow-badge">B</span><span>三屏</span></p>
-            <h3>只留三个动作</h3>
+            <p class="eyebrow"><span class="eyebrow-badge">L1–L4</span><span>引擎</span></p>
+            <h3>四层各管一段，换掉一层，其他层照常工作</h3>
           </div>
-          <p class="sub-intro">三屏都是 Material 3 风格，左侧一条导航轨，深色、浅色两套主题；速度、密度、张力、各声部音量都收了起来——你只做三件事：播放、换个气氛、弹一段。</p>
+          <p class="sub-intro">从环境到声音是一条单向的路；播放和生成分开，所以重新编曲时，旧曲可以继续演。</p>
         </div>
 
-          <div class="action-list" aria-label="三个界面与对应动作">
-            <div class="action-row">
-              <span class="action-idx">01</span>
-              <div>
-                <h4>现在<span>让它响，换个气氛</span></h4>
-                <p>频谱地平线、播放键和五枚气氛胶囊（清晨、白天、黄昏、夜晚、空房）；想自己弹，就点「我来弹一段」。</p>
-              </div>
-            </div>
-            <div class="action-row">
-              <span class="action-idx">02</span>
-              <div>
-                <h4>演奏<span>想玩时弹一段</span></h4>
-                <p>旋律是双八度钢琴，键帽直接标出 QWERTY 键位；也能换成律动鼓垫，或打开手机遥控器晃一晃，让动作变成音乐的表情。</p>
-              </div>
-            </div>
-            <div class="action-row">
-              <span class="action-idx">03</span>
-              <div>
-                <h4>设置<span>其余的都收起来</span></h4>
-                <p>输出设备、音量上限、场景自动化、外观和强调色；在「关于」的版本号上连点 5 次，才进工程师模式。</p>
-              </div>
-            </div>
-          </div>
+        <div class="layers" aria-label="引擎的四层结构">
+          <article class="layer">
+            <span class="l-tag">L1 / 感知</span>
+            <h4>感知</h4>
+            <p>光线、温湿度、有没有人、手机动作，先汇成一份「房间与人的状态」。</p>
+          </article>
+          <article class="layer">
+            <span class="l-tag">L2 / 映射</span>
+            <h4>映射</h4>
+            <p>把这份状态换算成风格、速度、密度、留白、张力，再用规则限制住不合理的组合。</p>
+          </article>
+          <article class="layer">
+            <span class="l-tag">L3 / 生成</span>
+            <h4>生成</h4>
+            <p>完整版主要由 Transformer 生成五个声部，写成 72 小节、六段曲式；体验版换成更轻的规则引擎。</p>
+          </article>
+          <article class="layer">
+            <span class="l-tag">L4 / 播放</span>
+            <h4>播放</h4>
+            <p>新编曲准备好后，在小节线用 5 毫秒交叉渐变切入；旧曲一直演到那一刻，不中断。</p>
+          </article>
+        </div>
+
+        <div class="stats" aria-label="引擎关键指标">
+          <div class="stat"><b>1.5 秒</b><span>再次启动命中缓存（冷启动 18.9 秒）</span></div>
+          <div class="stat"><b>5 毫秒</b><span>换版交叉渐变</span></div>
+          <div class="stat"><b>6 段</b><span>开场 → 推进 → 高潮 → 呼吸 → 再推进 → 收尾</span></div>
+          <div class="stat"><b>1.03 毫秒</b><span>无缝换版实测（无塌陷）</span></div>
+          <div class="stat"><b>4 类</b><span>推理后端可探测（CUDA / ONNX / OpenVINO / RKNN）</span></div>
+        </div>
       </div>
     </div>
   </section>
@@ -1461,7 +1430,7 @@ html[data-demo="floor"] .scene-listen .demo-window iframe{width:840px!important;
   var railItems = Array.prototype.slice.call(document.querySelectorAll(".rail-labels [data-rail]"));
   var railEl = document.querySelector(".stage-rail");
   var railActiveKey = "";
-  var railSections = ["mechanism", "scenes", "download"];
+  var railSections = ["scenes", "mechanism", "download"];
   var navItems = Array.prototype.slice.call(document.querySelectorAll(".nav-links a[data-goto]"));
   var activeScene = "";
   var lastCssP = -1;
@@ -1772,9 +1741,9 @@ html[data-demo="floor"] .scene-listen .demo-window iframe{width:840px!important;
     if (dir > 0 && p >= SNAP_RELEASE_P) {               /* 03 定格里继续向下：吸附到 04 顶部（04 也有落点了） */
       var nowR = performance.now();
       if (nowR < wheelLockUntil) return true;
-      var mech = document.getElementById("mechanism");
-      if (!mech) return false;
-      var my = Math.round(mech.getBoundingClientRect().top + window.pageYOffset);
+      var sec04 = document.getElementById("scenes");
+      if (!sec04) return false;
+      var my = Math.round(sec04.getBoundingClientRect().top + window.pageYOffset);
       if (Math.abs(my - window.scrollY) < 4) return false;
       wheelGestureUsed = true;
       clearTimeout(wheelGapTimer);
