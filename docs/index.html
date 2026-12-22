@@ -375,30 +375,22 @@ body[data-scene="listen"] .scene-listen{
 .scene-idea .why-body{font-size:var(--fs-20);line-height:1.55;font-weight:300;color:rgba(230,235,242,.75);max-width:22em;text-wrap:pretty;text-shadow:0 1px 10px rgba(0,0,0,.45)}
 /* 说明点：右上角，线性线框风格（透明底 + 细线），与主界面填充卡片刻意拉开差距 */
 .scene-idea .pillar-list{
-  position:absolute; right:var(--pad); top:100px; width:min(372px, 31vw);
-  display:flex; flex-direction:column; gap:0; margin:0; padding:0; list-style:none;
+  position:absolute; right:var(--pad); top:100px; width:min(360px, 30vw);
+  display:flex; flex-direction:column; gap:20px; margin:0; padding:0; list-style:none;
   pointer-events:auto;
 }
 .scene-idea .pillar{
-  display:grid; grid-template-columns:34px minmax(0,1fr); column-gap:var(--sp-3); align-items:start;
-  padding:13px 0 14px; border-radius:0;
-  border-top:1px solid rgba(230,235,242,.28);
+  display:block; padding:0; border:0; border-radius:0;
   background:transparent; box-shadow:none;
   -webkit-backdrop-filter:none; backdrop-filter:none;
 }
-.scene-idea .pillar:last-child{border-bottom:1px solid rgba(230,235,242,.28)}
 .pillar-num{
   display:inline-flex;align-items:center;justify-content:center;align-self:flex-start;flex:none;
   height:24px;padding:0 var(--sp-2);border-radius:var(--shape-sm);
   background:var(--md-primary-container);color:var(--md-on-primary-container);
   font-size:var(--fs-12);line-height:1;font-weight:600;letter-spacing:.04em;font-variant-numeric:tabular-nums;
 }
-.scene-idea .pillar .pillar-num{
-  margin-top:1px; height:22px; padding:0 5px; border-radius:2px;
-  background:transparent; color:var(--md-primary); border:1px solid rgba(232,163,61,.62);
-  font-weight:500; letter-spacing:.08em;
-}
-.scene-idea .pillar h3{font-size:var(--fs-16);line-height:1.35;font-weight:500;letter-spacing:.04em;color:rgba(236,240,247,.96);margin-bottom:3px;text-shadow:0 1px 2px rgba(0,0,0,.55)}
+.scene-idea .pillar h3{font-size:var(--fs-16);line-height:1.35;font-weight:600;letter-spacing:.02em;color:rgba(238,242,249,.96);margin-bottom:4px;text-shadow:0 1px 2px rgba(0,0,0,.55)}
 .scene-idea .pillar p{font-size:var(--fs-14);line-height:1.55;font-weight:300;color:rgba(226,232,242,.72);text-wrap:pretty;text-shadow:0 1px 2px rgba(0,0,0,.55)}
 
 /* ---------- 03 试听：标题收成一行 + 左下 demo 窗（对齐 1440 版心，靠下） ---------- */
@@ -607,7 +599,6 @@ body[data-scene="listen"] .scene-listen{
 .dl-row:hover .dl-cta .icon{transform:translateY(2px)}
 .dl-row--primary .dl-cta{background:var(--md-primary);color:var(--md-on-primary);box-shadow:var(--elev-1)}
 .dl-row--primary:hover .dl-cta{background:var(--md-primary-bright)}
-.dl-row--repo .dl-cta{background:transparent;color:var(--md-primary);box-shadow:inset 0 0 0 1px var(--md-outline)}
 .dl-row--repo:hover .dl-cta .icon{transform:translate(2px,-2px)}
 .dl-note{margin-top:var(--sp-6);font-size:var(--fs-14);line-height:1.75;color:var(--md-on-surface-variant);max-width:44em;text-wrap:pretty}
 .dl-docs{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-3);margin-top:var(--sp-4)}
@@ -767,7 +758,7 @@ body[data-scene="listen"] .scene-listen{
     -webkit-backdrop-filter:none;backdrop-filter:none;margin-bottom:12px}
   .scene-idea .why-card{padding:2px 0 2px 16px;border-left:2px solid var(--md-primary);background:transparent;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;border-radius:0;max-height:none;overflow:visible}
   .scene-idea .pillar-list{position:static;right:auto;top:auto;width:auto;padding:0 var(--pad)}
-  .scene-idea .pillar{padding:11px 0 12px;background:transparent;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;border-radius:0}
+  .scene-idea .pillar{padding:0;background:transparent;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;border-radius:0}
 
   /* 03 试听 */
   .scene-listen::before{
@@ -824,7 +815,7 @@ body[data-scene="listen"] .scene-listen{
 @media (max-height:820px) and (min-width:681px){
   .scene-idea .why-card{padding:2px 0 2px 22px}
   .scene-idea .why-card .eyebrow{margin-bottom:var(--sp-2)}
-  .scene-idea .pillar{padding:var(--sp-3) 0}
+  .scene-idea .pillar{padding:0}
 }
 @media (max-height:740px) and (min-width:681px){
   .hero-top{padding-top:96px}
@@ -920,7 +911,7 @@ html[data-demo="floor"] .scene-listen .demo-window iframe{width:840px!important;
         <div class="hero-top">
           <div class="hero-title-wrap">
             <p class="eyebrow hero-kicker">
-              <span class="eyebrow-badge">01</span><span>封面</span><span class="eyebrow-chip">Automatic Band Jazz</span>
+              <span class="eyebrow-badge">01</span>
             </p>
             <h1 class="hero-title" id="heroTitle">Juke<span class="hero-dot" aria-hidden="true">.</span></h1>
             <p class="hero-descriptor"><span class="hero-rule" aria-hidden="true"></span>自动乐队爵士<span class="hero-en">Jazz, in real time</span></p>
@@ -940,28 +931,25 @@ html[data-demo="floor"] .scene-listen .demo-window iframe{width:840px!important;
               <span class="eyebrow-badge">02</span><span class="eyebrow-sep" aria-hidden="true">/</span><span>Why jazz</span>
             </p>
             
-            <p class="why-body">爵士不是审美偏好，是工程判断：结构带着呼吸，规则写成护栏，护栏之内是即兴空间。</p>
+            <p class="why-body">爵士不是审美偏好，是工程判断：结构带着呼吸，规则写成约束，约束之内是即兴空间。</p>
           </article>
 
         </div>
 
         <ol class="pillar-list" aria-label="Why jazz 的三点">
                   <li class="pillar">
-                    <span class="pillar-num">01</span>
                     <div>
                       <h3>呼吸感</h3>
                       <p>曲式有起手、稳态、发挥、收束；鼓和贝斯可以退下去。</p>
                     </div>
                   </li>
                   <li class="pillar">
-                    <span class="pillar-num">02</span>
                     <div>
                       <h3>直接规则定义</h3>
-                      <p>ii–V–I、swing 的 2/3 拍、walking bass、3/7/9/13 的声部分工，都能写成护栏。</p>
+                      <p>ii–V–I、swing 的 2/3 拍、walking bass、和弦的声部分工，都能写成明确的规则。</p>
                     </div>
                   </li>
                   <li class="pillar">
-                    <span class="pillar-num">03</span>
                     <div>
                       <h3>充足自由发挥空间</h3>
                       <p>同一组和弦有无数旋律可能，同一个动机可以变奏、拆解、呼应。</p>
@@ -1040,7 +1028,7 @@ html[data-demo="floor"] .scene-listen .demo-window iframe{width:840px!important;
           <p class="eyebrow"><span class="eyebrow-badge">04</span><span>机制与循环</span></p>
           <h2 id="mechanismTitle"><span class="hl">房间在变</span><span class="hl">音乐就变</span></h2>
         </div>
-        <p class="head-intro">不是「播放器 + 传感器」，而是一个闭环：房间改变音乐，音乐反过来改变房间里的人。</p>
+        <p class="head-intro">不是「播放器 + 传感器」，而是一个循环：房间改变音乐，音乐又反过来影响房间里的人。</p>
       </div>
 
       <div class="loop" aria-label="闭环的四个环节">
@@ -1058,7 +1046,7 @@ html[data-demo="floor"] .scene-listen .demo-window iframe{width:840px!important;
             <span class="loop-ico" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="M3 10.5L12 3L21 10.5L21 16.5A4.5 4.5 0 0 1 16.5 21L7.5 21A4.5 4.5 0 0 1 3 16.5Z"/></svg></span>
           </div>
           <h3>房间</h3>
-          <p>光线、色温、温湿度、有没有人、离得多远——持续被读取。</p>
+          <p>光线、色温、温湿度、有没有人、离得多远，都是它的输入。</p>
         </article>
         <article class="loop-step">
           <div class="loop-head">
@@ -1066,7 +1054,7 @@ html[data-demo="floor"] .scene-listen .demo-window iframe{width:840px!important;
             <span class="loop-ico" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="M9.5 18V5.5L19.5 3.5V16"/><circle cx="6.75" cy="18" r="2.75"/><circle cx="16.75" cy="16" r="2.75"/></svg></span>
           </div>
           <h3>音乐</h3>
-          <p>风格、速度、密度、留白、张力，被映射成一套可听的参数。</p>
+          <p>风格、速度、密度、留白、张力——房间的状态被翻译成这些音乐参数。</p>
         </article>
         <article class="loop-step">
           <div class="loop-head">
@@ -1079,48 +1067,48 @@ html[data-demo="floor"] .scene-listen .demo-window iframe{width:840px!important;
       </div>
 
       <div class="loop-example">
-        <p class="ex-label"><span class="eyebrow-badge">一个现场</span></p>
-        <p class="ex-text">晚上十点，餐厅只剩两桌。毫米波检测到人少，灯光调暗，系统切到 <b>late night</b>：慢速、高留白、小音量、长音铺底。客人觉得「这地方挺舒服」，坐得更久。</p>
+        <p class="ex-label"><span class="eyebrow-badge">设想中的一晚</span></p>
+        <p class="ex-text">晚上十点，餐厅只剩两桌。毫米波检测到人少，灯光调暗，系统切到「夜晚」：更慢、更留白、小音量、长音铺底。客人觉得舒服，坐得更久。</p>
       </div>
 
       <div class="engine">
         <div class="sub-head">
           <div class="sub-title">
             <p class="eyebrow"><span class="eyebrow-badge">L1–L4</span><span>引擎</span></p>
-            <h3>四层解耦，换掉任何一层都不影响其他层</h3>
+            <h3>四层各管一段，换掉一层，其他层照常工作</h3>
           </div>
-          <p class="sub-intro">从环境到声音是一条单向管线；播放层独立于生成层，所以重新编曲时，旧曲可以继续演。</p>
+          <p class="sub-intro">从环境到声音是一条单向的路；播放和生成分开，所以重新编曲时，旧曲可以继续演。</p>
         </div>
 
         <div class="layers" aria-label="引擎的四层结构">
           <article class="layer">
             <span class="l-tag">L1 / 感知</span>
             <h4>感知</h4>
-            <p>光线、温湿度、人体存在、手机动作特征，统一成 MoodState。</p>
+            <p>光线、温湿度、有没有人、手机动作，先汇成一份「房间与人的状态」。</p>
           </article>
           <article class="layer">
             <span class="l-tag">L2 / 映射</span>
             <h4>映射</h4>
-            <p>MoodState 映射为 MusicalParams：风格、BPM、密度、留白、张力，再过一遍爵士护栏。</p>
+            <p>把这份状态换算成风格、速度、密度、留白、张力，再用规则限制住不合理的组合。</p>
           </article>
           <article class="layer">
             <span class="l-tag">L3 / 生成</span>
             <h4>生成</h4>
-            <p>Transformer + RAG 混合，五个声部分别产出 NoteEvent，写成 72 小节、六段曲式。</p>
+            <p>完整版主要由 Transformer 生成五个声部，写成 72 小节、六段曲式；体验版换成更轻的规则引擎。</p>
           </article>
           <article class="layer">
             <span class="l-tag">L4 / 播放</span>
             <h4>播放</h4>
-            <p>版本化播放：新编曲在小节线以 5ms 等功率交叉切换，旧版本全程不断。</p>
+            <p>新编曲准备好后，在小节线用 5ms 交叉渐变切入；旧曲一直演到那一刻，不中断。</p>
           </article>
         </div>
 
         <div class="stats" aria-label="引擎关键指标">
-          <div class="stat"><b>1.5s</b><span>缓存命中启动（冷启 18.9s）</span></div>
-          <div class="stat"><b>5ms</b><span>换版等功率交叉</span></div>
+          <div class="stat"><b>1.5s</b><span>再次启动命中缓存（冷启动 18.9 秒）</span></div>
+          <div class="stat"><b>5ms</b><span>换版交叉渐变</span></div>
           <div class="stat"><b>6 段</b><span>开场 → 推进 → 高潮 → 呼吸 → 再推进 → 收尾</span></div>
-          <div class="stat"><b>0</b><span>换版中断次数（122.9s 实测）</span></div>
-          <div class="stat"><b>4</b><span>可插拔推理后端（CUDA / ONNX / OpenVINO / RKNN）</span></div>
+          <div class="stat"><b>1.03ms</b><span>无缝换版实测（无塌陷）</span></div>
+          <div class="stat"><b>4 类</b><span>推理后端可探测（CUDA / ONNX / OpenVINO / RKNN）</span></div>
         </div>
       </div>
     </div>
@@ -1143,7 +1131,7 @@ html[data-demo="floor"] .scene-listen .demo-window iframe{width:840px!important;
             <p class="eyebrow"><span class="eyebrow-badge">A</span><span>四个场景</span></p>
             <h3>四套默认值</h3>
           </div>
-          <p class="sub-intro">不是四个歌单，是四组音乐参数的起点。之后的一切，由房间和你继续改写。</p>
+          <p class="sub-intro">四个场合各有默认的音乐参数，之后由房间和你继续改写。</p>
         </div>
 
           <div class="scene-grid" aria-label="四个场景与默认参数">
@@ -1165,7 +1153,7 @@ html[data-demo="floor"] .scene-listen .demo-window iframe{width:840px!important;
             </article>
             <article class="scene-card">
               <div class="scene-card-head"><span class="idx">03</span><h4>酒吧 · 夜间</h4></div>
-              <p>有氛围、有节奏感。律动清晰，可以稍微激进。</p>
+              <p>有氛围、有节奏感。律动清晰，稍微激进一点。</p>
               <div class="metrics">
                 <div class="metric"><span>留白 <em>airiness</em></span><b>0.30</b><i style="--v:30%" aria-hidden="true"></i></div>
                 <div class="metric"><span>密度 <em>density</em></span><b>0.72</b><i style="--v:72%" aria-hidden="true"></i></div>
@@ -1188,7 +1176,7 @@ html[data-demo="floor"] .scene-listen .demo-window iframe{width:840px!important;
             <p class="eyebrow"><span class="eyebrow-badge">B</span><span>三屏</span></p>
             <h3>只留三个动作</h3>
           </div>
-          <p class="sub-intro">基于 @material/web 构建，左侧导航轨与深浅双色。BPM、密度、张力、五通道音量全部隐藏——你只做三件事。</p>
+          <p class="sub-intro">三屏都是 Material 3 风格，左侧一条导航轨，深色、浅色两套主题；速度、密度、张力、各声部音量都收了起来——你只做三件事：播放、换个气氛、弹一段。</p>
         </div>
 
           <div class="action-list" aria-label="三个界面与对应动作">
@@ -1196,21 +1184,21 @@ html[data-demo="floor"] .scene-listen .demo-window iframe{width:840px!important;
               <span class="action-idx">01</span>
               <div>
                 <h4>现在<span>让它响，换个气氛</span></h4>
-                <p>频谱地平线、播放键与五枚气氛胶囊；「我来弹一段」是唯一入口。</p>
+                <p>频谱地平线、播放键和五枚气氛胶囊（清晨、白天、黄昏、夜晚、空房）；想自己弹，就点「我来弹一段」。</p>
               </div>
             </div>
             <div class="action-row">
               <span class="action-idx">02</span>
               <div>
                 <h4>演奏<span>想玩时弹一段</span></h4>
-                <p>双八度钢琴，键帽直接标 QWERTY 字母；也可以换成律动鼓垫，或举起手机用姿态加入。</p>
+                <p>旋律是双八度钢琴，键帽直接标出 QWERTY 键位；也能换成律动鼓垫，或打开手机遥控器晃一晃，让动作变成音乐的表情。</p>
               </div>
             </div>
             <div class="action-row">
               <span class="action-idx">03</span>
               <div>
                 <h4>设置<span>其余的都收起来</span></h4>
-                <p>输出设备、音量上限、场景自动化、外观与强调色；工程师模式藏在版本号后面。</p>
+                <p>输出设备、音量上限、场景自动化、外观和强调色；在「关于」的版本号上连点 5 次，才进工程师模式。</p>
               </div>
             </div>
           </div>
@@ -1226,7 +1214,7 @@ html[data-demo="floor"] .scene-listen .demo-window iframe{width:840px!important;
           <p class="eyebrow"><span class="eyebrow-badge">06</span><span>下载</span></p>
           <h2 id="downloadTitle">把乐队带回家</h2>
         </div>
-        <p class="head-intro">体验版开箱即用；完整版带 446 MB Transformer 权重与完整依赖，首次启动约 20 秒，之后缓存命中约 1.5 秒。</p>
+        <p class="head-intro">体验版开箱即用，启动约 2 秒；完整版含 446 MB 模型权重，冷启动约 20 秒，之后命中缓存约 1.5 秒。</p>
       </div>
 
       <div class="dl-list">
@@ -1234,12 +1222,12 @@ html[data-demo="floor"] .scene-listen .demo-window iframe{width:840px!important;
           <span class="dl-num">01 / 体验版</span>
           <div class="dl-main">
             <h3>Juke 体验版</h3>
-            <p>Windows 10/11 64 位，解压即用。RAG 轻量引擎，音色与和声复杂度低于完整版；试听曲为完整引擎渲染。</p>
+            <p>Windows 10/11 64 位，下载即用。内置更轻的规则引擎，不加载 446 MB 模型，启动约 2 秒；音色与和声比完整版简单（页面的试听曲由完整引擎渲染）。</p>
           </div>
           <dl class="dl-meta">
             <div><dt>文件</dt><dd>Juke-Trial-Windows-x64.exe</dd></div>
             <div><dt>体积</dt><dd>60.8 MB</dd></div>
-            <div><dt>要求</dt><dd>Win10/11 · 8GB 内存 · WebView2</dd></div>
+            <div><dt>要求</dt><dd>Win10/11 64 位 · 8GB 内存 · WebView2</dd></div>
           </dl>
           <span class="dl-cta">下载体验版
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
@@ -1250,12 +1238,12 @@ html[data-demo="floor"] .scene-listen .demo-window iframe{width:840px!important;
           <span class="dl-num">02 / 完整版</span>
           <div class="dl-main">
             <h3>Juke 完整版</h3>
-            <p>含 446 MB Transformer 权重与完整依赖，实时生成五声部爵士。</p>
+            <p>含 446 MB Transformer 权重、FluidSynth 音源和 30 MB 音色库，在本机生成五个声部的爵士。</p>
           </div>
           <dl class="dl-meta">
             <div><dt>文件</dt><dd>Juke-Full-Setup-v7.1.zip</dd></div>
             <div><dt>体积</dt><dd>374.5 MB</dd></div>
-            <div><dt>要求</dt><dd>Python 3.10 · torch · 支持 CUDA 更佳</dd></div>
+            <div><dt>要求</dt><dd>Win10/11 64 位 · Python 3.10+ · torch · 有 CUDA 更快</dd></div>
           </dl>
           <span class="dl-cta">下载完整版
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
@@ -1274,18 +1262,7 @@ html[data-demo="floor"] .scene-listen .demo-window iframe{width:840px!important;
         </a>
       </div>
 
-      <p class="dl-note">端侧部署：模型可导出 ONNX，RK3576 走 RKNN INT8；后端探测命令为 python -m jazzamb.engine.accel。模型权重不随仓库分发，请按 README 放置到 models/midi-model-tv2o-medium/。</p>
-      <div class="dl-docs">
-        <a class="btn btn--outlined" href="https://github.com/ABE9-mix/jazzamb-v3/blob/main/docs/ACCELERATION.md" target="_blank" rel="noopener noreferrer">端侧部署与加速说明
-          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg>
-        </a>
-        <a class="btn btn--outlined" href="https://github.com/ABE9-mix/jazzamb-v3/blob/main/docs/PROJECT_STATEMENT.md" target="_blank" rel="noopener noreferrer">项目自述
-          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg>
-        </a>
-        <a class="btn btn--outlined" href="https://github.com/ABE9-mix/jazzamb-v3/blob/main/docs/PRD.md" target="_blank" rel="noopener noreferrer">PRD
-          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg>
-        </a>
-      </div>
+      <p class="dl-note">端侧部署还在验证：计划先把模型导出成 ONNX，再转成 RKNN INT8，放到 RK3576 的 NPU 上跑；现在可以用 python -m jazzamb.engine.accel 查看本机可用的推理后端。模型权重不随仓库分发，请放到 models/midi-model-tv2o-medium/（约 446 MB）。</p>
     </div>
   </section>
 </main>
