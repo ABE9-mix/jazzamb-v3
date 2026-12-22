@@ -860,15 +860,15 @@ body[data-scene="listen"] .scene-listen{
    仅在 3D 就绪且宽 ≥681 时由 JS 打开 html[data-demo="floor"]；?demo=window 回到旧窗口版 ---------- */
 html[data-demo="floor"] .scene-listen .demo-window{
   position:absolute; left:0; top:0; right:auto; bottom:auto;
-  width:1200px; height:500px; max-width:none; margin:0;
+  width:1000px; height:1000px; max-width:none; margin:0;
   border-radius:0; overflow:hidden; background:var(--md-surface);
   box-shadow:0 0 0 1px rgba(255,255,255,.06);
   transform-origin:0 0; will-change:transform;
   transform:matrix3d(1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1);
 }
 html[data-demo="floor"] .scene-listen .demo-window .demo-bar{display:none}
-html[data-demo="floor"] .scene-listen .demo-window .demo-viewport{width:1200px;height:500px;aspect-ratio:auto}
-html[data-demo="floor"] .scene-listen .demo-window iframe{width:1200px!important;height:500px!important;transform:none!important}
+html[data-demo="floor"] .scene-listen .demo-window .demo-viewport{width:1000px;height:1000px;aspect-ratio:auto}
+html[data-demo="floor"] .scene-listen .demo-window iframe{width:1000px!important;height:1000px!important;transform:none!important}
 </style>
 </head>
 <body data-scene="hero">
@@ -1737,7 +1737,7 @@ html[data-demo="floor"] .scene-listen .demo-window iframe{width:1200px!important
   var demoFloor = {
     wanted: !/[?&]demo=window\b/.test(location.search),
     on: false,
-    rect: { xc: -0.2, zc: 0.88, s: 0.00072 },
+    rect: { xc: -0.33, zc: 0.82, s: 0.00072 },
     last: "",
     refresh: function () { updateDemoFloor(); }
   };
@@ -1745,7 +1745,7 @@ html[data-demo="floor"] .scene-listen .demo-window iframe{width:1200px!important
 
   function floorPoint(u, v) {
     var r = demoFloor.rect;
-    return [r.xc + (v - 250) * r.s, 0, r.zc - (u - 600) * r.s];
+    return [r.xc + (v - 500) * r.s, 0, r.zc - (u - 500) * r.s];
   }
   function projectToScreen(P, V, p, W, H) {
     var x = p[0], y = p[1], z = p[2];
@@ -1796,15 +1796,15 @@ html[data-demo="floor"] .scene-listen .demo-window iframe{width:1200px!important
     var W = window.innerWidth, H = window.innerHeight;
     var P = cam.projectionMatrix.elements, V = cam.matrixWorldInverse.elements;
     var c00 = projectToScreen(P, V, floorPoint(0, 0), W, H);
-    var c10 = projectToScreen(P, V, floorPoint(1200, 0), W, H);
-    var c11 = projectToScreen(P, V, floorPoint(1200, 500), W, H);
-    var c01 = projectToScreen(P, V, floorPoint(0, 500), W, H);
+    var c10 = projectToScreen(P, V, floorPoint(1000, 0), W, H);
+    var c11 = projectToScreen(P, V, floorPoint(1000, 1000), W, H);
+    var c01 = projectToScreen(P, V, floorPoint(0, 1000), W, H);
     if (!c00 || !c10 || !c11 || !c01) return;
     var q = squareToQuad(c00[0], c00[1], c10[0], c10[1], c11[0], c11[1], c01[0], c01[1]);
     if (!q) return;
-    var a = q[0] / 1200, b = q[1] / 500, c = q[2];
-    var d = q[3] / 1200, e = q[4] / 500, f = q[5];
-    var g = q[6] / 1200, h = q[7] / 500;
+    var a = q[0] / 1000, b = q[1] / 1000, c = q[2];
+    var d = q[3] / 1000, e = q[4] / 1000, f = q[5];
+    var g = q[6] / 1000, h = q[7] / 1000;
     var m = "matrix3d(" + [a, d, 0, g, b, e, 0, h, 0, 0, 1, 0, c, f, 0, 1].join(",") + ")";
     if (m !== demoFloor.last) { demoFloor.last = m; demoWin.style.transform = m; }
   }
