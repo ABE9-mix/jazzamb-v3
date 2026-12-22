@@ -6,6 +6,13 @@
 <title>Juke · 自动乐队爵士</title>
 <meta name="description" content="Juke 是一台会听房间、也会听人的爵士氛围引擎。它不播放歌单，而是让一支爵士乐队，为这间房实时即兴。">
 <link rel="icon" type="image/svg+xml" href="assets/img/juke-icon.svg">
+<!-- 加载性能：3D 就绪前先出 01 静帧海报；3D 脚本 defer 不阻塞解析（内联主脚本等它 load 后再挂载）；首屏字体 500/600/800 预热 -->
+<link rel="preload" as="image" href="assets/img/fallback/f01.webp" fetchpriority="high">
+<link rel="preload" as="font" type="font/woff2" href="assets/fonts/MiSans-Medium.woff2" crossorigin>
+<link rel="preload" as="font" type="font/woff2" href="assets/fonts/MiSans-Demibold.woff2" crossorigin>
+<link rel="preload" as="font" type="font/woff2" href="assets/fonts/MiSans-Heavy.woff2" crossorigin>
+<link rel="preload" as="script" href="assets/js/amp-anim.js">
+<script defer src="assets/js/amp-anim.js" id="ampScript"></script>
 <style>
 /* ==========================================================================
    Juke · 介绍页（Material 3 · 深色）
@@ -178,7 +185,7 @@ h1,h2,h3,h4{color:var(--md-on-surface);font-weight:600;line-height:1.2;letter-sp
 }
 #stage[data-amp="ready"] #ampCanvas{opacity:1}
 
-/* 降级：三张 Cycles 渲染静帧（对应 3 个关键帧），代替 3D 层 */
+/* 静帧层：loading 期间就显示当前场景静帧（01 首屏海报，避免首屏空白），ready 后随 canvas 淡入淡出，fallback 常显 */
 .stage-stills{
   position:absolute;inset:0;z-index:1;pointer-events:none;
   opacity:0;visibility:hidden;transition:opacity .6s var(--ease);
@@ -187,7 +194,12 @@ h1,h2,h3,h4{color:var(--md-on-surface);font-weight:600;line-height:1.2;letter-sp
   position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 58%;
   opacity:0;transition:opacity .35s var(--ease);
 }
+#stage[data-amp="loading"] .stage-stills,
 #stage[data-amp="fallback"] .stage-stills{opacity:1;visibility:visible}
+#stage[data-amp="ready"] .stage-stills{opacity:0;visibility:hidden;transition:opacity 1s var(--ease),visibility 0s linear 1s}
+#stage[data-amp="loading"][data-scene="hero"] .stage-still[data-still="hero"],
+#stage[data-amp="loading"][data-scene="idea"] .stage-still[data-still="idea"],
+#stage[data-amp="loading"][data-scene="listen"] .stage-still[data-still="listen"],
 #stage[data-amp="fallback"][data-scene="hero"] .stage-still[data-still="hero"],
 #stage[data-amp="fallback"][data-scene="idea"] .stage-still[data-still="idea"],
 #stage[data-amp="fallback"][data-scene="listen"] .stage-still[data-still="listen"]{opacity:1}
@@ -636,7 +648,9 @@ body[data-scene="listen"] .scene-listen{
   transition:opacity .35s var(--ease);
   --hg-scale:3.8;--hg-tilt:26deg;--hg-persp:1200px;
 }
-#stage[data-scene="hero"] #stageView > .hero-ground{opacity:1;visibility:visible}
+/* 地面透视副标题只在降级静帧路径显示；loading 期间由 01 静帧海报占位（避免巨幅透视字在加载态被裁切溢出），3D 场景自带地面标题 */
+#stage[data-amp="fallback"][data-scene="hero"] #stageView > .hero-ground,
+#stage[data-amp="error"][data-scene="hero"] #stageView > .hero-ground{opacity:1;visibility:visible}
 #stage[data-amp="ready"] #stageView > .hero-ground{opacity:0;visibility:hidden}
 #stageView > .hero-ground .hero-ground-in{
   display:flex;flex-direction:column;align-items:center;gap:0;
@@ -948,11 +962,11 @@ html[data-demo="floor"] .scene-listen .demo-window iframe{width:840px!important;
     </div>
 
     <div class="stage-stills" aria-hidden="true">
-      <img class="stage-still" data-still="hero" src="assets/img/fallback/f01.webp" alt="" decoding="async"
+      <img class="stage-still" data-still="hero" src="assets/img/fallback/f01.webp" alt="" decoding="async" fetchpriority="high"
            onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src=this.src.replace(/\.webp$/,'.jpg');}" />
-      <img class="stage-still" data-still="idea" src="assets/img/fallback/f72.webp" alt="" decoding="async" loading="lazy"
+      <img class="stage-still" data-still="idea" data-src="assets/img/fallback/f72.webp" alt="" decoding="async" loading="lazy"
            onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src=this.src.replace(/\.webp$/,'.jpg');}" />
-      <img class="stage-still" data-still="listen" src="assets/img/fallback/f96.webp" alt="" decoding="async" loading="lazy"
+      <img class="stage-still" data-still="listen" data-src="assets/img/fallback/f96.webp" alt="" decoding="async" loading="lazy"
            onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src=this.src.replace(/\.webp$/,'.jpg');}" />
     </div>
 
@@ -1044,7 +1058,7 @@ html[data-demo="floor"] .scene-listen .demo-window iframe{width:840px!important;
           <span class="demo-bar-live"><i aria-hidden="true"></i>LIVE</span>
         </div>
         <div class="demo-viewport" id="demoViewport">
-          <iframe id="demoFrame" src="demo/index.html?screen=now&amp;theme=dark" title="Juke 软件界面交互演示" width="1200" height="500" allow="autoplay"></iframe>
+          <iframe id="demoFrame" data-src="demo/index.html?screen=now&amp;theme=dark" title="Juke 软件界面交互演示" width="1200" height="500" allow="autoplay"></iframe>
         </div>
       </div>
     </section>
@@ -1375,7 +1389,7 @@ html[data-demo="floor"] .scene-listen .demo-window iframe{width:840px!important;
 <!-- ======================================================================
      SCRIPTS
      ====================================================================== -->
-<script src="assets/js/amp-anim.js"></script>
+<!-- amp-anim.js 已在 head 以 defer 引入（id="ampScript"），此处内联脚本在脚本 load 后再挂载 -->
 <script>
 (function () {
   "use strict";
@@ -1435,15 +1449,43 @@ html[data-demo="floor"] .scene-listen .demo-window iframe{width:840px!important;
   var activeScene = "";
   var lastCssP = -1;
   var demoThemeSent = false;
+  var demoLoaded = false;
+  var demoLoadState = "idle";   /* idle → loading → loaded：demo 懒加载状态 */
+
+  /* 03 demo（7MB+）不再随首屏加载：进入 03（场景切换 / 导航 / ?p= 定位）时才赋 src */
+  function loadDemo() {
+    if (!demoFrame || demoLoadState !== "idle") return;
+    var src = demoFrame.getAttribute("data-src");
+    if (!src) return;
+    demoLoadState = "loading";
+    demoFrame.setAttribute("aria-busy", "true");
+    demoFrame.addEventListener("load", onDemoLoaded, { once: true });
+    demoFrame.src = src;
+  }
+  function onDemoLoaded() {
+    demoLoaded = true;
+    demoLoadState = "loaded";
+    demoFrame.removeAttribute("aria-busy");
+    bindDemoScroll();
+    schedule();
+  }
+  /* 静帧按场景按需取（f72/f96 不在首屏加载） */
+  function ensureStill(name) {
+    var img = stage.querySelector('.stage-still[data-still="' + (name || "hero") + '"]');
+    if (img && !img.getAttribute("src")) {
+      var s = img.getAttribute("data-src");
+      if (s) img.src = s;
+    }
+  }
 
   function sendDemoTheme() {
-    if (!demoFrame || !demoFrame.contentWindow) return;
+    if (!demoFrame || !demoLoaded || !demoFrame.contentWindow) return;
     try { demoFrame.contentWindow.postMessage({ type: "juke-theme", theme: "dark" }, "*"); demoThemeSent = true; } catch (e) {}
   }
 
   /* 离开 03（或标签页隐藏）时暂停 demo 播放，避免音频一直响；再进来不自动恢复，由用户点播放 */
   function pauseDemoAudio() {
-    if (!demoFrame || !demoFrame.contentWindow) return;
+    if (!demoFrame || !demoLoaded || !demoFrame.contentWindow) return;
     try {
       var w = demoFrame.contentWindow;
       var jd = w.__jukeDemo;
@@ -1465,7 +1507,8 @@ html[data-demo="floor"] .scene-listen .demo-window iframe{width:840px!important;
       var el = scenes[key];
       if (el) el.setAttribute("aria-hidden", key === name ? "false" : "true");
     });
-    if (name === "listen" && !demoThemeSent) sendDemoTheme();
+    ensureStill(name);
+    if (name === "listen") { loadDemo(); if (!demoThemeSent) sendDemoTheme(); }
     if (name !== "listen") pauseDemoAudio();
   }
 
@@ -1504,18 +1547,28 @@ html[data-demo="floor"] .scene-listen .demo-window iframe{width:840px!important;
   }
 
   /* ---------- AmpAnim 加载 / 降级 ---------- */
-  var ampApi = window.AmpAnim;
+  var ampApi = window.AmpAnim;   /* head 里 defer 的脚本：内联脚本执行时通常还没跑，等 ampScript load 再取 */
   var ampReady = false;
   var ampFailed = false;
   var failTimer = 0;
   var pollTimer = 0;
+  var retryTimer = 0;
   var capi = null;
   var firstDraw = true;
+  var ampStarted = false;
+  var ampAttempts = 0;
+  var ampStartAt = 0;
+  var AMP_MAX_ATTEMPTS = 2;
+  var AMP_BASE_TIMEOUT = 30000;   /* 首屏静帧已在显示：3D 给 30s 起步（原 15s 在慢网下容易误杀） */
+  var AMP_EXTEND_STEP = 30000;    /* 到点时 3D 资源仍在传输就再续 30s */
+  var AMP_MAX_WAIT = 120000;
 
   function markReady() {
     if (ampReady || ampFailed) return;
     ampReady = true;
     if (failTimer) { clearTimeout(failTimer); failTimer = 0; }
+    if (retryTimer) { clearTimeout(retryTimer); retryTimer = 0; }
+    if (pollTimer) { clearInterval(pollTimer); pollTimer = 0; }
     stage.dataset.amp = "ready";
     var api = window.AmpAnim || ampApi || {};
     capi = (typeof api.setFrame === "function") ? "setFrame" : ((typeof api.scrub === "function") ? "scrub" : ((typeof api.scrubProgress === "function") ? "scrubProgress" : ""));
@@ -1528,7 +1581,9 @@ html[data-demo="floor"] .scene-listen .demo-window iframe{width:840px!important;
     if (ampReady || ampFailed) return;
     ampFailed = true;
     if (failTimer) { clearTimeout(failTimer); failTimer = 0; }
+    if (retryTimer) { clearTimeout(retryTimer); retryTimer = 0; }
     if (pollTimer) { clearInterval(pollTimer); pollTimer = 0; }
+    ensureStill(stage.dataset.scene || "hero");
     stage.dataset.amp = "fallback";
     if (statusText) statusText.textContent = "静态预览 · 3D 已停用";
   }
@@ -1562,7 +1617,9 @@ html[data-demo="floor"] .scene-listen .demo-window iframe{width:840px!important;
     ampReady = false;
     ampFailed = true;
     if (failTimer) { clearTimeout(failTimer); failTimer = 0; }
+    if (retryTimer) { clearTimeout(retryTimer); retryTimer = 0; }
     if (pollTimer) { clearInterval(pollTimer); pollTimer = 0; }
+    ensureStill(stage.dataset.scene || "hero");
     stage.dataset.amp = "fallback";
     if (statusText) statusText.textContent = "静态预览 · 3D 已停用";
     if (window.AmpAnim && typeof window.AmpAnim.dispose === "function") {
@@ -1570,37 +1627,171 @@ html[data-demo="floor"] .scene-listen .demo-window iframe{width:840px!important;
     }
   }
 
-  window.addEventListener("ampanim-ready", markReady);
-  window.addEventListener("ampanim-error", function () {
-    var api = window.AmpAnim || ampApi;
-    if (api && api.error) { try { console.warn("[Juke] AmpAnim:", api.error); } catch (e) {} }
-    markError();
-  });
-
-  if (allow3D && ampApi && typeof ampApi.mount === "function") {
+  /* ---------- 弱网观测：跟踪 3D 资源（assets/models、assets/env）是否仍在下载（流式 fetch 进度 + Resource Timing） ---------- */
+  var netWatch = { inflight: 0, lastActivity: 0, supported: false };
+  function isAmpAssetUrl(u) {
+    return typeof u === "string" && /(?:^|\/)assets\/(?:models|env)\//.test(u);
+  }
+  (function () {
     try {
-      ampApi.mount(canvas, {
+      if (typeof window.fetch === "function") {
+        var origFetch = window.fetch;
+        window.fetch = function (input, init) {
+          var u = (typeof input === "string") ? input : ((input && input.url) || "");
+          if (!isAmpAssetUrl(u)) return origFetch.apply(this, arguments);
+          netWatch.supported = true;
+          netWatch.inflight++;
+          netWatch.lastActivity = performance.now();
+          var settled = false;
+          function done() {
+            if (settled) return;
+            settled = true;
+            netWatch.inflight = Math.max(0, netWatch.inflight - 1);
+            netWatch.lastActivity = performance.now();
+          }
+          var p;
+          try { p = origFetch.apply(this, arguments); } catch (e) { done(); throw e; }
+          return p.then(function (res) {
+            try {
+              var body = res && res.body;
+              if (body && typeof body.getReader === "function" && typeof ReadableStream === "function" && typeof Response === "function") {
+                var reader = body.getReader();
+                var stream = new ReadableStream({
+                  pull: function (ctrl) {
+                    return reader.read().then(function (r) {
+                      if (r.done) { done(); ctrl.close(); return; }
+                      netWatch.lastActivity = performance.now();
+                      ctrl.enqueue(r.value);
+                    }, function (err) { done(); ctrl.error(err); });
+                  },
+                  cancel: function (reason) { done(); try { return reader.cancel(reason); } catch (e) {} }
+                });
+                return new Response(stream, { status: res.status, statusText: res.statusText, headers: res.headers });
+              }
+            } catch (e) {}
+            done();
+            return res;
+          }, function (err) { done(); throw err; });
+        };
+      }
+      if (window.PerformanceObserver) {
+        try {
+          new PerformanceObserver(function (list) {
+            var es = list.getEntries();
+            for (var i = 0; i < es.length; i++) {
+              if (isAmpAssetUrl(es[i].name)) { netWatch.supported = true; netWatch.lastActivity = performance.now(); }
+            }
+          }).observe({ type: "resource", buffered: false });
+        } catch (e) {}
+      }
+    } catch (e) {}
+  })();
+  function ampNetBusy() {
+    if (navigator.onLine === false) return false;
+    if (netWatch.inflight > 0) return true;
+    return !!netWatch.lastActivity && (performance.now() - netWatch.lastActivity) < 8000;
+  }
+
+  function armAmpTimeout() {
+    if (failTimer) { clearTimeout(failTimer); failTimer = 0; }
+    failTimer = setTimeout(onAmpDeadline, AMP_BASE_TIMEOUT);
+  }
+  function onAmpDeadline() {
+    failTimer = 0;
+    if (ampReady || ampFailed) return;
+    var now = performance.now();
+    if (ampNetBusy() && (now - ampStartAt) < AMP_MAX_WAIT) {
+      /* 首屏静帧已展示：资源仍在传输就续期，避免弱网把正在下载的 3D 直接判成降级 */
+      var wait = Math.min(AMP_EXTEND_STEP, Math.max(1000, ampStartAt + AMP_MAX_WAIT - now));
+      failTimer = setTimeout(onAmpDeadline, wait);
+      return;
+    }
+    markError();
+  }
+
+  function pollAmp() {
+    if (ampReady || ampFailed) {
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = 0; }
+      return;
+    }
+    var api = window.AmpAnim || ampApi;
+    if (!api) return;
+    if (api.error) { if (pollTimer) { clearInterval(pollTimer); pollTimer = 0; } handleAmpError(); return; }
+    if (api.ready) markReady();
+  }
+
+  function canRetryAmp(msg) {
+    if (ampAttempts >= AMP_MAX_ATTEMPTS) return false;
+    if (forceFallback || navigator.onLine === false) return false;
+    /* 已经等了 30s 以上才失败，说明网速本身撑不住整包资源，再重挂一遍只会拖更久 */
+    if (ampStartAt && (performance.now() - ampStartAt) > 30000) return false;
+    if (/40[134]|not found|unsupported|webgl|context|timeout|abort/i.test(msg || "")) return false;
+    return true;
+  }
+
+  /* 失败处理：网络类偶发失败（强网/弱网）保留静帧并重挂一次；硬错误（404 / WebGL 不可用）直接降级 */
+  function handleAmpError(err) {
+    if (ampReady || ampFailed || retryTimer) return;
+    var api = window.AmpAnim || ampApi;
+    var msg = String((err && err.message) || (api && api.error) || "");
+    if (msg) { try { console.warn("[Juke] AmpAnim:", msg); } catch (e) {} }
+    if (canRetryAmp(msg)) {
+      if (failTimer) { clearTimeout(failTimer); failTimer = 0; }
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = 0; }
+      if (statusText) statusText.textContent = "正在重试加载 3D";
+      if (api) { try { api.error = null; } catch (e) {} }
+      retryTimer = setTimeout(function () {
+        retryTimer = 0;
+        if (ampReady || ampFailed) return;
+        startAmpMount();
+      }, 1500);
+      return;
+    }
+    markError();
+  }
+
+  function startAmpMount() {
+    if (!allow3D || ampReady || ampFailed) return;
+    var api = window.AmpAnim;
+    if (!api || typeof api.mount !== "function") { markError(); return; }
+    ampStarted = true;
+    ampAttempts++;
+    if (!ampStartAt) ampStartAt = performance.now();
+    try { api.error = null; } catch (e) {}
+    try {
+      api.mount(canvas, {
         url: "assets/models/amp_anim.glb",
         env: "assets/env/studio_small_08_1k.hdr",
         onReady: markReady,
-        onError: markError
+        onError: handleAmpError
       });
-      failTimer = setTimeout(function () {
-        if (!ampReady && !ampFailed) markError();
-      }, 15000);
-      pollTimer = setInterval(function () {
-        if (ampReady || ampFailed) { clearInterval(pollTimer); pollTimer = 0; return; }
-        var api = window.AmpAnim || ampApi;
-        if (!api) return;
-        if (api.error) { clearInterval(pollTimer); pollTimer = 0; markError(); return; }
-        if (api.ready) { clearInterval(pollTimer); pollTimer = 0; markReady(); }
-      }, 250);
+      armAmpTimeout();
+      if (!pollTimer) pollTimer = setInterval(pollAmp, 250);
     } catch (err) {
-      markError();
+      handleAmpError(err);
     }
-  } else {
-    markError();
   }
+
+  /* amp-anim.js 走 defer：内联脚本先跑，等脚本 load 完成再挂载，脚本未就绪不会误判成降级 */
+  function bootAmp() {
+    if (!allow3D) { markError(); return; }
+    if (window.AmpAnim && typeof window.AmpAnim.mount === "function") { startAmpMount(); return; }
+    var sc = document.getElementById("ampScript");
+    if (!sc) { markError(); return; }
+    sc.addEventListener("load", function () {
+      if (!ampStarted && !ampReady && !ampFailed) startAmpMount();
+    }, { once: true });
+    sc.addEventListener("error", function () {
+      if (!ampReady && !ampFailed) markError();
+    }, { once: true });
+  }
+
+  window.addEventListener("ampanim-ready", markReady);
+  window.addEventListener("ampanim-error", function () { handleAmpError(); });
+  window.addEventListener("offline", function () {
+    if (!ampReady && !ampFailed) markError();
+  });
+  bootAmp();
 
   function drawFrame(frame) {
     if (!ampReady) return;
@@ -1791,8 +1982,8 @@ html[data-demo="floor"] .scene-listen .demo-window iframe{width:840px!important;
     var stageTop = stage.offsetTop;
     if (target === "top") scrollToY(stageTop);
     else if (target === "start") scrollToY(stageTop + range * 0.44);
-    else if (target === "idea") scrollToY(stageTop + range * 0.46);
-    else if (target === "listen") scrollToY(stageTop + range * 0.92);
+    else if (target === "idea") { ensureStill("idea"); scrollToY(stageTop + range * 0.46); }
+    else if (target === "listen") { loadDemo(); ensureStill("listen"); scrollToY(stageTop + range * 0.92); }
     else if (target === "mechanism" || target === "scenes" || target === "download") {
       var sec = document.getElementById(target);
       if (sec) scrollToY(sec.getBoundingClientRect().top + window.pageYOffset);
@@ -1933,7 +2124,7 @@ html[data-demo="floor"] .scene-listen .demo-window iframe{width:840px!important;
       }, { passive: false });
     } catch (e) {}
   }
-  if (demoFrame) demoFrame.addEventListener("load", bindDemoScroll);
+  /* iframe 的 load 监听在 loadDemo() 里挂（赋 src 后才加载），加载完成由 onDemoLoaded → bindDemoScroll 绑定轮子/主题 */
   setTimeout(fitDemo, 300);
 
   /* ---------- 调试 / 验收钩子：?p=0.5 定位到舞台进度，window.__jukeStage 可编程控制 ---------- */

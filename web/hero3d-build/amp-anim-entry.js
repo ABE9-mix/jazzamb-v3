@@ -15,8 +15,13 @@
      运行时按逐帧 LUT 在相邻两套间混合（还原 1..96 的灯光动画），用无光照材质直通显示
      （合成 pass 跳过 ACES，只做曝光 + sRGB 编码），等效关闭自建 PBR 灯组。
      · 渐进加载：首屏只加载 manifest/uv + 当前帧必需套件（frame 1 → a 套）+ GLB，不请求 HDRI、
-       不建 PBR 灯组/阴影贴图；ready 出首帧后其余套件以 4 并发在后台空闲时段加载并预上传，
+       不建 PBR 灯组/阴影贴图；ready 出首帧后其余套件按网络分档后台加载并预上传：
+       强网（4g/未知）4 并发补齐全部；3g 2 并发；弱网（2g/slow-2g/saveData/低 downlink）
+       不主动跑后台，只按当前帧窗口（当前套 + 下一套）1 并发预取，setFrame/scrub 进入新区间再取。
        到达后自动合并替换；未加载套件按中心帧距离用最近已加载套替代（权重不变，等价归一到可用套）。
+       贴图为 WebP（q90，原 JPG 已由 scripts/perfassets_bake_webp.py 转换并改写 bake_index.json）。
+     · 加载容错：GLB / bake manifest / uv / HDRI 走带超时的小退避重试（2 次，5xx/网络错误/超时），
+       烘焙贴图首屏重试 2 次、后台重试 1 次；耗尽后后台贴图按缺套顶替，首屏全失败才退回 PBR。
      · 贴图各向异性 8x（min(8, maxAnisotropy)）+ 三线性 mipmap，保证低俯角首屏清晰。
      · 自适应 DPR：连续 3 帧渲染耗时超预算（同步 >48ms 或 rAF 出帧间隔 >46ms）时按
        2.0→1.5→1.25→1.0 阶梯降一档并重绘；正常机器不触发，opts.dpr 显式指定时默认不启用。
@@ -41,7 +46,15 @@ const DEFAULT_ENV = 'assets/env/studio_small_08_1k.hdr';
 
 /* 首次加载 / 渐进加载 / 自适应清晰度 */
 const BAKE_FIRST_CONCURRENCY = 8;    // 首屏必需套件：8 并发，尽快出首帧
-const BAKE_BG_CONCURRENCY = 4;       // 其余套件：ready 后后台 4 并发渐进加载（不抢首屏带宽）
+const BAKE_BG_CONCURRENCY = 4;       // 强网：其余套件 ready 后后台 4 并发渐进加载（不抢首屏带宽）
+const BAKE_BG_CONCURRENCY_MED = 2;   // 中等网络（3g / downlink 1.5–5Mbps）：降并发，仍按序补齐
+const BAKE_BG_CONCURRENCY_WEAK = 1;  // 弱网（2g/slow-2g / saveData / downlink<1.5）：暂停后台，只按当前帧窗口预取
+/* 资源请求重试（GitHub Pages 偶发 5xx / 断流 / 超时）：首屏关键资源 2 次退避重试，不因一次失败直接降级 */
+const LOAD_RETRY_MAX = 2;
+const LOAD_RETRY_DELAYS = [250, 750];
+const LOAD_TIMEOUT_MS = 15000;
+const GLB_TIMEOUT_MS = 25000;
+const TEX_RETRY_BG = 1;              // 后台烘焙贴图：失败重试 1 次，仍失败才按缺套顶替
 const ADAPTIVE_SLOW_MS = 48;         // renderNow 同步耗时超过该值记一次慢帧
 const ADAPTIVE_PAINT_SLOW_MS = 46;   // rAF 实际出帧间隔超过该值记一次慢帧（≈20fps 以下）
 const ADAPTIVE_PAINT_FAST_MS = 30;   // 低于该值清零（30Hz 显示器 33ms 不会误触发）
@@ -320,6 +333,79 @@ function fail(ctx, opts, err) {
 }
 
 /* ==========================================================================
+   加载容错（GitHub Pages 偶发 5xx / 连接重置 / 超时）：小退避重试，不因单次失败永久降级
+   ========================================================================== */
+function retryWait(attempt) {
+  const ms = LOAD_RETRY_DELAYS[Math.min(Math.max(0, attempt - 1), LOAD_RETRY_DELAYS.length - 1)];
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isRetryableStatus(status) {
+  return status === 408 || status === 425 || status === 429 || status === 500 || status === 502 || status === 503 || status === 504;
+}
+
+/* fetch + 超时 + 对 5xx/网络错误/超时做退避重试；404/403 等永久错误立即失败。
+   as: 'json' | 'arrayBuffer' */
+async function fetchWithRetry(url, opts) {
+  opts = opts || {};
+  const retries = opts.retries != null ? opts.retries : LOAD_RETRY_MAX;
+  const timeoutMs = opts.timeoutMs || LOAD_TIMEOUT_MS;
+  const label = opts.label || 'resource';
+  const as = opts.as || 'json';
+  let lastErr = null;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    if (attempt > 0) await retryWait(attempt);
+    const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    let timer = 0;
+    if (ctrl) timer = setTimeout(() => { try { ctrl.abort(); } catch (_) {} }, timeoutMs);
+    try {
+      const res = await fetch(url, ctrl ? { signal: ctrl.signal } : undefined);
+      if (!res.ok) {
+        const err = new Error(label + ' HTTP ' + res.status);
+        err.status = res.status;
+        if (!isRetryableStatus(res.status)) { err.permanent = true; throw err; }
+        lastErr = err;
+      } else {
+        if (as === 'arrayBuffer') return await res.arrayBuffer();
+        return await res.json();
+      }
+    } catch (err) {
+      if (err && err.permanent) throw err;
+      lastErr = err && err.name === 'AbortError' ? new Error(label + ' timeout') : err;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+  throw lastErr || new Error(label + ' failed');
+}
+
+/* GLB：先带超时/重试取回 ArrayBuffer，再交给 GLTFLoader 解析（不重复发请求） */
+async function loadGltfResilient(loader, url) {
+  const abs = new URL(url, window.location.href).href;
+  const basePath = abs.slice(0, abs.lastIndexOf('/') + 1);
+  const buf = await fetchWithRetry(abs, {
+    as: 'arrayBuffer', label: 'amp_anim.glb', retries: LOAD_RETRY_MAX, timeoutMs: GLB_TIMEOUT_MS,
+  });
+  if (typeof loader.parseAsync === 'function') return await loader.parseAsync(buf, basePath);
+  return await new Promise((resolve, reject) => loader.parse(buf, basePath, resolve, reject));
+}
+
+/* 通用 loader.loadAsync 重试（降级路径 HDRI 等） */
+async function loadWithRetry(loader, url, label, retries) {
+  const n = retries != null ? retries : LOAD_RETRY_MAX;
+  let lastErr = null;
+  for (let attempt = 0; attempt <= n; attempt++) {
+    if (attempt > 0) await retryWait(attempt);
+    try {
+      return await loader.loadAsync(url);
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr || new Error(label + ' failed');
+}
+
+/* ==========================================================================
    启动：渲染器 / 场景 → GLB + 烘焙首屏套件并行 → 搭场景 → 预热 → 首帧 → ready
    · 烘焙主路径：只加载 manifest/uv + 首屏所需套件（frame 1 → a 套）+ GLB；
      不请求 HDRI、不做 PMREM、不建 PBR 灯组、不开阴影贴图；其余套件 ready 后后台低并发渐进加载。
@@ -408,13 +494,13 @@ async function boot(ctx) {
   /* 明确关闭烘焙时，HDRI 仍与 GLB 并行（保持旧降级路径的加载速度） */
   let hdrPromise = null;
   if (!bakeWanted) {
-    hdrPromise = hdrLoader.loadAsync(envUrl);
+    hdrPromise = loadWithRetry(hdrLoader, envUrl, 'env.hdr');
     hdrPromise.catch(() => { /* 错误在下面 await 时处理，避免未处理拒绝 */ });
   }
 
   let gltf, bake, hdr = null;
   try {
-    const [g, b] = await Promise.all([gltfLoader.loadAsync(url), bakeTask]);
+    const [g, b] = await Promise.all([loadGltfResilient(gltfLoader, url), bakeTask]);
     gltf = g;
     bake = b;
   } catch (err) {
@@ -438,7 +524,7 @@ async function boot(ctx) {
 
     /* ---------------- HDRI → PMREM 环境反射（仅降级路径） ---------------- */
     try {
-      hdr = hdrPromise ? await hdrPromise : await hdrLoader.loadAsync(envUrl);
+      hdr = hdrPromise ? await hdrPromise : await loadWithRetry(hdrLoader, envUrl, 'env.hdr');
     } catch (err) {
       fail(ctx, opts, err);
       return;
@@ -573,7 +659,12 @@ function bakeStats(ctx) {
     baseDpr: resolveBaseDpr(ctx),
     adaptiveDrops: ctx.adaptive ? ctx.adaptive.drops.slice() : [],
     sets: bk && bk.sets ? bk.sets.map((s) => ({ name: s.name, status: s.status, textures: s.textures.size, floor: !!s.floorTex, failed: s.failed })) : [],
-    bg: bk ? { total: bk._bgTotal, done: bk._bgDone, allLoaded: !!bk._bgAllLoaded, concurrency: BAKE_BG_CONCURRENCY } : null,
+    bg: bk ? {
+      total: bk._bgTotal, done: bk._bgDone, allLoaded: !!bk._bgAllLoaded,
+      concurrency: bk._bgConcurrency || BAKE_BG_CONCURRENCY,
+      tier: bk._bgTier || null, onDemand: !!bk._bgOnDemand,
+      queued: bk._bgQueue ? bk._bgQueue.length : 0,
+    } : null,
     perf: ctx.perf ? Object.assign({}, ctx.perf.marks) : null,
   };
 }
@@ -899,7 +990,7 @@ function resolveAssetBase(url, opts, sub, optKey) {
 /* ==========================================================================
    Cycles 全光照 VDTM 烘焙接入（主路径）
    --------------------------------------------------------------------------
-   · 资源：<glb 目录>/bake/bake_index.json + bake_uv.bin + <set>/bake_Material_XX.jpg
+   · 资源：<glb 目录>/bake/bake_index.json + bake_uv.bin + <set>/bake_Material_XX.webp
      （opts.bake === false 关闭；opts.bakeBase 可覆盖目录）。
    · 贴图是 Cycles 渲染的 AgX sRGB 显示值，RGB 三通道；UV 布局为 AOBake（与 ao/ao_uv.bin 相同），
      运行时挂到 uv1，texture.channel = 1 + flipY = false 采样，原 TEXCOORD_0 不动。
@@ -994,22 +1085,38 @@ function bakeNearestAvailSlot(bake, si) {
 
 async function fetchBakeBundle(base) {
   const baseUrl = new URL(base, window.location.href);
-  const res = await fetch(new URL('bake_index.json', baseUrl).href);
-  if (!res.ok) throw new Error('bake_index.json HTTP ' + res.status);
-  const manifest = await res.json();
-  const uvRes = await fetch(new URL(manifest.uvBin || 'bake_uv.bin', baseUrl).href);
-  if (!uvRes.ok) throw new Error('bake_uv.bin HTTP ' + uvRes.status);
-  const uv = new Float32Array(await uvRes.arrayBuffer());
-  return { manifest: manifest, uv: uv, baseUrl: baseUrl };
+  const manifest = await fetchWithRetry(new URL('bake_index.json', baseUrl).href, {
+    as: 'json', label: 'bake_index.json', retries: LOAD_RETRY_MAX,
+  });
+  const uvBuf = await fetchWithRetry(new URL(manifest.uvBin || 'bake_uv.bin', baseUrl).href, {
+    as: 'arrayBuffer', label: 'bake_uv.bin', retries: LOAD_RETRY_MAX,
+  });
+  return { manifest: manifest, uv: new Float32Array(uvBuf), baseUrl: baseUrl };
+}
+
+/* 单张烘焙贴图：网络/解码失败按 retries 退避重试（首屏 2 次，后台 1 次） */
+async function loadBakeTexture(bake, url, retries) {
+  let lastErr = null;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    if (attempt > 0) await retryWait(attempt);
+    if (bake._disposed || (bake._ctx && bake._ctx.disposed)) return null;
+    try {
+      return await bake._loader.loadAsync(url);
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr || new Error('bake texture failed');
 }
 
 /* 单张贴图加载 + 合并进对应套件（不抛错；失败只告警，套件内其余贴图照常） */
-async function loadAndMergeBakeJob(bake, job, preUpload) {
+async function loadAndMergeBakeJob(bake, job, preUpload, retries) {
   const s = bake.sets[job.si];
   if (!s || s.attempted.has(job.name)) return false;
   let tex = null;
   try {
-    const raw = await bake._loader.loadAsync(job.url);
+    const raw = await loadBakeTexture(bake, job.url, retries != null ? retries : TEX_RETRY_BG);
+    if (!raw) return false;
     if (bake._disposed || (bake._ctx && bake._ctx.disposed)) {
       if (raw && raw.dispose) raw.dispose();
       return false;
@@ -1041,7 +1148,7 @@ async function loadAndMergeBakeJob(bake, job, preUpload) {
 }
 
 /* 固定并发跑一批任务（首屏必需套件用） */
-async function runBakeJobs(bake, jobs, concurrency, preUpload) {
+async function runBakeJobs(bake, jobs, concurrency, preUpload, retries) {
   let idx = 0;
   const n = Math.min(concurrency, jobs.length);
   const workers = [];
@@ -1050,14 +1157,14 @@ async function runBakeJobs(bake, jobs, concurrency, preUpload) {
       while (idx < jobs.length) {
         if (bake._disposed) return;
         const job = jobs[idx++];
-        await loadAndMergeBakeJob(bake, job, preUpload);
+        await loadAndMergeBakeJob(bake, job, preUpload, retries);
       }
     })());
   }
   await Promise.all(workers);
 }
 
-/* 首屏只加载 manifest/uv + 当前帧必需的套件（frame 1 → a 套，约 400KB / 35 张）；其余套件后台渐进 */
+/* 首屏只加载 manifest/uv + 当前帧必需的套件（frame 1 → a 套，WebP 约 300KB / 35 张）；其余套件后台渐进 */
 async function loadBakeAssets(base, loadOpts) {
   loadOpts = loadOpts || {};
   const bundle = await fetchBakeBundle(base);
@@ -1149,6 +1256,10 @@ async function loadBakeAssets(base, loadOpts) {
     _bgLeftBySet: [],
     _bgFinishedSets: new Set(),
     _bgAllLoaded: false,
+    _bgTier: null,
+    _bgOnDemand: false,
+    _bgConcurrency: BAKE_BG_CONCURRENCY,
+    _netHandler: null,
     initialSets: [],
   };
 
@@ -1160,7 +1271,7 @@ async function loadBakeAssets(base, loadOpts) {
   for (const si of need) {
     for (const job of sets[si].jobs) initJobs.push({ si: si, name: job.name, kind: job.kind, url: job.url });
   }
-  await runBakeJobs(bake, initJobs, BAKE_FIRST_CONCURRENCY, false);
+  await runBakeJobs(bake, initJobs, BAKE_FIRST_CONCURRENCY, false, LOAD_RETRY_MAX);
   for (const si of need) {
     const s = sets[si];
     s.status = s.textures.size > 0 ? 'ready' : 'failed';
@@ -1173,13 +1284,58 @@ async function loadBakeAssets(base, loadOpts) {
   return bake;
 }
 
-/* ---------------- 后台渐进加载：ready 后低并发把其余套件补齐并合并 ---------------- */
+/* ---------------- 后台渐进加载：ready 后按网络分档补齐其余套件并合并 ----------------
+   · 强网（默认 / 4g / 未知）：保持原策略 —— 4 并发后台补齐全部剩余套件
+   · 中等（3g / downlink 1.5–5Mbps）：2 并发后台补齐
+   · 弱网（2g / slow-2g / saveData / downlink < 1.5Mbps）：不主动跑后台，只按当前帧窗口
+     （当前帧必需套件 + 下一套）1 并发预取；setFrame/scrub 进入新的帧区间时再预取下一套 */
+function detectNetTier() {
+  let c = null;
+  try { c = navigator && navigator.connection; } catch (_) { c = null; }
+  if (!c) return 'strong';
+  if (c.saveData) return 'weak';
+  if (c.effectiveType === 'slow-2g' || c.effectiveType === '2g') return 'weak';
+  const dl = Number(c.downlink);
+  const hasDl = isFinite(dl) && dl > 0;
+  if (c.effectiveType === '3g') return hasDl && dl < 0.5 ? 'weak' : 'medium';
+  if (c.effectiveType === '4g') {
+    if (hasDl && dl < 0.5) return 'weak';
+    if (hasDl && dl < 1.0) return 'medium';
+    return 'strong';                      // 桌面默认估算值（headless 约 1.65）保持原策略
+  }
+  if (hasDl && dl < 1.0) return 'weak';
+  if (hasDl && dl < 3.0) return 'medium';
+  return 'strong';
+}
+
+function applyBakeNetPolicy(bake) {
+  if (!bake) return;
+  const tier = detectNetTier();
+  bake._bgTier = tier;
+  bake._bgOnDemand = tier === 'weak';
+  bake._bgConcurrency = tier === 'strong' ? BAKE_BG_CONCURRENCY
+    : (tier === 'medium' ? BAKE_BG_CONCURRENCY_MED : BAKE_BG_CONCURRENCY_WEAK);
+}
+
+/* 弱网按需窗口：当前帧必需套件 + 紧邻的下一套（沿动画前进方向提前预取一套） */
+function bakeWeakWindow(bake, frame) {
+  const need = bakeRequiredSets(bake, frame);
+  const maxSet = bake.sets.length - 1;
+  let last = 0;
+  for (let i = 0; i < need.length; i++) { if (need[i] > last) last = need[i]; }
+  const out = need.slice();
+  const next = Math.min(maxSet, last + 1);
+  if (out.indexOf(next) < 0) out.push(next);
+  return out;
+}
+
 function startBakeBackground(ctx) {
   const bake = ctx.bake;
   if (!bake || bake._disposed || bake._bgStarted) return;
   bake._bgStarted = true;
   bake._ctx = ctx;
   bake._renderer = bake._renderer || ctx.renderer;
+  applyBakeNetPolicy(bake);
   const queue = [];
   const leftBySet = [];
   for (let si = 0; si < bake.sets.length; si++) {
@@ -1203,6 +1359,19 @@ function startBakeBackground(ctx) {
   bake._bgAllLoaded = queue.length === 0;
   /* 当前停在别的帧（ready 前页面已 setFrame）时，优先加载该帧需要的套件 */
   prioritizeBakeSetsForFrame(ctx, ctx.frame);
+  /* 网络类型变化（如 WiFi→蜂窝）时重新分档并唤醒泵 */
+  try {
+    const navConn = navigator && navigator.connection;
+    if (navConn && typeof navConn.addEventListener === 'function') {
+      bake._netHandler = () => {
+        if (bake._disposed || ctx.disposed) return;
+        const prev = bake._bgTier + ':' + bake._bgConcurrency;
+        applyBakeNetPolicy(bake);
+        if (prev !== bake._bgTier + ':' + bake._bgConcurrency) scheduleBakePump(ctx, 80);
+      };
+      navConn.addEventListener('change', bake._netHandler);
+    }
+  } catch (_) { /* 无 connection 事件的环境忽略 */ }
   if (!bake._bgAllLoaded) scheduleBakePump(ctx, 160);
 }
 
@@ -1223,13 +1392,25 @@ function scheduleBakePump(ctx, timeout) {
 
 function pumpBakeBg(ctx) {
   const bake = ctx.bake;
-  if (!bake || bake._disposed || ctx.disposed || bake._bgAllLoaded) return;
-  while (bake._bgActive < BAKE_BG_CONCURRENCY && bake._bgQueue.length) {
-    const job = bake._bgQueue.shift();
+  if (!bake || !bake._bgQueue || bake._disposed || ctx.disposed || bake._bgAllLoaded) return;
+  const limit = bake._bgConcurrency || BAKE_BG_CONCURRENCY;
+  const windowSets = bake._bgOnDemand ? bakeWeakWindow(bake, ctx.frame) : null;
+  while (bake._bgActive < limit && bake._bgQueue.length) {
+    let job = null;
+    if (windowSets) {
+      let pick = -1;
+      for (let i = 0; i < bake._bgQueue.length; i++) {
+        if (windowSets.indexOf(bake._bgQueue[i].si) >= 0) { pick = i; break; }
+      }
+      if (pick < 0) break;          // 弱网：当前窗口已取完，等 setFrame 接近下一区间再取
+      job = bake._bgQueue.splice(pick, 1)[0];
+    } else {
+      job = bake._bgQueue.shift();
+    }
     const s = bake.sets[job.si];
     if (!s || s.status !== 'pending' || s.attempted.has(job.name)) continue;
     bake._bgActive++;
-    loadAndMergeBakeJob(bake, job, true).then(() => {
+    loadAndMergeBakeJob(bake, job, true, TEX_RETRY_BG).then(() => {
       if (bake._disposed || ctx.disposed) return;
       bake._bgActive--;
       bake._bgDone++;
@@ -1303,14 +1484,25 @@ function prioritizeBakeSetsForFrame(ctx, frame) {
   for (const job of q) {
     if (wanted.indexOf(job.si) >= 0) head.push(job); else rest.push(job);
   }
-  if (head.length === q.length) return;   // 已经在最前
+  if (head.length === q.length) {
+    /* 顺序没变；弱网下若之前因窗口外暂停，也要唤醒泵把当前帧套件取回来 */
+    if (bake._bgOnDemand && ctx.ready) scheduleBakePump(ctx, 20);
+    return;
+  }
   bake._bgQueue = head.concat(rest);
+  if (bake._bgOnDemand && ctx.ready) scheduleBakePump(ctx, 20);
 }
 
 function disposeBakeAssets(bake) {
   if (!bake) return;
   bake._disposed = true;
   if (bake._bgQueue) bake._bgQueue.length = 0;
+  try {
+    if (bake._netHandler && navigator && navigator.connection && navigator.connection.removeEventListener) {
+      navigator.connection.removeEventListener('change', bake._netHandler);
+    }
+  } catch (_) { /* ignore */ }
+  bake._netHandler = null;
   const seen = new Set();
   const kill = (t) => { if (t && !seen.has(t)) { seen.add(t); t.dispose(); } };
   if (bake.sets) {
@@ -1446,7 +1638,7 @@ function setupBakeFloor(ctx) {
 /* ==========================================================================
    Cycles 烘焙 AO 接入（降级路径）
    --------------------------------------------------------------------------
-   · 资源：<glb 目录>/ao/ao_index.json + ao_uv.bin + ao_Material_XX.jpg（可选 opts.aoBase 覆盖，
+   · 资源：<glb 目录>/ao/ao_index.json + ao_uv.bin + ao_Material_XX.webp（可选 opts.aoBase 覆盖，
      opts.ao === false 关闭）。
    · 原 GLB 的 TEXCOORD_0 是重叠投影 UV，不能直接烘 AO；Blender 端对每个 mesh 焊接顶点后
      Smart UV Project 出一套 AO 专用 UV，按 GLB 顶点顺序写进 ao_uv.bin（glTF 约定，v 向下）。
@@ -1458,12 +1650,13 @@ function setupBakeFloor(ctx) {
    ========================================================================== */
 async function loadAoAssets(base) {
   const baseUrl = new URL(base, window.location.href);
-  const res = await fetch(new URL('ao_index.json', baseUrl).href);
-  if (!res.ok) throw new Error('ao_index.json HTTP ' + res.status);
-  const manifest = await res.json();
-  const uvRes = await fetch(new URL(manifest.uvBin || 'ao_uv.bin', baseUrl).href);
-  if (!uvRes.ok) throw new Error('ao_uv.bin HTTP ' + uvRes.status);
-  const uv = new Float32Array(await uvRes.arrayBuffer());
+  const manifest = await fetchWithRetry(new URL('ao_index.json', baseUrl).href, {
+    as: 'json', label: 'ao_index.json', retries: LOAD_RETRY_MAX,
+  });
+  const uvBuf = await fetchWithRetry(new URL(manifest.uvBin || 'ao_uv.bin', baseUrl).href, {
+    as: 'arrayBuffer', label: 'ao_uv.bin', retries: LOAD_RETRY_MAX,
+  });
+  const uv = new Float32Array(uvBuf);
 
   const materials = manifest.materials || {};
   const names = Object.keys(materials);
@@ -1473,7 +1666,7 @@ async function loadAoAssets(base) {
     const rec = materials[name];
     if (!rec || !rec.tex) return null;
     try {
-      const tex = await loader.loadAsync(new URL(rec.tex, baseUrl).href);
+      const tex = await loadWithRetry(loader, new URL(rec.tex, baseUrl).href, 'ao ' + name, 1);
       tex.name = 'amp_ao_' + name;
       tex.flipY = false;                     // 侧车 UV 为 glTF 约定（v 向下），与 TEXCOORD_0 一致
       tex.channel = 1;                       // 采样 uv1
