@@ -1392,6 +1392,21 @@ html[data-demo="floor"] .scene-listen .demo-window iframe{width:840px!important;
     try { demoFrame.contentWindow.postMessage({ type: "juke-theme", theme: "dark" }, "*"); demoThemeSent = true; } catch (e) {}
   }
 
+  /* 离开 03（或标签页隐藏）时暂停 demo 播放，避免音频一直响；再进来不自动恢复，由用户点播放 */
+  function pauseDemoAudio() {
+    if (!demoFrame || !demoFrame.contentWindow) return;
+    try {
+      var w = demoFrame.contentWindow;
+      var jd = w.__jukeDemo;
+      if (!jd || !jd.running) return;
+      var d = w.document;
+      var btn = d && d.getElementById("btnPlay");
+      if (btn) { btn.click(); return; }
+      var a = d && d.getElementById("demoAudio");
+      if (a && !a.paused) a.pause();
+    } catch (e) {}
+  }
+
   function setScene(name) {
     if (name === activeScene) return;
     activeScene = name;
@@ -1402,6 +1417,7 @@ html[data-demo="floor"] .scene-listen .demo-window iframe{width:840px!important;
       if (el) el.setAttribute("aria-hidden", key === name ? "false" : "true");
     });
     if (name === "listen" && !demoThemeSent) sendDemoTheme();
+    if (name !== "listen") pauseDemoAudio();
   }
 
   function applyUi(p) {
@@ -1579,6 +1595,7 @@ html[data-demo="floor"] .scene-listen .demo-window iframe{width:840px!important;
     var range = getRange();
     var rect = stage.getBoundingClientRect();
     var inStage = rect.bottom > 0 && rect.top < window.innerHeight;
+    if (!inStage) pauseDemoAudio();
     var p = clamp(-rect.top / range, 0, 1);
     currentP = p;
     applyUi(p);
@@ -1615,6 +1632,7 @@ html[data-demo="floor"] .scene-listen .demo-window iframe{width:840px!important;
 
   window.addEventListener("scroll", schedule, { passive: true });
   window.addEventListener("resize", schedule, { passive: true });
+  document.addEventListener("visibilitychange", function () { if (document.hidden) pauseDemoAudio(); });
   window.addEventListener("load", schedule);
   document.addEventListener("visibilitychange", function () { if (!document.hidden) schedule(); });
 
