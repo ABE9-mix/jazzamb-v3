@@ -939,95 +939,50 @@ html[data-demo="floor"] .scene-listen .demo-window iframe{width:840px!important;
   .scenes-bg-shade{background:linear-gradient(180deg,rgba(8,10,14,.93) 0%,rgba(8,10,14,.80) 34%,rgba(8,10,14,.72) 100%)}
 }
 
-/* ---------- 启动屏：等 01 封面 + 02 理念 的烘焙贴图就绪前锁住滚动（渐变波浪 + 巨字 slogan） ---------- */
+/* ---------- 启动屏：白色单行大标题；背景 = FLOW 渐变（配方 Untitled blend，canvas 2D 移植） ---------- */
 html.boot-lock{overflow:hidden}
 html.boot-lock body > :not(.boot-screen){visibility:hidden}
 .boot-screen{
-  --boot-progress:0;
   position:fixed;inset:0;z-index:95;overflow:hidden;isolation:isolate;
-  display:flex;flex-direction:column;justify-content:space-between;
-  padding:clamp(18px,2.2vw,32px) clamp(20px,3.2vw,48px);
-  background:radial-gradient(120% 90% at 50% 42%,var(--md-surface-container-low) 0%,var(--md-surface) 48%,var(--md-surface-container-lowest) 100%);
+  display:flex;align-items:center;justify-content:center;
+  padding:0 clamp(16px,3vw,40px);
+  background:#14181F;
   color:var(--md-on-surface);
   opacity:1;visibility:visible;
-  transition:opacity .65s var(--ease) .3s,visibility 0s linear 1s;
+  transition:opacity .6s var(--ease) .25s,visibility 0s linear .85s;
 }
 .boot-screen.is-done{opacity:0;visibility:hidden;pointer-events:none}
-.boot-glow{position:absolute;inset:-30%;z-index:0;pointer-events:none;
-  background:
-    radial-gradient(34% 40% at 24% 68%,rgba(232,163,61,.22) 0%,rgba(232,163,61,0) 70%),
-    radial-gradient(30% 36% at 78% 30%,rgba(242,182,92,.14) 0%,rgba(242,182,92,0) 72%),
-    radial-gradient(42% 42% at 56% 88%,rgba(74,52,21,.60) 0%,rgba(74,52,21,0) 70%);
-  animation:bootGlowIn 1.4s ease backwards,bootGlowDrift 18s ease-in-out 1.4s infinite alternate;
-  transition:opacity .8s ease .1s;
-  filter:brightness(calc(.86 + .22 * var(--boot-progress)));
+.boot-flow{position:absolute;inset:0;z-index:0;width:100%;height:100%;display:block}
+.boot-screen::after{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;
+  background:radial-gradient(ellipse 78% 68% at 50% 52%,rgba(5,7,10,.50) 0%,rgba(5,7,10,.26) 55%,rgba(5,7,10,0) 100%)}
+.boot-slogan{
+  position:relative;z-index:2;margin:0;text-align:center;white-space:nowrap;
+  font-family:var(--font);font-size:clamp(26px,8.4vw,120px);line-height:1.05;font-weight:800;letter-spacing:-.04em;
+  color:var(--md-on-surface);
+  text-shadow:0 2px 34px rgba(0,0,0,.45);
+  animation:bootSloganIn .9s cubic-bezier(.16,1,.3,1) .08s backwards;
+  transition:opacity .5s ease .05s,transform .8s var(--ease),letter-spacing .8s var(--ease);
 }
-.boot-screen.is-done .boot-glow{opacity:0}
-@keyframes bootGlowIn{from{opacity:0}to{opacity:1}}
-@keyframes bootGlowDrift{from{transform:translate3d(-1.5%,-.8%,0) scale(1)}to{transform:translate3d(1.5%,1.6%,0) scale(1.08)}}
-.boot-waves{position:absolute;inset:0;z-index:1;width:100%;height:100%;pointer-events:none}
-.boot-grain{position:absolute;inset:0;z-index:2;pointer-events:none;opacity:.05;
-  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  background-size:180px 180px;
-}
-.boot-vignette{position:absolute;inset:0;z-index:3;pointer-events:none;
-  background:radial-gradient(ellipse 72% 68% at 50% 46%,transparent 38%,rgba(3,5,8,.62) 100%);
-}
-.boot-top,.boot-foot{position:relative;z-index:4;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;animation:bootFadeUp .8s var(--ease) backwards}
-.boot-top{animation-delay:.05s}
-.boot-foot{animation-delay:.6s}
-.boot-brand{display:inline-flex;align-items:center;gap:8px;font-size:var(--fs-20);line-height:1;font-weight:600;letter-spacing:-.01em;color:var(--md-on-surface)}
-.boot-brand .icon{width:22px;height:22px;stroke-width:1.8;color:var(--md-primary)}
-.boot-meta{font-size:var(--fs-12);line-height:1.4;letter-spacing:.08em;color:var(--md-on-surface-variant)}
-.boot-foot .boot-meta{color:var(--md-dim)}
-.boot-core{position:relative;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:clamp(14px,2.2vw,26px);transition:transform .9s var(--ease),opacity .55s ease .16s}
-.boot-eyebrow{margin:0;font-size:var(--fs-12);line-height:1.4;letter-spacing:.32em;text-indent:.32em;color:var(--md-on-surface-variant);animation:bootFadeUp .8s var(--ease) .12s backwards}
-.boot-slogan{margin:0;font-family:var(--font);font-weight:800;font-size:clamp(46px,14vw,168px);line-height:.98;letter-spacing:-.035em;color:var(--md-on-surface);filter:drop-shadow(0 0 44px rgba(232,163,61,.18));transition:letter-spacing .9s var(--ease)}
-.boot-line{display:block;white-space:nowrap}
-.boot-line + .boot-line{margin-top:.04em}
-.boot-ch{display:inline-block;transform-origin:50% 100%;animation:bootCharIn 1.05s cubic-bezier(.16,1,.3,1) backwards;animation-delay:calc(140ms + var(--i)*56ms)}
-.boot-ch.is-accent{background:linear-gradient(180deg,var(--md-primary-bright) 0%,var(--md-primary) 72%);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent}
-@keyframes bootCharIn{0%{opacity:0;transform:translate3d(0,.62em,0)}55%{opacity:1}100%{opacity:1;transform:none}}
-.boot-note{margin:0;font-size:var(--fs-14);line-height:1.6;letter-spacing:.08em;color:var(--md-on-surface-variant);animation:bootFadeUp .8s var(--ease) .62s backwards}
-.boot-skip{all:unset;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 16px;border:1px solid var(--md-outline-variant);border-radius:var(--shape-full);font-size:var(--fs-12);line-height:1.4;letter-spacing:.04em;color:var(--md-on-surface-variant);cursor:pointer;transition:color .2s var(--ease),border-color .2s var(--ease),background .2s var(--ease)}
-.boot-skip:hover{color:var(--md-on-surface);border-color:var(--md-primary);background:var(--state-hover)}
-.boot-skip:focus-visible{outline:2px solid var(--md-primary);outline-offset:3px}
-.boot-skip .boot-skip-arrow{color:var(--md-primary)}
-.boot-screen.is-done .boot-core{transform:scale(1.15) translate3d(0,-1.4vh,0);opacity:0}
-.boot-screen.is-done .boot-top,.boot-screen.is-done .boot-foot{opacity:0;transform:translate3d(0,-8px,0);transition:opacity .35s ease,transform .5s var(--ease)}
-.boot-screen.is-done .boot-slogan{letter-spacing:-.01em}
-@keyframes bootFadeUp{from{opacity:0;transform:translate3d(0,12px,0)}to{opacity:1;transform:none}}
+@keyframes bootSloganIn{from{opacity:0;transform:translate3d(0,.16em,0)}to{opacity:1;transform:none}}
+.boot-screen.is-done .boot-slogan{opacity:0;transform:scale(1.05);letter-spacing:-.02em}
+.boot-skip{all:unset;position:absolute;right:clamp(14px,2.2vw,28px);bottom:clamp(12px,2vw,24px);z-index:3;
+  cursor:pointer;padding:8px 10px;border-radius:var(--shape-sm);font-size:var(--fs-12);line-height:1.4;
+  color:var(--md-on-surface-variant);opacity:.55;transition:opacity .2s var(--ease),color .2s var(--ease)}
+.boot-skip:hover{opacity:1;color:var(--md-on-surface)}
+.boot-skip:focus-visible{outline:2px solid var(--md-primary);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){
-  .boot-glow,.boot-top,.boot-foot,.boot-note,.boot-eyebrow,.boot-ch{animation:none !important}
-  .boot-screen.is-done .boot-core{transform:none}
+  .boot-slogan{animation:none}
   .boot-screen{transition-duration:.2s}
-  .boot-screen.is-done .boot-core,.boot-screen.is-done .boot-top,.boot-screen.is-done .boot-foot,.boot-screen.is-done .boot-glow{transition-duration:.2s}
+  .boot-screen.is-done .boot-slogan{transform:none}
 }
 </style>
 </head>
 <body data-scene="hero">
 
 <div class="boot-screen" id="bootScreen" role="status" aria-live="polite" aria-label="正在创建氛围爵士体验">
-  <div class="boot-glow" aria-hidden="true"></div>
-  <canvas class="boot-waves" id="bootWaves" aria-hidden="true"></canvas>
-  <div class="boot-grain" aria-hidden="true"></div>
-  <div class="boot-vignette" aria-hidden="true"></div>
-
-  <div class="boot-top">
-    <span class="boot-brand" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="M6 10v4M12 6v12M18 9v6"/></svg>Juke</span>
-    <span class="boot-meta">AUTOMATIC BAND JAZZ</span>
-  </div>
-
-  <div class="boot-core">
-    <p class="boot-eyebrow" aria-hidden="true">自动乐队爵士 · 为这间房即兴</p>
-    <h1 class="boot-slogan" aria-label="正在创建氛围爵士体验"><span class="boot-line" aria-hidden="true"><span class="boot-ch" style="--i:0">正</span><span class="boot-ch" style="--i:1">在</span><span class="boot-ch" style="--i:2">创</span><span class="boot-ch" style="--i:3">建</span></span><span class="boot-line" aria-hidden="true"><span class="boot-ch is-accent" style="--i:4">氛</span><span class="boot-ch is-accent" style="--i:5">围</span><span class="boot-ch is-accent" style="--i:6">爵</span><span class="boot-ch is-accent" style="--i:7">士</span><span class="boot-ch" style="--i:8">体</span><span class="boot-ch" style="--i:9">验</span></span></h1>
-    <p class="boot-note" id="bootNote">把灯调暗，让一支爵士乐队为这间房即兴。</p>
-  </div>
-
-  <div class="boot-foot">
-    <span class="boot-meta">01 封面 · 02 理念</span>
-    <button type="button" class="boot-skip" id="bootSkip">跳过，先看静态图 <span class="boot-skip-arrow" aria-hidden="true">→</span></button>
-  </div>
+  <canvas class="boot-flow" id="bootFlow" aria-hidden="true"></canvas>
+  <h1 class="boot-slogan">正在创建氛围爵士体验</h1>
+  <button type="button" class="boot-skip" id="bootSkip">跳过</button>
 </div>
 
 <!-- ======================================================================
@@ -2279,24 +2234,25 @@ html.boot-lock body > :not(.boot-screen){visibility:hidden}
 </script>
 
 <script>
-/* 启动屏：在「01 封面 + 02 理念」两态烘焙贴图就绪前锁住滚动（可跳过 / 8 秒上限 / 降级立即放行）
-   canvas 渐变波浪 + CSS 光晕；退出动画 1s 后再移除节点 */
+/* 启动屏：FLOW 渐变（配方 Untitled blend）+ 白色单行大标题；01 封面 + 02 理念 的烘焙贴图就绪才放行滚动 */
 (function () {
   var el = document.getElementById("bootScreen");
   if (!el) return;
   var stageEl = document.getElementById("stage");
-  var note = document.getElementById("bootNote");
   var skipBtn = document.getElementById("bootSkip");
+  var cv = document.getElementById("bootFlow");
+  var ctx = cv && cv.getContext ? cv.getContext("2d") : null;
   var locked = true;
-  var pollTimer = 0;
-  var capTimer = 0;
-  var exitTimer = 0;
+  var pollTimer = 0, capTimer = 0, exitTimer = 0;
+  var raf = 0, exiting = false, exitStart = 0;
+  var reduced = false;
+  try { reduced = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e0) {}
 
   /* 深链 ?p=（直接跳到某进度）不挡 */
   try {
     var qp = new URLSearchParams(location.search).get("p");
     if (qp !== null && qp !== "") { document.documentElement.classList.remove("boot-lock"); el.parentNode.removeChild(el); return; }
-  } catch (e) {}
+  } catch (e1) {}
 
   document.documentElement.classList.add("boot-lock");
   capTimer = setTimeout(release, 8000);
@@ -2307,115 +2263,103 @@ html.boot-lock body > :not(.boot-screen){visibility:hidden}
     if (k === "ArrowDown" || k === "ArrowUp" || k === "PageDown" || k === "PageUp" || k === "Home" || k === "End" || k === " ") e.preventDefault();
   }, true);
 
-  /* ---------- 渐变波浪（canvas 2D）：只活在启动屏存活期间，release 后 cancelAnimationFrame ---------- */
-  var cv = document.getElementById("bootWaves");
-  var ctx = cv && cv.getContext ? cv.getContext("2d") : null;
-  var raf = 0, W = 0, H = 0, dpr = 1;
-  var elapsed = 0, phase = 0, lastNow = 0;
-  var progress = 0;
-  var exiting = false, exitStart = 0;
-  var reduced = false;
-  try { reduced = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e3) {}
+  /* ---------- FLOW 渐变（从 gradient-lab 配方“Untitled blend”移植，算法逐式对应原 renderer） ---------- */
+  var F_STOPS = ["#14181F", "#1E50A2", "#E8A33D", "#4A3415"];
+  var F_DIVS = [0.25, 0.5, 0.75];
+  var F_MESH = [[97, 3.1743308832346537], [35.73165590984983, 75.72066361595606], [64.77675116361759, 23.627316374817447], [26.536252137798876, 89.7220376400926]];
+  var F_PARAMS = { scale: 50, distortion: 60, swirl: 10 };
+  var F_START = 45.361675999998845, F_SPEED = 30, F_SE = 20.75, F_XR = 0.2;
 
-  var waves = [
-    { y: .755, amp: .058, k: 1.10, sp: .28, ph: .7,  amp2: .021, k2: 2.6, sp2: .20, ph2: 1.5, kind: "fill", edge: .42 },
-    { y: .862, amp: .046, k: 1.45, sp: .36, ph: 2.3, amp2: .018, k2: 3.1, sp2: .25, ph2: .4,  kind: "fill", edge: .30 },
-    { y: .955, amp: .034, k: 1.05, sp: .23, ph: 4.2, amp2: .014, k2: 2.3, sp2: .16, ph2: 2.0, kind: "fill", edge: .22 },
-    { y: .585, amp: .110, k: 1.55, sp: .44, ph: 1.1, amp2: .035, k2: 3.3, sp2: .30, ph2: .2,  kind: "line", lw: 1.3, op: .55 },
-    { y: .415, amp: .090, k: 1.90, sp: .36, ph: 3.0, amp2: .030, k2: 4.0, sp2: .24, ph2: 1.8, kind: "line", lw: 1.1, op: .32 },
-    { y: .275, amp: .065, k: 1.40, sp: .30, ph: 5.0, amp2: .020, k2: 2.8, sp2: .19, ph2: 2.8, kind: "line", lw: 1.0, op: .22 }
-  ];
+  function fFe(e) { var t = parseInt(e.slice(1), 16); return [t >> 16 & 255, t >> 8 & 255, t & 255]; }
+  function frt(e) { return e - Math.floor(e); }
+  function fde(e) { var t = Math.min(1, Math.max(0, e)); return t * t * (3 - 2 * t); }
+  function fDn(e, t) { var n = e * .37, a = .6 + frt(e / 3) * .9, o = .8 + frt((e + 1) / 4); return [.5 + .5 * Math.sin(t * a + n), .5 + .5 * Math.cos(t * o + n * 1.5)]; }
+  function fdn(e) { var a = [], i; for (i = 0; i < Math.max(0, e - 1); i++) a.push((i + 1) / e); return a; }
+  function fWt(e, t) { var a = [0]; if (t && t.length === e - 1) a = a.concat(t); else a = a.concat(fdn(e)); a.push(1); return a; }
+  function fun(e, t, n) { var a = fWt(e, t); return (a[n + 1] - a[n]) * e; }
 
-  function waveY(b, x, tt) {
-    var u = x / (W || 1);
-    var s = Math.sin(u * b.k * 6.28318 + tt * b.sp + b.ph) * b.amp
-          + Math.sin(u * b.k2 * 6.28318 - tt * b.sp2 + b.ph2) * b.amp2;
-    return (b.y + s) * H;
-  }
-
-  function paintWaves(tt, energy, ex) {
-    if (!ctx) return;
-    var fade = 1 - ex * .88;
-    var grow = 1 + ex * .5;
-    ctx.clearRect(0, 0, W, H);
-    ctx.save();
-    ctx.globalCompositeOperation = "lighter";
-    for (var i = 0; i < waves.length; i++) {
-      var b = waves[i], x, y;
-      ctx.beginPath();
-      for (x = -24; x <= W + 24; x += 12) {
-        y = H * b.y + (waveY(b, x, tt) - H * b.y) * grow;
-        if (x === -24) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-      }
-      if (b.kind === "fill") {
-        ctx.lineTo(W + 24, H + 24); ctx.lineTo(-24, H + 24); ctx.closePath();
-        var g = ctx.createLinearGradient(0, H * (b.y - b.amp - b.amp2), 0, H);
-        g.addColorStop(0, "rgba(242,182,92," + (.13 * energy * fade).toFixed(3) + ")");
-        g.addColorStop(1, "rgba(232,163,61,0)");
-        ctx.fillStyle = g;
-        ctx.fill();
-        ctx.strokeStyle = "rgba(242,182,92," + (b.edge * energy * fade).toFixed(3) + ")";
-        ctx.lineWidth = 1.2;
-        ctx.stroke();
-      } else {
-        var lg = ctx.createLinearGradient(0, 0, W, 0);
-        lg.addColorStop(0, "rgba(242,182,92,0)");
-        lg.addColorStop(.24, "rgba(255,215,150," + b.op + ")");
-        lg.addColorStop(.55, "rgba(242,182,92," + b.op + ")");
-        lg.addColorStop(1, "rgba(242,182,92,0)");
-        ctx.strokeStyle = lg;
-        ctx.globalAlpha = .06 * energy * fade; ctx.lineWidth = b.lw * 14; ctx.stroke();
-        ctx.globalAlpha = .16 * energy * fade; ctx.lineWidth = b.lw * 4; ctx.stroke();
-        ctx.globalAlpha = .85 * energy * fade; ctx.lineWidth = b.lw; ctx.stroke();
-        ctx.globalAlpha = 1;
+  function flowPaint(c, W, H, t) {
+    var d = F_STOPS.length, ccol = F_STOPS.map(fFe);
+    var u = F_PARAMS.distortion / 100, p = F_PARAMS.swirl / 100, m = .4 + F_PARAMS.scale / 100 * 1.2;
+    var h = F_STOPS.map(function (_, L) {
+      var A = F_MESH[L];
+      if (!A) return fDn(L, t);
+      var R = fDn(L, t), x = fDn(L, F_SE);
+      return [(A[0] / 100 - .5) / m + .5 + F_XR * (R[0] - x[0]) / m, (A[1] / 100 - .5) / m + .5 + F_XR * (R[1] - x[1]) / m];
+    });
+    var g = F_STOPS.map(function (_, L) { return fun(d, F_DIVS, L); });
+    var img = c.createImageData(W, H), b = img.data;
+    var y, A, a2;
+    for (y = 0; y < H; y++) {
+      var L = (y + .5) / H;
+      for (A = 0; A < W; A++) {
+        var R = ((A + .5) / W - .5) / m + .5, x = (L - .5) / m + .5;
+        var k = fde(Math.hypot(R - .5, x - .5)), S = 1 - k;
+        for (a2 = 1; a2 <= 2; a2++) {
+          R += u * S / a2 * Math.sin(t + a2 * .4 * fde(x)) * Math.cos(.2 * t + a2 * 2.4 * fde(x));
+          x += u * S / a2 * Math.cos(t + a2 * 2 * fde(R));
+        }
+        var F = 3 * p * k, M = Math.cos(-F), E = Math.sin(-F), v = R - .5, w = x - .5;
+        R = M * v - E * w + .5; x = E * v + M * w + .5;
+        var C = 0, N = 0, I = 0, P = 0, o;
+        for (o = 0; o < d; o++) {
+          var D = R - h[o][0], $ = x - h[o][1], _ = D * D + $ * $;
+          var Hh = g[o] / (_ + 1e-4);
+          C += ccol[o][0] * Hh; N += ccol[o][1] * Hh; I += ccol[o][2] * Hh; P += Hh;
+        }
+        var T = 1 / Math.max(1e-4, P), G = (y * W + A) * 4;
+        b[G] = C * T; b[G + 1] = N * T; b[G + 2] = I * T; b[G + 3] = 255;
       }
     }
-    ctx.restore();
+    c.putImageData(img, 0, 0);
   }
 
-  function sizeWaves() {
-    if (!cv || !ctx) return;
-    W = cv.clientWidth || window.innerWidth;
-    H = cv.clientHeight || window.innerHeight;
-    dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-    cv.width = Math.max(1, Math.round(W * dpr));
-    cv.height = Math.max(1, Math.round(H * dpr));
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  }
+  var off = document.createElement("canvas");
+  var octx = off.getContext ? off.getContext("2d") : null;
+  var vw = 0, vh = 0, sw = 0, sh = 0;
+  var flowT0 = 0, flowStart = 0, lastPaint = 0;
 
-  function waveFrame(now) {
+  function sizeFlow() {
+    if (!cv || !ctx || !octx) return;
+    vw = cv.clientWidth || window.innerWidth;
+    vh = cv.clientHeight || window.innerHeight;
+    cv.width = Math.max(1, vw); cv.height = Math.max(1, vh);
+    var gs = Math.max(2, Math.round(vw / 360));
+    sw = Math.max(1, Math.round(vw / gs)); sh = Math.max(1, Math.round(vh / gs));
+    off.width = sw; off.height = sh;
+    ctx.imageSmoothingEnabled = true;
+    if (flowStart) flowDraw();
+  }
+  function flowDraw() {
+    flowPaint(octx, sw, sh, flowT0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(off, 0, 0, sw, sh, 0, 0, cv.width, cv.height);
+  }
+  function flowFrame(now) {
     raf = 0;
-    if (!lastNow) lastNow = now;
-    var dt = Math.min(.05, Math.max(0, (now - lastNow) / 1000));
-    lastNow = now;
-    elapsed += dt;
-    var ex = exiting ? Math.min(1, Math.max(0, (now - exitStart) / 650)) : 0;
-    var intro = Math.min(1, elapsed / .9);
-    var energy = (.68 + .32 * progress) * (.35 + .65 * intro);
-    phase += dt * (0.85 + 0.45 * progress + ex * 2.2);
-    paintWaves(phase, energy, ex);
-    if (ex < 1) raf = requestAnimationFrame(waveFrame);
+    if (!flowStart) flowStart = now;
+    if (now - lastPaint >= 110 || !lastPaint) {
+      lastPaint = now;
+      flowT0 = F_START + (F_SPEED / 100 * 1.2) * ((now - flowStart) / 1000) * (exiting ? 1.8 : 1);
+      flowDraw();
+    }
+    if (exiting && now - exitStart > 800) return;
+    raf = requestAnimationFrame(flowFrame);
   }
-
-  function stopWaves() {
+  function stopFlow() {
     if (raf) { cancelAnimationFrame(raf); raf = 0; }
-    window.removeEventListener("resize", sizeWaves);
+    window.removeEventListener("resize", sizeFlow);
   }
 
-  function setProgress(p) {
-    progress = Math.max(0, Math.min(1, p));
-    el.style.setProperty("--boot-progress", progress.toFixed(2));
-  }
-
-  if (ctx) {
-    sizeWaves();
-    window.addEventListener("resize", sizeWaves);
-    if (reduced) paintWaves(0, .7, 0);
-    else raf = requestAnimationFrame(waveFrame);
+  if (ctx && octx) {
+    sizeFlow();
+    window.addEventListener("resize", sizeFlow);
+    if (reduced) { flowT0 = F_START; flowDraw(); }
+    else { flowStart = 0; lastPaint = 0; raf = requestAnimationFrame(flowFrame); }
   }
 
   window.__bootHero = {
-    getState: function () { return { locked: locked, raf: !!raf, exiting: exiting, progress: progress }; }
+    getState: function () { return { locked: locked, raf: !!raf, exiting: exiting }; }
   };
 
   function release() {
@@ -2429,7 +2373,7 @@ html.boot-lock body > :not(.boot-screen){visibility:hidden}
     exitStart = performance.now();
     if (!ctx) { if (el.parentNode) el.parentNode.removeChild(el); return; }
     exitTimer = setTimeout(function () {
-      stopWaves();
+      stopFlow();
       if (el.parentNode) el.parentNode.removeChild(el);
     }, 1000);
   }
@@ -2443,7 +2387,6 @@ html.boot-lock body > :not(.boot-screen){visibility:hidden}
     var map = {}, i;
     for (i = 0; i < st.sets.length; i++) map[st.sets[i].name] = st.sets[i];
     var d = map.d, e = map.e;
-    if (d && e) setProgress(Math.min(1, 0.3 + 0.7 * ((d.textures || 0) + (e.textures || 0)) / 68));
     return !!d && !!e && d.status !== "pending" && e.status !== "pending";
   }
 
@@ -2453,7 +2396,6 @@ html.boot-lock body > :not(.boot-screen){visibility:hidden}
     if (a === "fallback") { release(); return; }
     if (a !== "ready") return;
     if (setsReady()) { release(); return; }
-    note.textContent = "正在准备 02 理念…";
   }, 200);
 })();
 </script>
