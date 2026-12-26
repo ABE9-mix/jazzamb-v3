@@ -1074,6 +1074,44 @@
     return { ok: true, count: entries.length, log: entries };
   }
 
+  /* ---------- 6b. 哼唱 → 音符（POST /api/motif/from-audio） ---------- */
+  /* serve.py 的 audio_to_melody(basic-pitch) + motif_server._audio_melody 的静态演示版：
+     一次识别 = 整条 melody_notes 整体替换（不是追加），input_mode 落 "melody"。
+     数值来自 data/verify/audio_motif_verify/report.json 的 melody8 结果
+     （同一份也写在 docs/demo/basic_pitch_demo.json，音频 audio/basic_pitch_demo.wav）。
+     fetch 拦截里 FormData body 读不到（init.body 不是 string → body={}），handler 不读 body。 */
+  const BASIC_PITCH_DEMO = {
+    engine: 'basic_pitch', model: 'icassp_2022/nmp.onnx', bpm: 120, note_count: 8,
+    pitch_sequence: [60, 64, 67, 72, 71, 67, 64, 60],
+    intervals: [4, 3, 5, -1, -4, -3, -4],
+    contour: 'arch', bars: 2,
+    notes: [
+      { pitch: 60, velocity: 94, start_beat: 0.0, duration_beats: 0.5, channel: 1, source: 'basic-pitch' },
+      { pitch: 64, velocity: 100, start_beat: 0.5, duration_beats: 0.5, channel: 1, source: 'basic-pitch' },
+      { pitch: 67, velocity: 99, start_beat: 1.0, duration_beats: 0.5, channel: 1, source: 'basic-pitch' },
+      { pitch: 72, velocity: 105, start_beat: 1.5, duration_beats: 0.5, channel: 1, source: 'basic-pitch' },
+      { pitch: 71, velocity: 101, start_beat: 2.0, duration_beats: 0.5, channel: 1, source: 'basic-pitch' },
+      { pitch: 67, velocity: 98, start_beat: 2.5, duration_beats: 0.5, channel: 1, source: 'basic-pitch' },
+      { pitch: 64, velocity: 97, start_beat: 3.0, duration_beats: 0.5, channel: 1, source: 'basic-pitch' },
+      { pitch: 60, velocity: 85, start_beat: 3.5, duration_beats: 2.5, channel: 1, source: 'basic-pitch' }
+    ],
+    audio: 'audio/basic_pitch_demo.wav'
+  };
+  function audioMotifFromDemo() {
+    motif.notes = BASIC_PITCH_DEMO.notes.map((n) => Object.assign({}, n));
+    motif.inputMode = 'melody';
+    rebuildStats();
+    touch();
+    log('audio_motif', '哼唱识别（demo）：已听出 8 个音', { note_count: motif.notes.length, bpm: 112 });
+    return {
+      ok: true, note_count: BASIC_PITCH_DEMO.note_count,
+      pitch_sequence: BASIC_PITCH_DEMO.pitch_sequence.slice(),
+      intervals: BASIC_PITCH_DEMO.intervals.slice(),
+      contour: BASIC_PITCH_DEMO.contour, bars: BASIC_PITCH_DEMO.bars, bpm: 112,
+      message: '已听出 ' + BASIC_PITCH_DEMO.note_count + ' 个音'
+    };
+  }
+
   const ROUTES = [
     ['GET', '/api/status', () => statusPayload()],
     ['POST', '/api/mood', (body) => applyMood(body)],
@@ -1104,6 +1142,7 @@
                                                                 query ? safeInt(query.get('n'), 72) : 72)],
     ['GET', '/api/synthesis/status', () => synthPayload()],
     ['GET', '/api/motif/status', () => motifStatusPayload()],
+    ['POST', '/api/motif/from-audio', () => audioMotifFromDemo()],
     ['POST', '/api/motif/commit', () => { commitMotif({}); return { ok: true }; }],
     ['POST', '/api/motif/clear', () => { panic(); touch(); return { ok: true }; }],
     ['GET', '/api/health', () => ({ ok: true, app: 'jazzamb-webui', version: APP_VERSION })],
@@ -1175,6 +1214,7 @@
   window.__jcMock = {
     state, motif, spec, TRACKS, MOOD_TRACK, BPM_SOURCE, audio: audioEl,
     get context() { return actx; }, get analyser() { return analyser; },
-    routes: ROUTES.map((r) => r[0] + ' ' + r[1]), position, setTrack
+    routes: ROUTES.map((r) => r[0] + ' ' + r[1]), position, setTrack,
+    basicPitchDemo: BASIC_PITCH_DEMO, audioMotifFromDemo
   };
 })();

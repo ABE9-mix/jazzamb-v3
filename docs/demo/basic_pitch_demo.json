@@ -1,0 +1,110 @@
+{
+  "engine": "basic_pitch",
+  "model": "icassp_2022/nmp.onnx",
+  "bpm": 120,
+  "note_count": 8,
+  "pitch_sequence": [
+    60,
+    64,
+    67,
+    72,
+    71,
+    67,
+    64,
+    60
+  ],
+  "intervals": [
+    4,
+    3,
+    5,
+    -1,
+    -4,
+    -3,
+    -4
+  ],
+  "contour": "arch",
+  "bars": 2,
+  "rhythm": [
+    0.0,
+    0.5,
+    1.0,
+    1.5,
+    2.0,
+    2.5,
+    3.0,
+    3.5
+  ],
+  "range": [
+    60,
+    72
+  ],
+  "velocity_mean": 97.4,
+  "notes": [
+    {
+      "pitch": 60,
+      "velocity": 94,
+      "start_beat": 0.0,
+      "duration_beats": 0.5,
+      "channel": 1,
+      "source": "basic-pitch"
+    },
+    {
+      "pitch": 64,
+      "velocity": 100,
+      "start_beat": 0.5,
+      "duration_beats": 0.5,
+      "channel": 1,
+      "source": "basic-pitch"
+    },
+    {
+      "pitch": 67,
+      "velocity": 99,
+      "start_beat": 1.0,
+      "duration_beats": 0.5,
+      "channel": 1,
+      "source": "basic-pitch"
+    },
+    {
+      "pitch": 72,
+      "velocity": 105,
+      "start_beat": 1.5,
+      "duration_beats": 0.5,
+      "channel": 1,
+      "source": "basic-pitch"
+    },
+    {
+      "pitch": 71,
+      "velocity": 101,
+      "start_beat": 2.0,
+      "duration_beats": 0.5,
+      "channel": 1,
+      "source": "basic-pitch"
+    },
+    {
+      "pitch": 67,
+      "velocity": 98,
+      "start_beat": 2.5,
+      "duration_beats": 0.5,
+      "channel": 1,
+      "source": "basic-pitch"
+    },
+    {
+      "pitch": 64,
+      "velocity": 97,
+      "start_beat": 3.0,
+      "duration_beats": 0.5,
+      "channel": 1,
+      "source": "basic-pitch"
+    },
+    {
+      "pitch": 60,
+      "velocity": 85,
+      "start_beat": 3.5,
+      "duration_beats": 2.5,
+      "channel": 1,
+      "source": "basic-pitch"
+    }
+  ],
+  "audio": "audio/basic_pitch_demo.wav",
+  "source_report": "data/verify/audio_motif_verify/report.json"
+}
