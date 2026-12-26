@@ -15,6 +15,7 @@ import sys
 import threading
 from typing import Callable, Optional, Union
 import time
+import uuid
 from concurrent.futures import ThreadPoolExecutor
 from collections import deque
 from pathlib import Path
@@ -129,6 +130,18 @@ def _fetch_motif_health(timeout: float = 1.5) -> dict:
         return {}
 
 
+def _audio_motif_available() -> bool:
+    """音频哼唱识别是否可用：audio_motif 模块存在且 basic-pitch 依赖可探测。"""
+    try:
+        import importlib.util
+        if importlib.util.find_spec("jazzamb.engine.audio_motif") is None:
+            return False
+        from jazzamb.engine.audio_motif import basic_pitch_available
+        return bool(basic_pitch_available())
+    except Exception:
+        return False
+
+
 def motif_status_payload() -> dict:
     """汇总 current.json + 5401 /health，供主 WebUI 的「手机遥控器」面板使用。"""
     data = _read_motif_file()
@@ -140,7 +153,7 @@ def motif_status_payload() -> dict:
     stats = data.get("stats") if isinstance(data.get("stats"), dict) else {}
 
     input_mode = str(data.get("input_mode") or "").strip().lower()
-    if input_mode not in ("melody", "rhythm", "sensor"):
+    if input_mode not in ("melody", "rhythm", "sensor", "audio"):
         input_mode = ""
 
     raw_tracks = rhythm.get("tracks") if isinstance(rhythm.get("tracks"), dict) else {}
@@ -169,6 +182,7 @@ def motif_status_payload() -> dict:
         "ok": True,
         "server_online": online,
         "connected_clients": max(0, _int(clients, 0)),
+        "audio_available": _audio_motif_available(),
         "input_mode": input_mode,
         "input_mode_valid": bool(input_mode),
         "mobile_url": f"http://{_lan_ip()}:5401/mobile",
@@ -228,8 +242,9 @@ def _motif_ws_send(message: dict, timeout: float = 3.0) -> None:
 
 
 def register_motif_routes(webapp) -> None:
-    """把「手机遥控器」的三个代理接口注册到主 WebUI 的 Flask app。"""
+    """把「手机遥控器」的代理接口注册到主 WebUI 的 Flask app。"""
     from flask import jsonify as _json
+    from flask import request as _request
 
     @webapp.app.get("/api/motif/status")
     def _api_motif_status():
@@ -253,6 +268,113 @@ def register_motif_routes(webapp) -> None:
             return _json(ok=True)
         except Exception as exc:
             return _json(ok=False, error=f"motif_server 不可用: {type(exc).__name__}: {exc}"), 503
+
+    # ---- 音频哼唱 → 动机：POST /api/motif/from-audio（multipart 上传 / JSON path）----
+    # 上传存 data/audio_uploads/uav_<uuid8>.<ext>（uuid 命名，中文/超长原名无影响）。
+    AUDIO_UPLOAD_DIR = ROOT / "data" / "audio_uploads"
+    AUDIO_EXTS = (".wav", ".mp3", ".flac", ".ogg", ".m4a", ".aiff", ".aif")
+    AUDIO_MAX_BYTES = 20 * 1024 * 1024
+
+    def _audio_ext_ok(name: str) -> str:
+        ext = Path(str(name or "")).suffix.lower()
+        return ext if ext in AUDIO_EXTS else ""
+
+    @webapp.app.post("/api/motif/from-audio")
+    def _api_motif_from_audio():
+        """音频 → 音符 → 5401 MotifStore（整条 melody_notes 替换）。
+
+        两种输入：
+          a) multipart 上传：字段名 ``audio``（player UI 主路径），可选 form bpm；
+          b) JSON：``{"path": "...", "bpm": 112}``（本地测试；只允许 workspace 下路径）。
+        """
+        try:
+            # ---- bpm：form 或 JSON，默认 112，clamp 40..220 ----
+            payload = _request.get_json(silent=True)
+            if not isinstance(payload, dict):
+                payload = {}
+            raw_bpm = None
+            try:
+                raw_bpm = _request.form.get("bpm")
+            except Exception:
+                raw_bpm = None
+            if raw_bpm is None or str(raw_bpm).strip() == "":
+                raw_bpm = payload.get("bpm")
+            try:
+                bpm = int(round(float(raw_bpm)))
+            except (TypeError, ValueError):
+                bpm = 112
+            bpm = max(40, min(220, bpm))
+
+            # ---- 20MB 上限：先看 Content-Length，避免 Flask 直接抛 413 HTML ----
+            try:
+                if _request.content_length and int(_request.content_length) > AUDIO_MAX_BYTES:
+                    return _json(ok=False, error="音频文件过大（上限 20MB）"), 400
+            except (TypeError, ValueError):
+                pass
+
+            saved_path = None
+            upload = _request.files.get("audio") if _request.files else None
+            if upload is not None and str(getattr(upload, "filename", "") or "") != "":
+                # 主路径：multipart 上传（player UI 用）
+                ext = _audio_ext_ok(upload.filename)
+                if not ext:
+                    suffix = Path(str(upload.filename)).suffix or "(无扩展名)"
+                    return _json(ok=False, error=f"不支持的音频格式: {suffix}"), 400
+                AUDIO_UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+                saved_path = AUDIO_UPLOAD_DIR / f"uav_{uuid.uuid4().hex[:8]}{ext}"
+                upload.save(str(saved_path))
+            elif payload.get("path"):
+                # 本地测试路径：只允许 workspace 下已存在的文件
+                try:
+                    cand = Path(str(payload.get("path"))).expanduser()
+                    if not cand.is_absolute():
+                        cand = ROOT / cand
+                    cand = cand.resolve()
+                    if not (cand == ROOT or ROOT in cand.parents):
+                        return _json(ok=False, error="path 只允许 workspace 下的文件"), 400
+                    if not cand.is_file():
+                        return _json(ok=False, error=f"文件不存在: {cand}"), 400
+                    if not _audio_ext_ok(cand.name):
+                        return _json(ok=False, error=f"不支持的音频格式: {cand.suffix or '(无扩展名)'}"), 400
+                except Exception as exc:
+                    return _json(ok=False, error=f"path 无效: {type(exc).__name__}: {exc}"), 400
+                saved_path = cand
+            else:
+                return _json(ok=False, error="缺少音频: 请用 multipart 字段 audio 上传，或传 JSON path"), 400
+
+            # ---- 调用 audio_to_melody（basic-pitch）；成功 → WS 发 audio_melody ----
+            try:
+                from jazzamb.engine.audio_motif import audio_to_melody
+            except Exception as exc:
+                return _json(ok=False, error=f"音频识别模块不可用: {type(exc).__name__}: {exc}"), 500
+            try:
+                result = audio_to_melody(str(saved_path), bpm=bpm)
+            except Exception as exc:
+                return _json(ok=False, error=f"音频识别失败: {type(exc).__name__}: {exc}"), 400
+            if not isinstance(result, dict) or not result.get("ok"):
+                err = result.get("error") if isinstance(result, dict) else ""
+                return _json(ok=False, error=str(err or "音频识别失败")), 400
+
+            melody = result.get("melody") if isinstance(result.get("melody"), dict) else {}
+            notes = melody.get("notes") or []
+            try:
+                _motif_ws_send({"type": "audio_melody", "notes": notes})
+            except Exception as exc:
+                return _json(ok=False, error=f"motif_server 不可用: {type(exc).__name__}: {exc}"), 503
+
+            n = int(melody.get("note_count") or len(notes) or 0)
+            return _json(
+                ok=True,
+                note_count=n,
+                pitch_sequence=list(melody.get("pitch_sequence") or []),
+                intervals=list(melody.get("intervals") or []),
+                contour=str(melody.get("contour") or "wave"),
+                bars=int(melody.get("bars") or 0),
+                bpm=int(bpm),
+                message=f"已听出 {n} 个音",
+            )
+        except Exception as exc:
+            return _json(ok=False, error=f"{type(exc).__name__}: {exc}"), 500
 
 
 def params_from_state(state) -> MusicalParams:

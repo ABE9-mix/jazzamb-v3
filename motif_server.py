@@ -237,7 +237,7 @@ class MotifStore:
             self.bpm = max(40, min(220, safe_int(data.get("bpm"), 112)))
             self.quantize = str(data.get("quantize") or "1/16")
             stored_mode = str(data.get("input_mode") or "melody").lower()
-            if stored_mode in ("melody", "rhythm", "sensor"):
+            if stored_mode in ("melody", "rhythm", "sensor", "audio"):
                 self.input_mode = stored_mode
             melody = data.get("melody") or {}
             for note in melody.get("notes") or []:
@@ -318,6 +318,9 @@ class MotifStore:
                 self._transport(msg)
             elif mtype == "mode":
                 self._mode(msg)
+            elif mtype == "audio_melody":
+                # 音频哼唱识别结果 → 整条旋律整体替换（见 _audio_melody）
+                self._audio_melody(msg)
             elif mtype == "panic":
                 self._panic()
             elif mtype == "commit":
@@ -534,9 +537,47 @@ class MotifStore:
     def _mode(self, msg: Dict[str, Any]) -> None:
         """旋律 / 律动 / 姿态三选一，切换时立即写入 current.json。"""
         mode = str(msg.get("mode") or "").strip().lower()
-        if mode not in ("melody", "rhythm", "sensor"):
+        if mode not in ("melody", "rhythm", "sensor", "audio"):
             raise ValueError(f"未知输入模式: {mode!r}")
         self.input_mode = mode
+
+    # ---------------- 音频哼唱（basic-pitch → melody_notes） ----------------
+    def _audio_melody(self, msg: Dict[str, Any]) -> None:
+        """整段音频识别结果：一次性替换 melody_notes（不是追加）。
+
+        ``audio_to_melody()`` 的 melody.notes 由 /api/motif/from-audio 转发过来。
+        逐条容错归一化（非法 pitch 丢弃），最多留 256 个音；同时清空按住的
+        active_notes，并把 input_mode 落到 "melody"（音频旋律按旋律素材消费）。
+        由 handle() 末尾的 _touch() 触发 _rebuild() 重算 pitch_sequence 等派生字段。
+        """
+        raw_notes = msg.get("notes") or []
+        if not isinstance(raw_notes, (list, tuple)):
+            raw_notes = []
+        normalized: List[Dict[str, Any]] = []
+        for raw in raw_notes:
+            if not isinstance(raw, dict):
+                continue
+            pitch = safe_int(raw.get("pitch"), -1)
+            if not 0 <= pitch <= 127:
+                continue
+            velocity = max(1, min(127, safe_int(raw.get("velocity"), 90)))
+            start_beat = round(max(0.0, safe_float(raw.get("start_beat"), 0.0)), 4)
+            duration_beats = round(max(0.05, safe_float(raw.get("duration_beats"), 0.25)), 4)
+            channel = safe_int(raw.get("channel"), 1)
+            if not 1 <= channel <= 16:
+                channel = 1
+            normalized.append({
+                "pitch": int(pitch),
+                "velocity": int(velocity),
+                "start_beat": start_beat,
+                "duration_beats": duration_beats,
+                "channel": channel,
+                "source": str(raw.get("source") or "basic-pitch"),
+            })
+        # 一次识别 = 一整条旋律：整体替换（不是 append）；上限 256 音防快照膨胀。
+        self.melody_notes = normalized[:256]
+        self.active_notes.clear()
+        self.input_mode = "melody"
 
     # ---------------- 传输 ----------------
     def _transport(self, msg: Dict[str, Any]) -> None:
