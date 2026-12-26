@@ -17,6 +17,7 @@
 | [安装包说明](packaging/README_INSTALL.md) | 安装 / 启动 / 卸载 |
 | [在线部署](docs/ONLINE_DEPLOYMENT.md) | 阿里云方案、成本与在线试听服务 |
 | [流程审计](docs/FLOW_AUDIT.md) | 手机→合成全链路的矛盾清单与修复记录 |
+| [Basic Pitch 哼唱](docs/BASIC_PITCH.md) | 哼唱→动机：Spotify basic-pitch 音频转写接进「演奏」屏 + demo |
 
 ### 安装包
 

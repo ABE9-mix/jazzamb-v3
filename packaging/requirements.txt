@@ -8,6 +8,10 @@ sounddevice==0.5.6
 websockets==16.1.1
 torch==2.14.1+cu130
 
+# 哼唱 → 动机（音频转写）：Spotify basic-pitch，Windows 走 onnxruntime
+basic-pitch==0.4.0
+onnxruntime==1.23.2
+
 # midi-model 推理后端所需（tools/midi-model-src 直接 import）
 peft==0.21.3
 transformers==5.20.2
