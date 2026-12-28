@@ -2,7 +2,7 @@
    · 多选：Shift / Ctrl 点击 增删组件；普通点击某个已选中的组件保持多选，可整组拖动。
    · 普通点击只选「组件」（#whyCard / .pillar / .demo-bar / #demoFrame / .listen-head 等）；Alt+点击选最里层元素；
      面板下拉可直接选任意组件。
-   · 底层三维窗口锁定：#ampCanvas、.stage-bg/.stage-stills/.stage-fallback、.stage/.stage-view/.scene/.shell/.listen-grid 不可选、不可动。
+   · 底层三维窗口锁定：#ampCanvas、.stage-bg、.stage/.stage-view/.scene/.shell/.listen-grid 不可选、不可动。
    · 选中后：拖动 / 方向键（1px，Shift 10px）整组移动；面板 X / Y（多选时按增量整组移动）/ W（多选时统一设宽）；
      [ / ] 宽 ±8px；退格还原选中元素；Esc 取消。
    · 「复制改动 CSS」输出覆盖规则（粘回 index.html 固化）；改动存本机 localStorage。 */
@@ -24,7 +24,7 @@
   ].join(",");
   var PICK = COMPS + ",main .section,.section>.shell>*";
   /* 锁定（三维窗口/底层容器）：不可选、不可拖 */
-  var LOCKED = "#ampCanvas,.stage-bg,.stage-stills,.stage-fallback,.stage,.stage-view,.scene,.scene-shell,.shell,.listen-grid";
+  var LOCKED = "#ampCanvas,.stage-bg,.stage,.stage-view,.scene,.scene-shell,.shell,.listen-grid";
 
   var st = document.createElement("style");
   st.textContent = "html.tune-on iframe{pointer-events:none!important}";

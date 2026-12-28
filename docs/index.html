@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="dsh-design" content="web">
 <noscript><style>html.boot-lock{overflow:hidden}</style></noscript>
 <title>Juke · 自动乐队爵士</title>
 <meta name="description" content="Juke 是一台会听房间、也会听人的爵士氛围引擎。它不播放歌单，而是让一支爵士乐队，为这间房实时即兴。">
 <link rel="icon" type="image/svg+xml" href="assets/img/juke-icon.svg">
-<!-- 加载性能：3D 就绪前先出 01 静帧海报；3D 脚本 defer 不阻塞解析（内联主脚本等它 load 后再挂载）；首屏字体 500/600/800 预热 -->
-<link rel="preload" as="image" href="assets/img/fallback/f01.webp" fetchpriority="high">
+<!-- 加载性能：3D 脚本 defer 不阻塞解析（内联主脚本等它 load 后再挂载）；首屏字体 500/600/800 预热 -->
 <link rel="preload" as="font" type="font/woff2" href="assets/fonts/MiSans-Medium.woff2" crossorigin>
 <link rel="preload" as="font" type="font/woff2" href="assets/fonts/MiSans-Demibold.woff2" crossorigin>
 <link rel="preload" as="font" type="font/woff2" href="assets/fonts/MiSans-Heavy.woff2" crossorigin>
@@ -186,63 +186,6 @@ h1,h2,h3,h4{color:var(--md-on-surface);font-weight:600;line-height:1.2;letter-sp
 }
 #stage[data-amp="ready"] #ampCanvas{opacity:1}
 
-/* 静帧层：loading 期间就显示当前场景静帧（01 首屏海报，避免首屏空白），ready 后随 canvas 淡入淡出，fallback 常显 */
-.stage-stills{
-  position:absolute;inset:0;z-index:1;pointer-events:none;
-  opacity:0;visibility:hidden;transition:opacity .6s var(--ease);
-}
-.stage-stills .stage-still{
-  position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 58%;
-  opacity:0;transition:opacity .35s var(--ease);
-}
-#stage[data-amp="loading"] .stage-stills,
-#stage[data-amp="fallback"] .stage-stills{opacity:1;visibility:visible}
-#stage[data-amp="ready"] .stage-stills{opacity:0;visibility:hidden;transition:opacity 1s var(--ease),visibility 0s linear 1s}
-#stage[data-amp="loading"][data-scene="hero"] .stage-still[data-still="hero"],
-#stage[data-amp="loading"][data-scene="idea"] .stage-still[data-still="idea"],
-#stage[data-amp="loading"][data-scene="listen"] .stage-still[data-still="listen"],
-#stage[data-amp="fallback"][data-scene="hero"] .stage-still[data-still="hero"],
-#stage[data-amp="fallback"][data-scene="idea"] .stage-still[data-still="idea"],
-#stage[data-amp="fallback"][data-scene="listen"] .stage-still[data-still="listen"]{opacity:1}
-
-/* 降级：3D 不可用时的静态功放剪影 */
-.stage-fallback{
-  position:absolute;inset:0;z-index:1;display:grid;place-items:center;
-  pointer-events:none;opacity:0;visibility:hidden;transition:opacity .6s var(--ease);
-}
-#stage[data-amp="error"] .stage-fallback{opacity:1;visibility:visible}
-.fallback-amp{
-  position:relative;width:min(62vw,760px);height:clamp(96px,11vw,150px);
-  transform:translate(0,11vh);filter:drop-shadow(0 40px 56px rgba(0,0,0,.65));
-  transition:transform .8s var(--ease);will-change:transform;
-}
-#stage[data-amp="error"][data-scene="idea"] .fallback-amp{transform:translate(24vw,2vh) scale(1.5) rotate(-11deg)}
-#stage[data-amp="error"][data-scene="listen"] .fallback-amp{transform:translate(32vw,5vh) scale(2.05) rotate(-17deg)}
-.fb-top{
-  position:absolute;left:5%;right:5%;top:0;height:64%;
-  clip-path:polygon(5% 0,95% 0,100% 100%,0 100%);
-  background:linear-gradient(160deg,#5a5650 0%,#35322e 36%,#23211f 100%);
-  box-shadow:inset 0 1px 0 rgba(236,229,216,.25);
-}
-.fb-top::before,.fb-top::after{content:"";position:absolute;top:0;bottom:0;width:1px;background:rgba(8,8,9,.42)}
-.fb-top::before{left:38%}
-.fb-top::after{left:66%}
-.fb-front{
-  position:absolute;left:0;right:0;bottom:0;height:48%;border-radius:10px;
-  background:linear-gradient(180deg,#322f2c 0%,#1b1a18 55%,#111010 100%);
-  box-shadow:inset 0 1px 0 rgba(236,229,216,.13),0 16px 30px rgba(0,0,0,.4);
-}
-.fb-grille{
-  position:absolute;left:29%;bottom:13%;width:27%;height:20%;border-radius:999px;
-  background:repeating-linear-gradient(90deg,#8d877d 0 9%,#3a3733 9% 13%);
-  box-shadow:inset 0 0 0 1px rgba(236,229,216,.25),0 0 0 3px rgba(8,8,9,.25);
-}
-.fb-knob{
-  position:absolute;left:64%;bottom:27%;width:14%;aspect-ratio:1;border-radius:50%;
-  background:radial-gradient(circle at 36% 30%,#989288 0%,#4b4741 42%,#1e1c1a 100%);
-  box-shadow:0 0 0 1px rgba(232,163,61,.55),0 0 0 7px rgba(232,163,61,.09),inset 0 2px 3px rgba(255,255,255,.18),0 14px 20px rgba(0,0,0,.5);
-}
-
 /* ---------- 顶部 App Bar（M3 top app bar：品牌 + 胶囊导航 + 主操作） ---------- */
 .stage-nav{
   position:fixed;top:0;left:0;right:0;z-index:60;height:80px;pointer-events:none;
@@ -303,7 +246,7 @@ h1,h2,h3,h4{color:var(--md-on-surface);font-weight:600;line-height:1.2;letter-sp
 .rail-labels .rail-item.is-on{background:var(--md-primary-container);color:var(--md-on-primary-container);font-weight:600}
 .rail-labels .rail-item:focus-visible{outline:2px solid var(--md-primary);outline-offset:2px}
 
-/* ---------- 载入 / 降级状态（M3 小提示条） ---------- */
+/* ---------- 载入 / 错误状态（M3 小提示条） ---------- */
 .stage-status{
   position:absolute;right:56px;bottom:64px;z-index:24;pointer-events:none;
   display:inline-flex;align-items:center;gap:var(--sp-2);min-height:32px;padding:0 var(--sp-3);
@@ -313,8 +256,8 @@ h1,h2,h3,h4{color:var(--md-on-surface);font-weight:600;line-height:1.2;letter-sp
 }
 .stage-status i{width:8px;height:8px;border-radius:50%;background:var(--md-primary);flex:none;animation:statusPulse 1.8s ease-in-out infinite}
 #stage[data-amp="ready"] .stage-status{opacity:0;visibility:hidden;transition:opacity .4s var(--ease),visibility 0s linear .4s}
-#stage[data-amp="error"] .stage-status i,#stage[data-amp="fallback"] .stage-status i{animation:none;opacity:.8}
-#stage[data-amp="error"] .stage-status,#stage[data-amp="fallback"] .stage-status{color:var(--md-on-surface)}
+#stage[data-amp="error"] .stage-status i{animation:none;opacity:.8}
+#stage[data-amp="error"] .stage-status{color:var(--md-on-surface)}
 
 /* ---------- 场景层与切换 ---------- */
 .scene{
@@ -649,7 +592,7 @@ body[data-scene="listen"] .scene-listen{
   transition:opacity .35s var(--ease);
   --hg-scale:3.8;--hg-tilt:26deg;--hg-persp:1200px;
 }
-/* 地面副标题只在 3D 场景里由 three.js 绘制；备用静帧已把同一标题烘焙进图，DOM 版不再显示（仍供运行时读文本） */
+/* 地面副标题只在 3D 场景里由 three.js 绘制，DOM 版不显示（仍供运行时读文本） */
 #stageView > .hero-ground .hero-ground-in{
   display:flex;flex-direction:column;align-items:center;gap:0;
   transform-origin:50% 100%;
@@ -731,10 +674,6 @@ body[data-scene="listen"] .scene-listen{
   .nav-links a{padding:0 10px;font-size:var(--fs-14)}
   .nav-links a.nav-cta{padding:0 14px}
   .nav-center{display:none}
-
-  .fallback-amp{width:min(84vw,420px);height:clamp(76px,21vw,104px);transform:translate(0,13vh)}
-  #stage[data-amp="error"][data-scene="idea"] .fallback-amp{transform:translate(20vw,-4vh) scale(1.35) rotate(-11deg)}
-  #stage[data-amp="error"][data-scene="listen"] .fallback-amp{transform:translate(26vw,-2vh) scale(1.9) rotate(-16deg)}
 
   /* 01 封面 */
   .scene-hero::before{
@@ -838,7 +777,6 @@ body[data-scene="listen"] .scene-listen{
   .scene,.hero-kicker,.hero-title,.hero-descriptor,.hero-claim{
     transition-duration:.01ms !important;animation:none !important;
   }
-  .fallback-amp{transition:none;animation:none}
 }
 
 /* ---------- 03 试听：标题块与 02 Why jazz 主陈述块统一（2px 琥珀竖线 + 30px 大标签） ---------- */
@@ -992,24 +930,6 @@ html.boot-lock body > :not(.boot-screen){visibility:hidden}
   <div class="stage-view" id="stageView">
 
     <div class="stage-bg" aria-hidden="true"></div>
-
-    <div class="stage-fallback" aria-hidden="true">
-      <div class="fallback-amp">
-        <i class="fb-top"></i>
-        <i class="fb-front"></i>
-        <i class="fb-grille"></i>
-        <i class="fb-knob"></i>
-      </div>
-    </div>
-
-    <div class="stage-stills" aria-hidden="true">
-      <img class="stage-still" data-still="hero" src="assets/img/fallback/f01.webp" alt="" decoding="async" fetchpriority="high"
-           onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src=this.src.replace(/\.webp$/,'.jpg');}" />
-      <img class="stage-still" data-still="idea" data-src="assets/img/fallback/f72.webp" alt="" decoding="async" loading="lazy"
-           onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src=this.src.replace(/\.webp$/,'.jpg');}" />
-      <img class="stage-still" data-still="listen" data-src="assets/img/fallback/f96.webp" alt="" decoding="async" loading="lazy"
-           onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src=this.src.replace(/\.webp$/,'.jpg');}" />
-    </div>
 
     <div class="hero-ground" aria-label="作者 kenzakiABE9 · 项目 jazzamb-v3">
       <div class="hero-ground-in">
@@ -1510,14 +1430,6 @@ html.boot-lock body > :not(.boot-screen){visibility:hidden}
     bindDemoScroll();
     schedule();
   }
-  /* 静帧按场景按需取（f72/f96 不在首屏加载） */
-  function ensureStill(name) {
-    var img = stage.querySelector('.stage-still[data-still="' + (name || "hero") + '"]');
-    if (img && !img.getAttribute("src")) {
-      var s = img.getAttribute("data-src");
-      if (s) img.src = s;
-    }
-  }
 
   function sendDemoTheme() {
     if (!demoFrame || !demoLoaded || !demoFrame.contentWindow) return;
@@ -1548,7 +1460,6 @@ html.boot-lock body > :not(.boot-screen){visibility:hidden}
       var el = scenes[key];
       if (el) el.setAttribute("aria-hidden", key === name ? "false" : "true");
     });
-    ensureStill(name);
     if (name === "listen") { loadDemo(); if (!demoThemeSent) sendDemoTheme(); }
     if (name !== "listen") pauseDemoAudio();
   }
@@ -1587,7 +1498,7 @@ html.boot-lock body > :not(.boot-screen){visibility:hidden}
     }
   }
 
-  /* ---------- AmpAnim 加载 / 降级 ---------- */
+  /* ---------- AmpAnim 加载 / 错误 ---------- */
   var ampApi = window.AmpAnim;   /* head 里 defer 的脚本：内联脚本执行时通常还没跑，等 ampScript load 再取 */
   var ampReady = false;
   var ampFailed = false;
@@ -1600,7 +1511,7 @@ html.boot-lock body > :not(.boot-screen){visibility:hidden}
   var ampAttempts = 0;
   var ampStartAt = 0;
   var AMP_MAX_ATTEMPTS = 2;
-  var AMP_BASE_TIMEOUT = 30000;   /* 首屏静帧已在显示：3D 给 30s 起步（原 15s 在慢网下容易误杀） */
+  var AMP_BASE_TIMEOUT = 30000;   /* 3D 加载超时 30s 起步（原 15s 在慢网下容易误杀） */
   var AMP_EXTEND_STEP = 30000;    /* 到点时 3D 资源仍在传输就再续 30s */
   var AMP_MAX_WAIT = 120000;
 
@@ -1626,49 +1537,11 @@ html.boot-lock body > :not(.boot-screen){visibility:hidden}
     if (failTimer) { clearTimeout(failTimer); failTimer = 0; }
     if (retryTimer) { clearTimeout(retryTimer); retryTimer = 0; }
     if (pollTimer) { clearInterval(pollTimer); pollTimer = 0; }
-    ensureStill(stage.dataset.scene || "hero");
-    stage.dataset.amp = "fallback";
-    if (statusText) statusText.textContent = "静态预览 · 3D 已停用";
+    stage.dataset.amp = "error";
+    if (statusText) statusText.textContent = "3D 加载失败 · 请刷新重试";
   }
 
-  /* ---------- 客户端能力评估：无 WebGL / 软件渲染（无 GPU 加速）/ 省流 / 低内存 → 直接走渲染图 ---------- */
-  var force3D = false, forceFallback = false;
-  try {
-    var q = new URLSearchParams(window.location.search);
-    force3D = q.get("force3d") === "1";
-    forceFallback = q.get("fallback") === "1";
-  } catch (e2) {}
-  function gpuLooksOk() {
-    try {
-      var tc = document.createElement("canvas");
-      var gl = tc.getContext("webgl2") || tc.getContext("webgl");
-      if (!gl) return false;
-      var ext = gl.getExtension("WEBGL_debug_renderer_info");
-      var rn = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || "") : "";
-      if (/swiftshader|llvmpipe|softpipe|software|basic render/i.test(rn)) return false;
-      if (navigator.connection && navigator.connection.saveData) return false;
-      if (typeof navigator.deviceMemory === "number" && navigator.deviceMemory > 0 && navigator.deviceMemory < 2) return false;
-      return true;
-    } catch (e3) { return false; }
-  }
-  var allow3D = force3D ? true : (forceFallback ? false : gpuLooksOk());
-  var slowDraws = 0, drawSamples = 0;
-
-  /* 已就绪后若连续几帧渲染过慢（低端集显/被限频），降级成静帧，不再占用主线程 */
-  function degradeToStills() {
-    if (!allow3D || force3D) return;
-    ampReady = false;
-    ampFailed = true;
-    if (failTimer) { clearTimeout(failTimer); failTimer = 0; }
-    if (retryTimer) { clearTimeout(retryTimer); retryTimer = 0; }
-    if (pollTimer) { clearInterval(pollTimer); pollTimer = 0; }
-    ensureStill(stage.dataset.scene || "hero");
-    stage.dataset.amp = "fallback";
-    if (statusText) statusText.textContent = "静态预览 · 3D 已停用";
-    if (window.AmpAnim && typeof window.AmpAnim.dispose === "function") {
-      try { window.AmpAnim.dispose(); } catch (e4) {}
-    }
-  }
+  /* 一律尝试加载 3D：不再按 GPU 渲染器 / saveData / deviceMemory 做前置能力门槛（?force3d=1 留作无害兼容参数） */
 
   /* ---------- 弱网观测：跟踪 3D 资源（assets/models、assets/env）是否仍在下载（流式 fetch 进度 + Resource Timing） ---------- */
   var netWatch = { inflight: 0, lastActivity: 0, supported: false };
@@ -1744,7 +1617,7 @@ html.boot-lock body > :not(.boot-screen){visibility:hidden}
     if (ampReady || ampFailed) return;
     var now = performance.now();
     if (ampNetBusy() && (now - ampStartAt) < AMP_MAX_WAIT) {
-      /* 首屏静帧已展示：资源仍在传输就续期，避免弱网把正在下载的 3D 直接判成降级 */
+      /* 3D 资源仍在传输就续期，避免弱网把正在下载的 3D 直接判成失败 */
       var wait = Math.min(AMP_EXTEND_STEP, Math.max(1000, ampStartAt + AMP_MAX_WAIT - now));
       failTimer = setTimeout(onAmpDeadline, wait);
       return;
@@ -1765,14 +1638,14 @@ html.boot-lock body > :not(.boot-screen){visibility:hidden}
 
   function canRetryAmp(msg) {
     if (ampAttempts >= AMP_MAX_ATTEMPTS) return false;
-    if (forceFallback || navigator.onLine === false) return false;
+    if (navigator.onLine === false) return false;
     /* 已经等了 30s 以上才失败，说明网速本身撑不住整包资源，再重挂一遍只会拖更久 */
     if (ampStartAt && (performance.now() - ampStartAt) > 30000) return false;
     if (/40[134]|not found|unsupported|webgl|context|timeout|abort/i.test(msg || "")) return false;
     return true;
   }
 
-  /* 失败处理：网络类偶发失败（强网/弱网）保留静帧并重挂一次；硬错误（404 / WebGL 不可用）直接降级 */
+  /* 失败处理：网络类偶发失败（强网/弱网）重挂一次；硬错误（404 / WebGL 不可用）直接报错 */
   function handleAmpError(err) {
     if (ampReady || ampFailed || retryTimer) return;
     var api = window.AmpAnim || ampApi;
@@ -1794,7 +1667,7 @@ html.boot-lock body > :not(.boot-screen){visibility:hidden}
   }
 
   function startAmpMount() {
-    if (!allow3D || ampReady || ampFailed) return;
+    if (ampReady || ampFailed) return;
     var api = window.AmpAnim;
     if (!api || typeof api.mount !== "function") { markError(); return; }
     ampStarted = true;
@@ -1815,9 +1688,8 @@ html.boot-lock body > :not(.boot-screen){visibility:hidden}
     }
   }
 
-  /* amp-anim.js 走 defer：内联脚本先跑，等脚本 load 完成再挂载，脚本未就绪不会误判成降级 */
+  /* amp-anim.js 走 defer：内联脚本先跑，等脚本 load 完成再挂载，脚本未就绪不会误判成失败 */
   function bootAmp() {
-    if (!allow3D) { markError(); return; }
     if (window.AmpAnim && typeof window.AmpAnim.mount === "function") { startAmpMount(); return; }
     var sc = document.getElementById("ampScript");
     if (!sc) { markError(); return; }
@@ -1841,7 +1713,6 @@ html.boot-lock body > :not(.boot-screen){visibility:hidden}
     var api = window.AmpAnim || ampApi;
     if (!api) return;
     var f = clamp(frame, 1, 96);
-    var t0 = (allow3D && !force3D) ? performance.now() : 0;
     try {
       if (capi === "setFrame" && typeof api.setFrame === "function") api.setFrame(f);
       else if (typeof api.scrub === "function") api.scrub((f - 1) / 95);
@@ -1852,14 +1723,6 @@ html.boot-lock body > :not(.boot-screen){visibility:hidden}
       return;
     }
     try { updateDemoFloor(); } catch (e) {}
-    if (t0) {
-      var cost = performance.now() - t0;
-      drawSamples++;
-      if (drawSamples > 2) {
-        if (cost > 200) slowDraws++; else slowDraws = Math.max(0, slowDraws - 1);
-        if (slowDraws >= 3) degradeToStills();
-      }
-    }
   }
 
   /* ---------- 滚动 → 进度 → 帧 ---------- */
@@ -2026,8 +1889,8 @@ html.boot-lock body > :not(.boot-screen){visibility:hidden}
     var stageTop = stage.offsetTop;
     if (target === "top") scrollToY(stageTop);
     else if (target === "start") scrollToY(stageTop + range * 0.44);
-    else if (target === "idea") { ensureStill("idea"); scrollToY(stageTop + range * 0.46); }
-    else if (target === "listen") { loadDemo(); ensureStill("listen"); scrollToY(stageTop + range * 0.92); }
+    else if (target === "idea") { scrollToY(stageTop + range * 0.46); }
+    else if (target === "listen") { loadDemo(); scrollToY(stageTop + range * 0.92); }
     else if (target === "mechanism" || target === "scenes" || target === "download") {
       var sec = document.getElementById(target);
       if (sec) scrollToY(sec.getBoundingClientRect().top + window.pageYOffset);
@@ -2243,7 +2106,7 @@ html.boot-lock body > :not(.boot-screen){visibility:hidden}
   var cv = document.getElementById("bootFlow");
   var ctx = cv && cv.getContext ? cv.getContext("2d") : null;
   var locked = true;
-  var pollTimer = 0, capTimer = 0, exitTimer = 0;
+  var pollTimer = 0, exitTimer = 0;
   var raf = 0, exiting = false, exitStart = 0;
   var reduced = false;
   try { reduced = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e0) {}
@@ -2255,7 +2118,6 @@ html.boot-lock body > :not(.boot-screen){visibility:hidden}
   } catch (e1) {}
 
   document.documentElement.classList.add("boot-lock");
-  capTimer = setTimeout(release, 8000);
   skipBtn.addEventListener("click", release);
   window.addEventListener("keydown", function (e) {
     if (!locked) return;
@@ -2366,7 +2228,6 @@ html.boot-lock body > :not(.boot-screen){visibility:hidden}
     if (!locked) return;
     locked = false;
     if (pollTimer) { clearInterval(pollTimer); pollTimer = 0; }
-    if (capTimer) { clearTimeout(capTimer); capTimer = 0; }
     document.documentElement.classList.remove("boot-lock");
     el.classList.add("is-done");
     exiting = true;
@@ -2393,7 +2254,7 @@ html.boot-lock body > :not(.boot-screen){visibility:hidden}
   pollTimer = setInterval(function () {
     if (!locked) return;
     var a = stageEl && stageEl.dataset.amp;
-    if (a === "fallback") { release(); return; }
+    if (a === "error") { release(); return; }
     if (a !== "ready") return;
     if (setsReady()) { release(); return; }
   }, 200);

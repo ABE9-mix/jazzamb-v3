@@ -25,6 +25,9 @@
      · 贴图各向异性 8x（min(8, maxAnisotropy)）+ 三线性 mipmap，保证低俯角首屏清晰。
      · 自适应 DPR：连续 3 帧渲染耗时超预算（同步 >48ms 或 rAF 出帧间隔 >46ms）时按
        2.0→1.5→1.25→1.0 阶梯降一档并重绘；正常机器不触发，opts.dpr 显式指定时默认不启用。
+     · LOD 层（bake 主路径）：先加载 1/4 线性尺寸的 bake_lod/ 贴图（~26KB/套）+ 剥掉内嵌图的
+       amp_anim_lod.glb（0.86MB）快速出可用画面 → ready；HD 随后后台逐套无缝替换（level 1→2）。
+       opts.lod === false 关闭（回到原 HD 首屏路径）。bakeStats().lod 报告 LOD 状态。
    · 降级路径（bake 资源不可用 / opts.bake === false）：HDRI(PMREM) + 6 盏 RectAreaLight + 2 盏
      方向光 + Cycles 烘焙 AO（docs/assets/models/ao/）→ ACES + Bloom，即上一版实现。
    ========================================================================== */
@@ -49,6 +52,10 @@ const BAKE_FIRST_CONCURRENCY = 8;    // 首屏必需套件：8 并发，尽快�
 const BAKE_BG_CONCURRENCY = 4;       // 强网：其余套件 ready 后后台 4 并发渐进加载（不抢首屏带宽）
 const BAKE_BG_CONCURRENCY_MED = 2;   // 中等网络（3g / downlink 1.5–5Mbps）：降并发，仍按序补齐
 const BAKE_BG_CONCURRENCY_WEAK = 1;  // 弱网（2g/slow-2g / saveData / downlink<1.5）：暂停后台，只按当前帧窗口预取
+/* LOD 层（bake_lod/ 1/4 线性尺寸贴图 + amp_anim_lod.glb）：慢的时候先快速出可用画面，HD 后台逐套无缝替换 */
+const BAKE_LOD_FIRST_CONCURRENCY = 8;  // 首屏必需套件的 LOD 贴图：8 并发（约 26KB/套）
+const BAKE_LOD_BG_CONCURRENCY = 6;     // 其余套件 LOD 补量：不分网速档，全速补齐（页面门禁读 d/e 的 status）
+const BAKE_LOD_URGENT_SETS = ['d', 'e'];  // 页面启动门禁关心 d/e：LOD 补量排最前
 /* 资源请求重试（GitHub Pages 偶发 5xx / 断流 / 超时）：首屏关键资源 2 次退避重试，不因一次失败直接降级 */
 const LOAD_RETRY_MAX = 2;
 const LOAD_RETRY_DELAYS = [250, 750];
@@ -189,6 +196,7 @@ const LOOK = {
      Blender 里 4 盏面光 + 全部金属高光/阴影/灯光动画按相机路径逐关键帧渲染（AgX），
      反投影进 AOBake UV 布局的多套贴图；运行时按逐帧 LUT 在相邻套件间混合，以无光照直通方式显示。 */
   bake: true,
+  bakeLod: true,             // LOD 层：bake_lod/ 1/4 线性尺寸贴图先出，HD 后台逐套无缝替换（opts.lod === false 可关）
   bakeExposure: 1.0,         // 烘焙直通模式的线性曝光系数（1.0 = 贴图原值）
   bakeBloomThreshold: 0.55,  // 线性阈值：烘焙贴图里亮部（高光）才泛光
   bakeBloomKnee: 0.35,
@@ -480,12 +488,15 @@ async function boot(ctx) {
      HDRI 在烘焙主路径完全不请求，只有明确关闭烘焙或烘焙失败走 PBR 降级时才加载。 */
   const bakeWanted = LOOK.bake && opts.bake !== false;
   const bakeBase = bakeWanted ? resolveAssetBase(url, opts, 'bake', 'bakeBase') : null;
+  const bakeLodWanted = bakeWanted && LOOK.bakeLod !== false && opts.lod !== false;
+  const bakeLodBase = bakeLodWanted ? resolveAssetBase(url, opts, 'bake_lod', 'bakeLodBase') : null;
   const bakeTask = bakeWanted
     ? loadBakeAssets(bakeBase, {
         initialFrame: clamp(pendingFrame, FRAME0, FRAME1),
         maxAniso: maxAniso,
         renderer: renderer,
         ctx: ctx,
+        lodBase: bakeLodBase,
       }).catch((err) => {
         console.warn('[AmpAnim] 全光照烘焙资源不可用，退回 AO+PBR：' + ((err && err.message) || err));
         return null;
@@ -499,13 +510,30 @@ async function boot(ctx) {
   }
 
   let gltf, bake, hdr = null;
+  let gltfFromLod = false;
   try {
-    const [g, b] = await Promise.all([loadGltfResilient(gltfLoader, url), bakeTask]);
+    /* 烘焙主路径用不上 GLB 内嵌的 18 张 metallicRoughness PNG（材质全被烘焙贴图替换）：
+       先取 amp_anim_lod.glb（剥掉 1.0MB 内嵌图，~0.86MB），失败则回退原 GLB。 */
+    let gltfTask;
+    if (bakeLodWanted) {
+      gltfTask = loadGltfResilient(gltfLoader, lodModelUrl(url)).then((g) => { gltfFromLod = true; return g; })
+        .catch((err) => {
+          console.warn('[AmpAnim] amp_anim_lod.glb 不可用，回退原 GLB：' + ((err && err.message) || err));
+          return loadGltfResilient(gltfLoader, url);
+        });
+    } else {
+      gltfTask = loadGltfResilient(gltfLoader, url);
+    }
+    const [g, b] = await Promise.all([gltfTask, bakeTask]);
     gltf = g;
     bake = b;
   } catch (err) {
     fail(ctx, opts, err);
     return;
+  }
+  if (!bake && gltfFromLod) {
+    /* 烘焙失败 → 走 PBR 降级：LOD GLB 已剥掉金属度/粗糙度贴图，重载原 GLB 保证降级画面不变 */
+    try { gltf = await loadGltfResilient(gltfLoader, url); } catch (err) { fail(ctx, opts, err); return; }
   }
   if (ctx.disposed) { disposeBakeAssets(bake); return; }
   ctx.perf.marks.modelAndBake = +(perfNow() - ctx.perf.t0).toFixed(1);
@@ -658,12 +686,26 @@ function bakeStats(ctx) {
     dpr: ctx.dpr,
     baseDpr: resolveBaseDpr(ctx),
     adaptiveDrops: ctx.adaptive ? ctx.adaptive.drops.slice() : [],
-    sets: bk && bk.sets ? bk.sets.map((s) => ({ name: s.name, status: s.status, textures: s.textures.size, floor: !!s.floorTex, failed: s.failed })) : [],
+    sets: bk && bk.sets ? bk.sets.map((s) => ({ name: s.name, status: s.status, textures: s.textures.size, floor: !!s.floorTex, failed: s.failed, level: s.level || 0 })) : [],
     bg: bk ? {
       total: bk._bgTotal, done: bk._bgDone, allLoaded: !!bk._bgAllLoaded,
       concurrency: bk._bgConcurrency || BAKE_BG_CONCURRENCY,
       tier: bk._bgTier || null, onDemand: !!bk._bgOnDemand,
       queued: bk._bgQueue ? bk._bgQueue.length : 0,
+    } : null,
+    /* LOD 层状态：active=至少一套在用 LOD 贴图；level 1=LOD / 2=全部套件已升 HD */
+    lod: bk ? {
+      enabled: !!bk._lodEnabled,
+      active: !!bk._lodActive,
+      level: bk._lodLevel || 0,
+      setsLod: bk.sets ? bk.sets.filter((s) => s.level === 1).length : 0,
+      setsHd: bk.sets ? bk.sets.filter((s) => s.level === 2).length : 0,
+      upgraded: bk._lodUpgraded || 0,
+      queue: bk._lodQueue ? bk._lodQueue.length : 0,
+      done: bk._lodDone || 0,
+      total: bk._lodTotal || 0,
+      allLoaded: !!bk._lodAllLoaded,
+      allHd: !!bk._lodAllHd,
     } : null,
     perf: ctx.perf ? Object.assign({}, ctx.perf.marks) : null,
   };
@@ -987,6 +1029,13 @@ function resolveAssetBase(url, opts, sub, optKey) {
   return (cut >= 0 ? clean.slice(0, cut + 1) : '') + sub + '/';
 }
 
+/* LOD GLB 路径：与主 GLB 同目录，xxx.glb → xxx_lod.glb（opts.lodModel 可覆盖） */
+function lodModelUrl(url) {
+  const s = String(url || DEFAULT_URL);
+  if (/\.glb(\?|#|$)/i.test(s)) return s.replace(/\.glb(\?|#|$)/i, '_lod.glb$1');
+  return s + '_lod.glb';
+}
+
 /* ==========================================================================
    Cycles 全光照 VDTM 烘焙接入（主路径）
    --------------------------------------------------------------------------
@@ -1109,10 +1158,14 @@ async function loadBakeTexture(bake, url, retries) {
   throw lastErr || new Error('bake texture failed');
 }
 
-/* 单张贴图加载 + 合并进对应套件（不抛错；失败只告警，套件内其余贴图照常） */
+/* 单张贴图加载 + 合并进对应套件（不抛错；失败只告警，套件内其余贴图照常）。
+   job.lod === true → 写进该套的 LOD 层（lodTextures/lodFloorTex），否则写 HD 层（hdTextures/hdFloorTex）。 */
 async function loadAndMergeBakeJob(bake, job, preUpload, retries) {
   const s = bake.sets[job.si];
-  if (!s || s.attempted.has(job.name)) return false;
+  const isLod = !!job.lod;
+  if (!s) return false;
+  const attempted = isLod ? s.lodAttempted : s.attempted;
+  if (!attempted || attempted.has(job.name)) return false;
   let tex = null;
   try {
     const raw = await loadBakeTexture(bake, job.url, retries != null ? retries : TEX_RETRY_BG);
@@ -1121,7 +1174,7 @@ async function loadAndMergeBakeJob(bake, job, preUpload, retries) {
       if (raw && raw.dispose) raw.dispose();
       return false;
     }
-    configureBakeTexture(raw, 'amp_bake_' + s.name + '_' + job.name, job.kind === 'floor' ? 0 : 1, bake.maxAniso);
+    configureBakeTexture(raw, (isLod ? 'amp_bake_lod_' : 'amp_bake_') + s.name + '_' + job.name, job.kind === 'floor' ? 0 : 1, bake.maxAniso);
     tex = raw;
     /* 后台套件：贴图一到就预上传（含 mipmap 生成），把切换套件时的 GPU 上传卡顿摊到空闲时间 */
     if (preUpload && bake._renderer) {
@@ -1135,14 +1188,14 @@ async function loadAndMergeBakeJob(bake, job, preUpload, retries) {
     }
   }
   if (bake._disposed) { if (tex) tex.dispose(); return false; }
-  s.attempted.add(job.name);
-  s.jobsLeft = Math.max(0, s.jobsLeft - 1);
-  if (!tex) { s.failed++; return false; }
+  attempted.add(job.name);
+  if (isLod) s.lodLeft = Math.max(0, s.lodLeft - 1); else s.jobsLeft = Math.max(0, s.jobsLeft - 1);
+  if (!tex) { if (isLod) s.lodFailed++; else s.failed++; return false; }
   if (job.kind === 'floor') {
-    s.floorTex = tex;
+    if (isLod) s.lodFloorTex = tex; else s.hdFloorTex = tex;
     if (bake.floor) bake.floor.texBySet[job.si] = tex;
   } else {
-    s.textures.set(job.name, tex);
+    if (isLod) s.lodTextures.set(job.name, tex); else s.hdTextures.set(job.name, tex);
   }
   return true;
 }
@@ -1164,10 +1217,24 @@ async function runBakeJobs(bake, jobs, concurrency, preUpload, retries) {
   await Promise.all(workers);
 }
 
-/* 首屏只加载 manifest/uv + 当前帧必需的套件（frame 1 → a 套，WebP 约 300KB / 35 张）；其余套件后台渐进 */
+/* 首屏只加载 manifest/uv + 当前帧必需的套件（frame 1 → a 套，WebP 约 300KB / 35 张）；其余套件后台渐进
+   LOD 层（bake_lod/，1/4 线性尺寸、约 26KB/套）：先上 LOD 首屏套件 → ready 更快，随后 HD 逐套无缝替换 */
 async function loadBakeAssets(base, loadOpts) {
   loadOpts = loadOpts || {};
-  const bundle = await fetchBakeBundle(base);
+  const lodBase = loadOpts.lodBase || null;
+  const wantLod = !!lodBase && loadOpts.lod !== false;
+  let lodManifest = null;
+  let bundle = null;
+  if (wantLod) {
+    const lodUrl = new URL('bake_lod_index.json', new URL(lodBase, window.location.href)).href;
+    const lodP = fetchWithRetry(lodUrl, { as: 'json', label: 'bake_lod_index.json', retries: LOAD_RETRY_MAX })
+      .catch((err) => { console.warn('[AmpAnim] LOD manifest 不可用，直接 HD 路径：' + ((err && err.message) || err)); return null; });
+    const both = await Promise.all([fetchBakeBundle(base), lodP]);
+    bundle = both[0];
+    lodManifest = both[1];
+  } else {
+    bundle = await fetchBakeBundle(base);
+  }
   const manifest = bundle.manifest;
   const uv = bundle.uv;
   const baseUrl = bundle.baseUrl;
@@ -1203,8 +1270,46 @@ async function loadBakeAssets(base, loadOpts) {
       jobsLeft: jobs.length,
       failed: 0,
       attempted: new Set(),
+      /* LOD / HD 两层：textures/floorTex 是「当前生效」层（随时可显示）；level 0 none / 1 lod / 2 hd */
+      level: 0,
+      hdTextures: null, hdFloorTex: null,
+      lodJobs: null, lodTextures: null, lodFloorTex: null, lodAttempted: null, lodFailed: 0, lodLeft: 0,
     };
   });
+  for (const s of sets) s.hdTextures = s.textures;
+
+  /* LOD 层：同一份 slots/lut/uv 复用，贴图换成 bake_lod/ 的 1/4 线性尺寸版（bake_lod_index.json） */
+  let lodUsable = !!(lodManifest && Array.isArray(lodManifest.sets) && lodManifest.sets.length === sets.length);
+  if (lodUsable) {
+    for (let i = 0; i < sets.length; i++) {
+      const sd = lodManifest.sets[i];
+      if (!sd || sd.name !== sets[i].name) { lodUsable = false; break; }
+    }
+  }
+  if (lodUsable) {
+    const lm = lodManifest.materials || {};
+    const lnames = Object.keys(lm);
+    const lodBaseUrl = new URL(lodBase, window.location.href);
+    for (let i = 0; i < sets.length; i++) {
+      const s = sets[i]; const sdName = s.name;
+      const jobs = [];
+      for (const name of lnames) {
+        let rel = lm[name] && lm[name].tex;
+        if (rel && typeof rel === 'object') rel = rel[sdName];
+        if (!rel) continue;
+        jobs.push({ name: name, kind: 'mat', url: new URL(rel, lodBaseUrl).href });
+      }
+      if (lodManifest.floor && lodManifest.floor.tex && lodManifest.floor.tex[sdName]) {
+        jobs.push({ name: 'Floor', kind: 'floor', url: new URL(lodManifest.floor.tex[sdName], lodBaseUrl).href });
+      }
+      s.lodJobs = jobs;
+      s.lodTextures = new Map();
+      s.lodFloorTex = null;
+      s.lodAttempted = new Set();
+      s.lodFailed = 0;
+      s.lodLeft = jobs.length;
+    }
+  }
 
   /* 逐帧：3 个采样槽对应的套件索引 slots[f] + 权重 lut[f]（frame 0..96） */
   const srcLut = Array.isArray(manifest.lut) ? manifest.lut : [];
@@ -1261,26 +1366,65 @@ async function loadBakeAssets(base, loadOpts) {
     _bgConcurrency: BAKE_BG_CONCURRENCY,
     _netHandler: null,
     initialSets: [],
+    /* LOD 层状态（bakeStats().lod） */
+    lodManifest: lodManifest || null,
+    _lodEnabled: !!lodUsable,
+    _lodActive: false,
+    _lodLevel: 0,
+    _lodQueue: null,
+    _lodActiveCount: 0,
+    _lodTotal: 0,
+    _lodDone: 0,
+    _lodAllLoaded: false,
+    _lodUpgraded: 0,
+    _lodAllHd: false,
   };
 
   /* 首屏必需套件：与 GLB 并行加载，8 并发；加载完当前帧就能出图 */
   const initFrame = clamp(loadOpts.initialFrame != null ? loadOpts.initialFrame : FRAME0, FRAME0, FRAME1);
   const need = bakeRequiredSets(bake, initFrame);
   bake.initialSets = need.slice();
-  const initJobs = [];
-  for (const si of need) {
-    for (const job of sets[si].jobs) initJobs.push({ si: si, name: job.name, kind: job.kind, url: job.url });
+
+  /* 先上 LOD 首屏套件（1/4 线性尺寸，约 26KB/套）→ 几十毫秒~1 秒内就能 ready；HD 稍后由后台逐套补齐 */
+  let lodInit = false;
+  if (lodUsable) {
+    const lodInitJobs = [];
+    for (const si of need) {
+      for (const job of sets[si].lodJobs) lodInitJobs.push({ si: si, name: job.name, kind: job.kind, url: job.url, lod: true });
+    }
+    await runBakeJobs(bake, lodInitJobs, BAKE_LOD_FIRST_CONCURRENCY, false, LOAD_RETRY_MAX);
+    for (const si of need) {
+      const s = sets[si];
+      if (s.lodTextures.size > 0) {
+        s.level = 1;
+        s.textures = s.lodTextures;
+        s.floorTex = s.lodFloorTex;
+        s.status = 'ready';
+        lodInit = true;
+      }
+    }
   }
-  await runBakeJobs(bake, initJobs, BAKE_FIRST_CONCURRENCY, false, LOAD_RETRY_MAX);
-  for (const si of need) {
-    const s = sets[si];
-    s.status = s.textures.size > 0 ? 'ready' : 'failed';
+  if (!lodInit) {
+    /* 无 LOD（或 LOD 全失败）：原 HD 首屏路径 */
+    const initJobs = [];
+    for (const si of need) {
+      for (const job of sets[si].jobs) initJobs.push({ si: si, name: job.name, kind: job.kind, url: job.url });
+    }
+    await runBakeJobs(bake, initJobs, BAKE_FIRST_CONCURRENCY, false, LOAD_RETRY_MAX);
+    for (const si of need) {
+      const s = sets[si];
+      if (s.hdTextures.size > 0) { s.textures = s.hdTextures; s.floorTex = s.hdFloorTex; s.level = 2; }
+      s.status = s.textures.size > 0 ? 'ready' : 'failed';
+    }
   }
   let total = 0;
   for (const s of sets) total += s.textures.size;
   if (!total) throw new Error('bake textures none loaded');
   bake._avail = null;
   bakeRefreshAvail(bake);
+  bake._lodEnabled = !!lodUsable;
+  bake._lodActive = lodInit;
+  bake._lodLevel = lodInit ? 1 : 0;
   return bake;
 }
 
@@ -1336,11 +1480,33 @@ function startBakeBackground(ctx) {
   bake._ctx = ctx;
   bake._renderer = bake._renderer || ctx.renderer;
   applyBakeNetPolicy(bake);
+
+  /* LOD 补量队列：首屏套件已是 LOD；其余套件先补 LOD（小图 ~26KB/套，不分网速档全速 6 并发）——
+     页面启动门禁读 sets d/e 的 status，LOD 到位即变 ready（可以滚动），不用等 HD。d,e 排最前。 */
+  if (bake._lodEnabled) {
+    const urgent = [];
+    const rest = [];
+    for (let si = 0; si < bake.sets.length; si++) {
+      const s = bake.sets[si];
+      if (s.level >= 1 || !s.lodJobs) continue;
+      for (const job of s.lodJobs) {
+        if (s.lodAttempted.has(job.name)) continue;
+        const j = { si: si, name: job.name, kind: job.kind, url: job.url, lod: true };
+        if (BAKE_LOD_URGENT_SETS.indexOf(s.name) >= 0) urgent.push(j); else rest.push(j);
+      }
+    }
+    bake._lodQueue = urgent.concat(rest);
+    bake._lodTotal = bake._lodQueue.length;
+    bake._lodDone = 0;
+    bake._lodActiveCount = 0;
+    bake._lodAllLoaded = bake._lodQueue.length === 0;
+  }
+
   const queue = [];
   const leftBySet = [];
   for (let si = 0; si < bake.sets.length; si++) {
     const s = bake.sets[si];
-    if (s.status !== 'pending') { leftBySet.push(0); continue; }
+    if (s.level >= 2 || s.status === 'failed') { leftBySet.push(0); continue; }
     let n = 0;
     for (const job of s.jobs) {
       if (!s.attempted.has(job.name)) {
@@ -1349,7 +1515,7 @@ function startBakeBackground(ctx) {
       }
     }
     leftBySet.push(n);
-    if (n === 0) { s.status = s.textures.size > 0 ? 'ready' : 'failed'; }
+    if (n === 0 && s.level < 2) { s.status = s.textures.size > 0 ? 'ready' : 'failed'; }
   }
   bake._bgQueue = queue;
   bake._bgLeftBySet = leftBySet;
@@ -1377,7 +1543,8 @@ function startBakeBackground(ctx) {
 
 function scheduleBakePump(ctx, timeout) {
   const bake = ctx && ctx.bake;
-  if (!bake || bake._disposed || ctx.disposed || bake._bgAllLoaded || bake._bgScheduled) return;
+  const lodPending = !!(bake && bake._lodQueue && (bake._lodQueue.length || bake._lodActiveCount));
+  if (!bake || bake._disposed || ctx.disposed || (bake._bgAllLoaded && !lodPending) || bake._bgScheduled) return;
   bake._bgScheduled = true;
   const run = () => {
     bake._bgScheduled = false;
@@ -1392,7 +1559,34 @@ function scheduleBakePump(ctx, timeout) {
 
 function pumpBakeBg(ctx) {
   const bake = ctx.bake;
-  if (!bake || !bake._bgQueue || bake._disposed || ctx.disposed || bake._bgAllLoaded) return;
+  if (!bake || bake._disposed || ctx.disposed) return;
+
+  /* ---- 阶段 1：LOD 补量（小图全速，不分网速档；补齐前不启动 HD，避免抢带宽） ---- */
+  if (bake._lodEnabled && bake._lodQueue && (bake._lodQueue.length || bake._lodActiveCount)) {
+    while ((bake._lodActiveCount || 0) < BAKE_LOD_BG_CONCURRENCY && bake._lodQueue.length) {
+      const job = bake._lodQueue.shift();
+      const s = bake.sets[job.si];
+      if (!s || s.level >= 1 || s.lodAttempted.has(job.name)) continue;
+      bake._lodActiveCount = (bake._lodActiveCount || 0) + 1;
+      loadAndMergeBakeJob(bake, job, true, TEX_RETRY_BG).then(() => {
+        if (bake._disposed || ctx.disposed) return;
+        bake._lodActiveCount = Math.max(0, (bake._lodActiveCount || 0) - 1);
+        bake._lodDone = (bake._lodDone || 0) + 1;
+        const s2 = bake.sets[job.si];
+        if (s2 && s2.level < 1 && (s2.lodLeft || 0) <= 0) completeBakeLodSet(ctx, job.si);
+        if (bake._lodDone >= bake._lodTotal) {
+          bake._lodAllLoaded = true;
+          ctx.perf.marks.bakeLodAllLoaded = +(perfNow() - ctx.perf.t0).toFixed(1);
+          console.info('[AmpAnim] LOD 贴图补齐：' + bake.sets.length + ' 套 / ' + bake._lodTotal + ' 张，' + ctx.perf.marks.bakeLodAllLoaded + 'ms');
+        }
+        scheduleBakePump(ctx, 60);
+      });
+    }
+    if (bake._lodQueue.length || bake._lodActiveCount) { scheduleBakePump(ctx, 60); return; }
+  }
+
+  /* ---- 阶段 2：HD 后台渐进加载（原逻辑：按网速档限并发 / 弱网按当前帧窗口 on-demand） ---- */
+  if (!bake._bgQueue || bake._disposed || ctx.disposed || bake._bgAllLoaded) return;
   const limit = bake._bgConcurrency || BAKE_BG_CONCURRENCY;
   const windowSets = bake._bgOnDemand ? bakeWeakWindow(bake, ctx.frame) : null;
   while (bake._bgActive < limit && bake._bgQueue.length) {
@@ -1408,7 +1602,7 @@ function pumpBakeBg(ctx) {
       job = bake._bgQueue.shift();
     }
     const s = bake.sets[job.si];
-    if (!s || s.status !== 'pending' || s.attempted.has(job.name)) continue;
+    if (!s || s.level >= 2 || s.attempted.has(job.name)) continue;
     bake._bgActive++;
     loadAndMergeBakeJob(bake, job, true, TEX_RETRY_BG).then(() => {
       if (bake._disposed || ctx.disposed) return;
@@ -1430,19 +1624,24 @@ function pumpBakeBg(ctx) {
   }
 }
 
-/* 某个后台套件全部贴图到位：刷新各材质的套件贴图引用；当前帧若受益于新套件则立刻重绘替换 */
-function completeBakeSet(ctx, si) {
+/* LOD 套件全部贴图到位：status→ready（该套现在可显示，不管是 LOD 还是 HD）→ 刷新各材质套件贴图引用 → 需要则重绘 */
+function completeBakeLodSet(ctx, si) {
   const bake = ctx.bake;
   if (!bake || bake._disposed) return;
   const s = bake.sets[si];
-  if (!s || s.status !== 'pending') return;
-  s.status = s.textures.size > 0 ? 'ready' : 'failed';
+  if (!s || s.level >= 1) return;
+  if (!(s.lodTextures && s.lodTextures.size > 0)) return;
+  s.level = 1;
+  s.textures = s.lodTextures;
+  s.floorTex = s.lodFloorTex;
+  if (s.status === 'pending') s.status = 'ready';
+  bake._lodActive = true;
+  if ((bake._lodLevel || 0) < 1) bake._lodLevel = 1;
   bake._avail = null;
   bakeRefreshAvail(bake);
   for (const bd of ctx.bakeBinds) {
     if (bd.isFloor) {
-      const ft = bake.floor && bake.floor.texBySet[si];
-      if (ft) bd.texBySet[si] = ft;
+      if (s.floorTex) bd.texBySet[si] = s.floorTex;
     } else {
       const t = bd.matName ? s.textures.get(bd.matName) : null;
       if (t) bd.texBySet[si] = t;
@@ -1450,7 +1649,7 @@ function completeBakeSet(ctx, si) {
   }
   let force = false;
   if (!ctx.bakeFloor && bake.floor && bake.floor.texBySet.some(Boolean)) {
-    setupBakeFloor(ctx);       // 首屏套件的地面贴图失败时，等别的套件地面贴图到位再建
+    setupBakeFloor(ctx);
     force = true;
   }
   bake._rev++;
@@ -1467,16 +1666,78 @@ function completeBakeSet(ctx, si) {
   }
 }
 
+/* 某个 HD 套件全部贴图到位：把该套从 LOD（或 pending）换成 HD 贴图 → 刷新绑定 → 当前帧用到则重绘。
+   LOD→HD 的 resolved 槽位索引不变，所以要强制重新绑定（bake._slotKey = ''）+ 重绘。 */
+function completeBakeSet(ctx, si) {
+  const bake = ctx.bake;
+  if (!bake || bake._disposed) return;
+  const s = bake.sets[si];
+  if (!s || s.level >= 2) return;
+  if (!(s.hdTextures && s.hdTextures.size > 0)) {
+    if (s.status === 'pending') s.status = 'failed';
+    return;
+  }
+  const wasLod = s.level === 1;
+  s.level = 2;
+  s.textures = s.hdTextures;
+  s.floorTex = s.hdFloorTex;
+  if (s.status === 'pending') s.status = 'ready';
+  if (bake.floor && s.floorTex) bake.floor.texBySet[si] = s.floorTex;
+  if (wasLod) bake._lodUpgraded = (bake._lodUpgraded || 0) + 1;
+  bake._avail = null;
+  bakeRefreshAvail(bake);
+  for (const bd of ctx.bakeBinds) {
+    if (bd.isFloor) {
+      if (s.floorTex) bd.texBySet[si] = s.floorTex;
+    } else {
+      const t = bd.matName ? s.textures.get(bd.matName) : null;
+      if (t) bd.texBySet[si] = t;
+    }
+  }
+  let force = false;
+  if (!ctx.bakeFloor && bake.floor && bake.floor.texBySet.some(Boolean)) {
+    setupBakeFloor(ctx);       // 首屏套件的地面贴图失败时，等别的套件地面贴图到位再建
+    force = true;
+  }
+  bake._rev++;
+  const allHd = bake.sets.every((x) => x.level === 2);
+  if (allHd && bake._lodEnabled) { bake._lodLevel = 2; bake._lodAllHd = true; }
+  if (!ctx.ready) return;
+  const raw = bakeRawSlots(bake, ctx.frame);
+  const resolved = [
+    bakeNearestAvailSlot(bake, raw[0]),
+    bakeNearestAvailSlot(bake, raw[1]),
+    bakeNearestAvailSlot(bake, raw[2]),
+  ].join(',');
+  const usedHere = resolved.split(',').indexOf(String(si)) >= 0;
+  if (force || usedHere || resolved !== bake._resolvedKey) {
+    bake._slotKey = '';
+    renderNow(ctx, ctx.frame);
+  }
+}
+
 /* 页面 setFrame 撞到未加载的套件时，把该套件的待加载任务提到后台队列最前 */
 function prioritizeBakeSetsForFrame(ctx, frame) {
   const bake = ctx && ctx.bake;
-  const q = bake && bake._bgQueue;
-  if (!q || !q.length) return;
+  if (!bake) return;
   const need = bakeRequiredSets(bake, frame);
+  /* LOD 补量队列：同帧需要的套件（level 还 < 1）提到最前 */
+  if (bake._lodQueue && bake._lodQueue.length) {
+    const wl = [];
+    for (const si of need) { const s = bake.sets[si]; if (s && s.level < 1) wl.push(si); }
+    if (wl.length) {
+      const lhead = []; const lrest = [];
+      for (const job of bake._lodQueue) { if (wl.indexOf(job.si) >= 0) lhead.push(job); else lrest.push(job); }
+      if (lhead.length !== bake._lodQueue.length) bake._lodQueue = lhead.concat(lrest);
+      scheduleBakePump(ctx, 20);
+    }
+  }
+  const q = bake._bgQueue;
+  if (!q || !q.length) return;
   const wanted = [];
   for (const si of need) {
     const s = bake.sets[si];
-    if (s && s.status === 'pending') wanted.push(si);
+    if (s && s.level < 2) wanted.push(si);
   }
   if (!wanted.length) return;
   const head = [];
@@ -1512,8 +1773,13 @@ function disposeBakeAssets(bake) {
         s.textures.clear();
       }
       if (s.floorTex) { kill(s.floorTex); s.floorTex = null; }
+      if (s.hdTextures) { for (const t of s.hdTextures.values()) kill(t); s.hdTextures.clear(); }
+      if (s.lodTextures) { for (const t of s.lodTextures.values()) kill(t); s.lodTextures.clear(); }
+      if (s.lodFloorTex) { kill(s.lodFloorTex); s.lodFloorTex = null; }
+      if (s.hdFloorTex) { kill(s.hdFloorTex); s.hdFloorTex = null; }
     }
   }
+  if (bake._lodQueue) bake._lodQueue.length = 0;
   if (bake.floor) {
     if (bake.floor.texBySet) for (const t of bake.floor.texBySet) { if (t) kill(t); }
     bake.floor = null;
