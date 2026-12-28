@@ -1,4 +1,4 @@
-// Build companion PPTX from FigCraft 1920x1080 exports (full-bleed slides) + speaker notes from outline.md
+// Build companion PPTX from FigCraft 1920x1080 exports (full-bleed slides) + speaker_notes.json
 const fs = require('fs');
 const path = require('path');
 const PptxGenJS = require('C:/Users/ABE9/AppData/Local/Temp/pptxbuild/node_modules/pptxgenjs');
@@ -6,15 +6,8 @@ const PptxGenJS = require('C:/Users/ABE9/AppData/Local/Temp/pptxbuild/node_modul
 const dir = 'F:/Audio/jazzamb-v3/presentation';
 const exp = path.join(dir, 'export');
 const files = fs.readdirSync(exp).filter(f => f.endsWith('.png')).sort();
-
-// pull the per-page 演讲备注 from outline.md
-const outline = fs.readFileSync(path.join(dir, 'outline.md'), 'utf8');
-const blocks = outline.split(/\n(?=### P\d)/).
-  filter(b => /^### P\d/.test(b));
-const notes = blocks.map(b => {
-  const m = b.match(/\*\*演讲备注\*\*：(.+)/);
-  return m ? m[1].trim() : '';
-});
+const notesObj = JSON.parse(fs.readFileSync(path.join(dir, 'speaker_notes.json'), 'utf8'));
+const notes = files.map(f => notesObj[f.slice(0, 2)] || '');
 
 const pptx = new PptxGenJS();
 pptx.layout = 'LAYOUT_16x9';
